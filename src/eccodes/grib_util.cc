@@ -1440,6 +1440,14 @@ int grib_set_from_grid_spec(grib_handle* h, const grib_util_grid_spec* spec, con
         return err;
     }
 
+    // In place, the flags of the input's grid stay, so vector components are set relative to the grid of the spec (the
+    // input's grid isn't), as by a sample of the grid type; the increments given are reset above (ECC-2336)
+    if (grib_is_defined(h, "uvRelativeToGrid") &&
+        (err = grib_set_long(h, "uvRelativeToGrid", spec->uvRelativeToGrid)) != 0) {
+        grib_context_log(c, GRIB_LOG_ERROR, "%s: Cannot set uvRelativeToGrid: %s", __func__, grib_get_error_message(err));
+        return err;
+    }
+
     // GRIB-857: Set "pl" array if provided (For reduced Gaussian grids)
     // Note: We must set the PL array after we've submitted the key/values and gridType
     ECCODES_ASSERT(spec->pl_size >= 0);
