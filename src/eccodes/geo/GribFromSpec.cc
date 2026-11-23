@@ -563,16 +563,39 @@ bool is_set_by_template(const Grid& grid)
 }
 
 
-// The values as many as the points (zero, unless already as many); setting them can change the packing (e.g. of a
-// constant field), so it is for a template only (the values are the caller's otherwise)
-void set_values_size(codes_handle* h, size_t n)
+// The values of another grid don't belong to this one (even if as many), so they are a constant field (without bitmap)
+// as many as the points, for the caller to replace; the packing stays the caller's, so bitsPerValue is kept: a constant
+// field has none (the caller's values would then get the default), so simple packing produces a "large" constant field,
+// and a packing without (e.g. CCSDS, whose constant field has no data to repack) gets it back; a change of packing type
+// (e.g. second-order to simple) is the caller's to set again
+void set_constant_values(codes_handle* h, size_t n)
 {
-    if (size_t size = 0; codes_get_size(h, "values", &size) == CODES_SUCCESS && size == n) {
-        return;
+    if (codes_is_defined(h, "bitmapPresent") != 0) {
+        CHECK_ERROR(codes_set_long(h, "bitmapPresent", 0), "bitmapPresent");
+    }
+
+    long bitsPerValue = 0;
+    if (codes_is_defined(h, "bitsPerValue") != 0) {
+        CHECK_ERROR(codes_get_long(h, "bitsPerValue", &bitsPerValue), "bitsPerValue");
+    }
+
+    long large = 0;
+    const bool has_large = bitsPerValue > 0 && codes_is_defined(h, "produceLargeConstantFields") != 0 &&
+                           codes_get_long(h, "produceLargeConstantFields", &large) == CODES_SUCCESS;
+    if (has_large) {
+        CHECK_ERROR(codes_set_long(h, "produceLargeConstantFields", 1), "produceLargeConstantFields");
     }
 
     const std::vector<double> values(n, 0.);
     CHECK_ERROR(codes_set_double_array(h, "values", values.data(), values.size()), "values");
+
+    if (has_large) {
+        CHECK_ERROR(codes_set_long(h, "produceLargeConstantFields", large), "produceLargeConstantFields");
+    }
+
+    if (long now = 0; bitsPerValue > 0 && codes_get_long(h, "bitsPerValue", &now) == CODES_SUCCESS && now == 0) {
+        CHECK_ERROR(codes_set_long(h, "bitsPerValue", bitsPerValue), "bitsPerValue");
+    }
 }
 
 
@@ -594,7 +617,7 @@ void set_figure_and_values(codes_handle* h, const Grid& grid)
     set_long("numberOfDataPoints", n);
     set_long("numberOfValues", n);
 
-    set_values_size(h, grid.size());
+    set_constant_values(h, grid.size());
 }
 
 
@@ -871,6 +894,10 @@ codes_handle* GribFromSpec::set(const codes_handle* h, const Spec& spec, const s
         grib_context_log(h->context, GRIB_LOG_ERROR, "GribFromSpec::set: %s", grib_get_error_message(err));
         return nullptr;
     }
+
+    // spherical harmonics: the real coefficients (two per complex coefficient)
+    const auto T = info.grid.truncation;
+    set_constant_values(result, info.grid.grid_type == CODES_UTIL_GRID_SPEC_SH ? static_cast<size_t>((T + 1) * (T + 2)) : grid->size());
 
     return result;
 }

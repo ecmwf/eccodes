@@ -74,7 +74,9 @@ cat >$tempFilt<<EOF
     write;
 EOF
 ${tools_dir}/grib_filter -o $tempGrib $tempFilt $infile
-${tools_dir}/grib_compare -b shapeOfTheEarth $infile $tempGrib  # the missing.grib2 has shapeOfTheEarth=0, the new one has shapeOfTheEarth=6
+# the same geometry, the values a constant field (for the caller to replace)
+${tools_dir}/grib_compare -c geography:n -b shapeOfTheEarth $infile $tempGrib  # the missing.grib2 has shapeOfTheEarth=0, the new one has shapeOfTheEarth=6
+grib_check_key_equals $tempGrib min,max,bitmapPresent,numberOfValues '0 0 0 496'
 rm -f $tempGrib
 
 # Can encode and decode in one step!
@@ -84,7 +86,7 @@ cat >$tempFilt<<EOF
     write;
 EOF
 ECCODES_DEBUG=-1 ${tools_dir}/grib_filter -o $tempGrib $tempFilt $infile > $tempText 2>&1
-${tools_dir}/grib_compare -b shapeOfTheEarth $infile $tempGrib
+${tools_dir}/grib_compare -c geography:n -b shapeOfTheEarth $infile $tempGrib
 grep -q "ECCODES DEBUG grib_set_from_grid_spec: grib_set_values, setting 17 key/value pairs" $tempText
 
 
@@ -181,6 +183,14 @@ infile=$ECCODES_SAMPLES_PATH/reduced_gg_sfc_grib2.tmpl
 ${tools_dir}/grib_set -s gridSpec='{"grid":"O80","rotation":[-40,22]}' $infile $tempGrib
 grib_check_key_equals $tempGrib gridType,latitudeOfFirstGridPointInDegrees,longitudeOfFirstGridPointInDegrees 'reduced_rotated_gg 89.1415 0'
 
+
+# Setting gridSpec keeps the packing's bitsPerValue (the values become a constant field, for the caller to replace)
+# ----------------
+infile=$ECCODES_SAMPLES_PATH/GRIB2.tmpl
+${tools_dir}/grib_set -s bitsPerValue=16 $infile $tempGrib.in
+${tools_dir}/grib_set -s gridSpec='{"grid":"O32"}' $tempGrib.in $tempGrib
+grib_check_key_equals $tempGrib gridType,bitsPerValue 'reduced_gg 16'
+rm -f $tempGrib.in
 
 # Clean up
 rm -f $tempGrib $tempFilt $tempText
