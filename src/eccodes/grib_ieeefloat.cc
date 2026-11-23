@@ -205,7 +205,8 @@ int grib_nearest_smaller_ieee_float(double a, double* ret)
 {
     unsigned long l = 0;
 
-    if (fabs(a) > ieee_table.vmax) {
+    // Also negative numbers beyond -xmax (and NaN) cannot be encoded
+    if (!(fabs(a) <= ieee_table.vmax)) {
         const grib_context* c = grib_context_get_default();
         grib_context_log(c, GRIB_LOG_ERROR,
                          "Number is too large: |x|=%e > xmax=%e (IEEE float)", fabs(a), ieee_table.vmax);
