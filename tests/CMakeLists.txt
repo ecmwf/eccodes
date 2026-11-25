@@ -20,6 +20,7 @@ list(APPEND test_c_bins
     grib_jpeg_element_index
     grib_subnormal_range
     grib_number_too_large
+    grib_precision_too_large
     grib_pack_extreme_values
     grib_ccsds_truncated
     grib_simple_element
@@ -233,6 +234,7 @@ if( HAVE_BUILD_TOOLS )
         grib_sh_zero_padded
         grib_subnormal_range
         grib_number_too_large
+        grib_precision_too_large
     )
 
     # These tests require data downloads
