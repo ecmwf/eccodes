@@ -19,8 +19,10 @@
 #                      Correctness: keeps the checks for NaN and infinity and exact rounding.
 #                      AUTO: on for icx/icpx (IntelLLVM) and icc (Intel): their default floating-
 #                      point model (-fp-model=fast) allows unsafe optimisations (in the attack
-#                      tests, 1736 of 7103 cases changed). A -ffast-math in CMAKE_CXX_FLAGS is not
-#                      undone: configure warns, the tests fail; set SPECTRAL_COMPLEX_NO_FAST_MATH=ON.
+#                      tests, 1736 of 7103 cases changed). A -ffast-math in CMAKE_CXX_FLAGS is
+#                      undone: the project's flags come after it on the command line. Without
+#                      -fno-fast-math (OFF) configure warns and the tests fail. Flags that a
+#                      consumer adds after the usage requirements cannot be seen at configure time.
 #   -ffp-contract=off  packing and unpacking: none (+-3 %).
 #                      Correctness: without it, compilers fuse (x * 10^D - R) * 2^-E into
 #                      multiply-adds where the CPU has them, which round differently: the coded
@@ -38,6 +40,13 @@
 # -fno-fast-math is also a link option (SPECTRAL_COMPLEX_FP_LINK_FLAGS): linking with -ffast-math (GCC, Clang:
 # crtfastmath.o) or with icx/icpx sets the CPU to flush subnormal numbers to zero, which
 # -fno-fast-math at compile time does not undo.
+#
+# After the flags are chosen, configure checks the floating-point behaviour with the flags of the build:
+# the macros of -ffast-math / -ffinite-math-only, x87 arithmetic (FLT_EVAL_METHOD != 0: intermediate
+# results in extended precision, e.g. -mfpmath=387; the results then may differ from legacy ecCodes by one
+# code, no option fixes that, use SSE2) and, where the probe can run, the behaviour itself (NaN and
+# infinity detected, no contraction, no reciprocal or reassociated arithmetic; this also catches
+# -ffp-model=fast and -fno-honor-nans, which define no macro). It warns if one of them is not as required.
 #
 # Defines SPECTRAL_COMPLEX_FP_FLAGS (all enabled options, in this order: -fno-fast-math, -fno-trapping-math,
 # -ffp-contract=off; Clang and icx reset the contraction with -fno-fast-math) and
@@ -73,6 +82,11 @@ function(spectral_complex_configuration_flags out)
     string(TOUPPER "${config}" upper)
     list(APPEND result "${CMAKE_CXX_FLAGS_${upper}}")
   endforeach()
+  # No build type (or empty flags): one set of flags, so that the checks run once (an empty list would
+  # skip them)
+  if(NOT result)
+    set(result " ")
+  endif()
   set(${out} "${result}" PARENT_SCOPE)
 endfunction()
 
@@ -207,6 +221,59 @@ function(spectral_complex_floating_point_flags)
                       "and infinite values and may round differently: the tests fail. Configure with "
                       "-DSPECTRAL_COMPLEX_NO_FAST_MATH=ON (the default; adds -fno-fast-math) or remove the option.")
       break()
+    endif()
+
+    # x87 arithmetic: intermediate results in extended precision (no option makes them identical)
+    set(CMAKE_REQUIRED_FLAGS "${config_flag_set} -O3 ${flags} ${arch_flags}")
+    string(REPLACE ";" " " CMAKE_REQUIRED_FLAGS "${CMAKE_REQUIRED_FLAGS}")
+    string(MD5 key "${CMAKE_CXX_COMPILER} ${CMAKE_CXX_FLAGS} ${config_flag_set} ${flags} ${arch_flags}")
+    check_cxx_source_compiles("
+      #if defined(__FLT_EVAL_METHOD__) && __FLT_EVAL_METHOD__ > 0
+      #error excess precision
+      #endif
+      int main() { return 0; }" SPECTRAL_COMPLEX_NO_EXCESS_PRECISION_${key})
+    if(NOT SPECTRAL_COMPLEX_NO_EXCESS_PRECISION_${key})
+      message(WARNING "spectral_complex: with the compiler flags (CMAKE_CXX_FLAGS: ${CMAKE_CXX_FLAGS}; of the configuration: "
+                      "${config_flag_set}) the arithmetic uses extended precision (FLT_EVAL_METHOD > 0, x87, e.g. -mfpmath=387): "
+                      "the packed data may differ from legacy ecCodes by one code and the tests fail. Use SSE2 arithmetic "
+                      "(-mfpmath=sse; the default on x86-64).")
+      break()
+    endif()
+
+    # The behaviour itself (catches -ffp-model=fast, -fno-honor-nans, -freciprocal-math, ... which define no
+    # macro), where the probe can run. Results are compared as bit patterns: comparisons of floating-point
+    # values could be folded away.
+    if(NOT CMAKE_CROSSCOMPILING OR CMAKE_CROSSCOMPILING_EMULATOR)
+      set(CMAKE_REQUIRED_FLAGS "${config_flag_set} -O3 ${flags} ${arch_flags}")
+      string(REPLACE ";" " " CMAKE_REQUIRED_FLAGS "${CMAKE_REQUIRED_FLAGS}")
+      string(MD5 key "${CMAKE_CXX_COMPILER} ${CMAKE_CXX_FLAGS} ${config_flag_set} ${flags} ${arch_flags}")
+      check_cxx_source_runs("
+        #include <cmath>
+        #include <cstdint>
+        #include <cstring>
+        static std::uint64_t bits(double x) { std::uint64_t b = 0; std::memcpy(&b, &x, sizeof b); return b; }
+        volatile double zero = 0.0, one = 1.0, seven = 7.0, a = 1.0 + 0x1p-27, b = 1.0 - 0x1p-27;
+        int main()
+        {
+            int bad = 0;
+            const double nan = zero / zero, inf = one / zero;
+            if (!std::isnan(nan) || std::isfinite(nan)) bad |= 1;            // NaN detected
+            if (!std::isinf(inf) || std::isfinite(inf)) bad |= 2;            // infinity detected
+            const double x = a, y = b, c = one;
+            if (bits(x * y - c) != 0) bad |= 4;                              // no contraction
+            if (bits(seven / 3.0) != bits(7.0 / 3.0)) bad |= 8;              // no reciprocal arithmetic
+            const double o = one;
+            if (bits((o + 0x1p53) - 0x1p53) != 0) bad |= 16;                 // no reassociation
+            return bad;
+        }" SPECTRAL_COMPLEX_FP_BEHAVIOUR_${key})
+      if(NOT SPECTRAL_COMPLEX_FP_BEHAVIOUR_${key})
+        message(WARNING "spectral_complex: with the compiler flags (CMAKE_CXX_FLAGS: ${CMAKE_CXX_FLAGS}; of the configuration: "
+                        "${config_flag_set}; project: ${flags}) the floating-point arithmetic is not exact IEEE (NaN or infinity "
+                        "not detected, contraction, reciprocal or reassociated arithmetic, e.g. -ffp-model=fast or "
+                        "-fno-honor-nans): the packed data may differ from legacy ecCodes and the tests fail. Remove the option "
+                        "or keep the SPECTRAL_COMPLEX_* floating-point options ON.")
+        break()
+      endif()
     endif()
   endforeach()
 

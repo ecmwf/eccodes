@@ -113,6 +113,15 @@ Each variable can be `ON` (default), `AUTO` (only with the compilers that need i
 code that includes the headers gets `-ffp-contract=off` and `-fno-fast-math` through the CMake
 targets.
 
+Configure checks the floating-point behaviour with the flags of the build and warns if it is not exact
+IEEE arithmetic: `-ffast-math`, and, where the check can run, also flags that define no macro, such as
+`-ffp-model=fast`, `-fno-honor-nans`, `-freciprocal-math` or `-fassociative-math`. x87 arithmetic
+(`-mfpmath=387`, `FLT_EVAL_METHOD > 0`) is not supported: intermediate results in extended precision
+can change a packed value by one code, and no option prevents that; configure warns. NaN and infinite
+coefficients are detected from their bit pattern, so they are rejected even if your code adds
+`-ffast-math` after the usage requirements. The tests compare with a frozen copy of the legacy code that
+is compiled with fixed floating-point options, so they fail if the library loses this protection.
+
 ## Performance
 
 Legacy spectral complex packing in ecCodes against spectral_complex, through the ecCodes API. The

@@ -9,7 +9,7 @@
 # sc_add_fuzzer(<name>)
 function(sc_add_fuzzer name)
   add_executable(${name} ${CMAKE_CURRENT_SOURCE_DIR}/${name}.cc)
-  target_link_libraries(${name} PRIVATE spectral_complex::spectral_complex)
+  target_link_libraries(${name} PRIVATE spectral_complex::spectral_complex spectral_complex_legacy_reference)
   target_include_directories(${name} PRIVATE ${PROJECT_SOURCE_DIR}/tests)  # legacy_reference.h
   target_compile_options(${name} PRIVATE ${SPECTRAL_COMPLEX_FUZZER_COMPILE_OPTIONS} -Wall -Wextra)
   target_link_options(${name} PRIVATE ${SPECTRAL_COMPLEX_FUZZER_LINK_OPTIONS})
