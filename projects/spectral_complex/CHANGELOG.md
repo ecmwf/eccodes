@@ -28,4 +28,10 @@ First version.
 - Benchmark `benchmarks/sc_bench` (`SPECTRAL_COMPLEX_BUILD_BENCHMARKS`), libFuzzer fuzzers
   (`SPECTRAL_COMPLEX_BUILD_FUZZERS`), install test.
 - ecCodes: `ECCODES_USE_SC=1` selects the library (`DataComplexPackingNew.cc`).
+- From the attack tests: NaN and infinite coefficients are detected from their bit pattern (also with
+  `-ffast-math` in consumer code); configure checks the floating-point behaviour (also `-ffp-model=fast`,
+  `-fno-honor-nans`, reciprocal and reassociated arithmetic, x87 extended precision) and runs its checks
+  also without a build type; the frozen legacy reference is compiled on its own with fixed
+  floating-point options, so the tests detect a library that lost its protection, and it has no
+  undefined behaviour for NaN or codes out of range.
 - Tested on Linux (GCC, Clang, Intel icx; x86-64, AArch64, s390x) and on Windows with MinGW-w64.

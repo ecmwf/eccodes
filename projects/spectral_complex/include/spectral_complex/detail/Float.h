@@ -9,12 +9,41 @@
 
 #pragma once
 
-#include <cstddef>
 #include <cstdint>
 #include <cstring>
 
 namespace sc::detail
 {
+
+// The bits of x, hidden from the optimiser: Clang recognises an exponent test of the bits as a
+// floating-point class test and folds it away under -ffast-math / -ffinite-math-only / -fno-honor-nans.
+// An empty asm statement (64-bit targets) or a volatile copy keeps the integer test.
+inline uint64_t opaqueBits(double x)
+{
+    uint64_t bits = 0;
+    std::memcpy(&bits, &x, sizeof bits);
+#if (defined(__GNUC__) || defined(__clang__)) && UINTPTR_MAX == 0xffffffffffffffffULL
+    __asm__("" : "+r"(bits));
+    return bits;
+#else
+    volatile uint64_t copy = bits;
+    return copy;
+#endif
+}
+
+// NaN and infinity from the bit pattern: unlike std::isnan / std::isfinite, these cannot be folded away
+// by -ffast-math, -ffinite-math-only or -fno-honor-nans in the code that includes this header
+inline bool isFiniteBits(double x)
+{
+    const uint64_t bits = opaqueBits(x);
+    return ((bits >> 52) & 0x7ff) != 0x7ff;
+}
+
+inline bool isNanBits(double x)
+{
+    const uint64_t bits = opaqueBits(x);
+    return ((bits >> 52) & 0x7ff) == 0x7ff && (bits & 0xfffffffffffffULL) != 0;
+}
 
 // IEEE 754 single precision bits of x, as legacy ecCodes codes them. Throws std::range_error if
 // |x| is larger than the largest float or x is NaN.

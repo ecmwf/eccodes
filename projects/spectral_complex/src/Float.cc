@@ -118,7 +118,7 @@ uint32_t ieee32Code(double x)
     const uint64_t mmin = 0x800000;
     const double rmmax = static_cast<double>(mmax) + 0.5;
 
-    if (std::isnan(x))
+    if (isNanBits(x))
         tooLarge("IEEE", x, ieeeTable.vmax);
     if (x < 0) {
         s = 1;
@@ -183,7 +183,7 @@ uint32_t ibm32Code(double x)
     const uint64_t mmin = 0x800000;  // as legacy ecCodes (not the IBM normalisation 0x100000)
     const double rmmax = static_cast<double>(mmax) + 0.5;
 
-    if (std::isnan(x))
+    if (isNanBits(x))
         tooLarge("IBM", x, ibmTable.vmax);
     if (x < 0) {
         s = 1;
