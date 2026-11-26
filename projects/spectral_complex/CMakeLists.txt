@@ -137,6 +137,28 @@ add_library(spectral_complex STATIC $<TARGET_OBJECTS:spectral_complex_objects>)
 add_library(spectral_complex::spectral_complex ALIAS spectral_complex)
 target_link_libraries(spectral_complex PUBLIC spectral_complex_headers simple_packing::simple_packing)
 
+# --- The frozen copy of legacy ecCodes (tests/legacy_reference.cc), the reference of the tests, fuzzers
+# and benchmarks: compiled with fixed floating-point options, independent of the SPECTRAL_COMPLEX_* options
+# and after the user's flags, so that the tests detect when the library loses its protection ---
+
+if(SPECTRAL_COMPLEX_BUILD_TESTS OR SPECTRAL_COMPLEX_BUILD_FUZZERS OR SPECTRAL_COMPLEX_BUILD_BENCHMARKS)
+  set(SPECTRAL_COMPLEX_REFERENCE_FLAGS "")
+  foreach(sc_flag -fno-fast-math -ffp-contract=off)
+    string(MAKE_C_IDENTIFIER "SPECTRAL_COMPLEX_REFERENCE_HAVE${sc_flag}" sc_var)
+    check_cxx_compiler_flag(${sc_flag} ${sc_var})
+    if(${sc_var})
+      list(APPEND SPECTRAL_COMPLEX_REFERENCE_FLAGS ${sc_flag})
+    endif()
+  endforeach()
+  add_library(spectral_complex_legacy_reference OBJECT tests/legacy_reference.cc)
+  target_link_libraries(spectral_complex_legacy_reference PUBLIC simple_packing::headers)
+  target_include_directories(spectral_complex_legacy_reference PUBLIC ${PROJECT_SOURCE_DIR}/tests)
+  target_compile_options(spectral_complex_legacy_reference PRIVATE -O2 ${SPECTRAL_COMPLEX_REFERENCE_FLAGS})
+  if(SPECTRAL_COMPLEX_BUILD_FUZZERS)
+    target_compile_options(spectral_complex_legacy_reference PRIVATE ${SPECTRAL_COMPLEX_FUZZER_COMPILE_OPTIONS})
+  endif()
+endif()
+
 if(SPECTRAL_COMPLEX_BUILD_TESTS)
   if(SPECTRAL_COMPLEX_TOP_LEVEL)
     enable_testing()

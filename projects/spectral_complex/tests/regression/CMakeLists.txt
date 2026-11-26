@@ -28,4 +28,19 @@ add_test(NAME ${SC_TEST_PREFIX}underflow_zero_codes COMMAND sc_underflow_zero_co
 sc_add_test(real_field_and_gribex_bug)
 add_test(NAME ${SC_TEST_PREFIX}real_field_and_gribex_bug COMMAND sc_real_field_and_gribex_bug)
 
+# A consumer compiling the header code with -ffast-math after the usage requirements: NaN and infinity must
+# still be rejected (a source file option comes after the target and interface options)
+check_cxx_compiler_flag(-ffast-math SPECTRAL_COMPLEX_HAVE_FAST_MATH)
+if(SPECTRAL_COMPLEX_HAVE_FAST_MATH)
+  sc_add_test(fast_math_consumer)
+  set(sc_fast_math_options -ffast-math)
+  # Clang warns about the infinity constants of the simple_packing headers with -ffast-math (intended here)
+  check_cxx_compiler_flag(-Wno-nan-infinity-disabled SPECTRAL_COMPLEX_HAVE_WNO_NAN_INFINITY_DISABLED)
+  if(SPECTRAL_COMPLEX_HAVE_WNO_NAN_INFINITY_DISABLED)
+    list(APPEND sc_fast_math_options -Wno-nan-infinity-disabled)
+  endif()
+  set_source_files_properties(${CMAKE_CURRENT_SOURCE_DIR}/fast_math_consumer.cc PROPERTIES COMPILE_OPTIONS "${sc_fast_math_options}")
+  add_test(NAME ${SC_TEST_PREFIX}fast_math_consumer COMMAND sc_fast_math_consumer)
+endif()
+
 sc_label_tests(regression)

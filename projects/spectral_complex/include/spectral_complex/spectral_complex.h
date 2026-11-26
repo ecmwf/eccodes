@@ -248,7 +248,7 @@ inline Parameters parameters(const double* values, size_t count, const Layout& l
     double min = 0;
     double max = 0;
     bool first = true;
-    bool nan = false;  // legacy ecCodes ignores NaN in the range and codes garbage: an error here
+    bool special = false;  // NaN or infinity: legacy ecCodes ignores NaN in the range and codes garbage; an error here
     size_t i = 0;
     for (int32_t m = 0; m <= J; m++) {
         int32_t n = m;
@@ -258,8 +258,12 @@ inline Parameters parameters(const double* values, size_t count, const Layout& l
         }
         for (; n <= J; n++) {
             for (int k = 0; k < 2; k++) {
-                const double v = values[i++] * scals[n];
-                nan |= std::isnan(v);
+                // NaN or infinity in the input, from the bits of the value loaded from memory: not folded
+                // away by -ffast-math (a test of the product could be: the compiler may assume that a
+                // fast-math multiplication gives no NaN)
+                const double x = values[i++];
+                special |= !detail::isFiniteBits(x);
+                const double v = x * scals[n];
                 if (first) {
                     min = max = v;
                     first = false;
@@ -279,7 +283,7 @@ inline Parameters parameters(const double* values, size_t count, const Layout& l
         const double dd = method.bestPrecision_ ? 1.0 : sp::detail::sp_power<double>(method.decimalScaleFactor_, 10);
         const double refLimit = 0.5 * (ibm ? detail::ibm32Max() : detail::ieee32Max());
         const double rangeLimit = std::ldexp(sp::detail::sp_power<double>(bpv, 2) - 1, 127);
-        if (nan || !std::isfinite(min) || !std::isfinite(max) || std::fabs(dd * min) > refLimit || std::fabs(dd * max) > refLimit ||
+        if (special || !detail::isFiniteBits(min) || !detail::isFiniteBits(max) || std::fabs(dd * min) > refLimit || std::fabs(dd * max) > refLimit ||
             dd * (max - min) > rangeLimit) {
             throw std::range_error("Spectral complex packing: the scaled values are out of range (min " + std::to_string(dd * min) + ", max " +
                                    std::to_string(dd * max) + ", laplacian operator " + std::to_string(laplacianOperator) + ")");
