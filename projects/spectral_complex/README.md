@@ -76,6 +76,10 @@ ctest --test-dir build
 spectral_complex needs simple_packing: an installed one (`find_package(simple_packing)`), else
 `projects/simple_packing` next to it, which is then built (and installed) with it.
 
+Tested on Linux (GCC, Clang and Intel icx; x86-64, AArch64 and s390x, big-endian) and on Windows
+with MinGW-w64 GCC (tests run under wine). All integers have fixed widths
+(`int32_t`, `uint32_t`, `uint64_t`, ...), so they are the same on every platform.
+
 CMake targets: `spectral_complex::spectral_complex` and `spectral_complex::headers`. Options:
 `SPECTRAL_COMPLEX_BUILD_TESTS`, `SPECTRAL_COMPLEX_BUILD_FUZZERS` (Clang),
 `SPECTRAL_COMPLEX_INSTALL`, `SPECTRAL_COMPLEX_NATIVE_ARCH` (`-march=native`, default on), and the
@@ -87,8 +91,12 @@ over a matrix of truncations, sub-truncations, bits per value, formats, decimal 
 spectra. The regression tests cover ECC-2393, GRIB-172, zero-padded fields, JS = J, the underflow
 and the GRIBEX bug.
 
+`-DSPECTRAL_COMPLEX_BUILD_FUZZERS=ON` (Clang, tests off) builds two libFuzzer fuzzers:
+`fuzz_spectral_unpack` (fuzzed parameters and data must not crash) and `fuzz_spectral_pack` (fuzzed
+coefficients: packed data and decoded values must be identical to the frozen legacy copy).
+
 `-DSPECTRAL_COMPLEX_BUILD_BENCHMARKS=ON` builds `benchmarks/sc_bench`, an overview of the speed of
-packing and unpacking.
+the laplacian operator, packing and unpacking (results in `benchmarks/sc_results.md`).
 
 ## Floating-point compiler options
 
@@ -107,12 +115,43 @@ targets.
 
 ## Performance
 
-See `benchmarks/` (filled in with the measurements of `sc_bench` and the ecCodes API).
+Legacy spectral complex packing in ecCodes against spectral_complex, through the ecCodes API. The
+numbers give an overview; they are not exact.
+
+- Hardware: AMD Ryzen Threadripper PRO 5995WX (Zen 3, AVX2), one thread.
+- Compiler: GCC 16.2.1; ecCodes is a RelWithDebInfo build, the library code is compiled with the
+  project flags (`-O3 -march=native`).
+- Data: 16 synthetic fields T213, T639, T1279 and T2047, GRIB1 and GRIB2, 12 and 16 bits per value,
+  sub-truncation 20, power-law spectra; 27 million values in total.
+- Method: all messages in one file, held in memory. Each call runs over all messages three times;
+  the fastest run counts. Program: `tests/benchmarks/packing_api.cc` of ecCodes;
+  `tests/benchmarks/packing_api.py --program <build>/tests/packing_api --spectral <file>` prints this
+  table and checks that legacy and new write byte-identical messages.
+- MiB/s counts the array passed to ecCodes: 8 bytes per double, 4 per float.
+- Legacy: `ECCODES_USE_SC=0`. New: `ECCODES_USE_SC=1`.
+
+| Call | Compiler | Legacy MiB/s | Legacy Mvalues/s | New MiB/s | New Mvalues/s | Speed-up |
+|---|---|---|---|---|---|---|
+| `codes_get_double_array` | GCC | 1,705 | 223 | 8,768 | 1,149 | 5.1× |
+| `codes_get_float_array` | GCC | 743 | 195 | 2,511 | 658 | 3.4× |
+| `codes_set_double_array` | GCC | 242 | 32 | 2,799 | 367 | 11.6× |
+| `codes_set_float_array` | GCC | 119 | 31 | 1,147 | 301 | 9.6× |
+
+Legacy codes the packed coefficients bit by bit; the library uses the packing loops of
+simple_packing. The library alone (`sc_bench`, `benchmarks/sc_results.md`): for T1279 with 16 bits,
+packing (scaling and pack) runs at about 5,000 MiB/s of doubles and unpacking at about 11,800 MiB/s.
 
 ## In ecCodes
 
 - `ECCODES_USE_SC=1` selects spectral_complex for GRIB spectral complex packing
-  (`data_g1complex_packing`, `data_g2complex_packing`); the legacy code is the default.
+  (`data_g1complex_packing`, `data_g2complex_packing`); the legacy code is the default. The keys are
+  handled as before (`accessor/DataComplexPackingNew.cc`); the messages are byte-identical
+  (ctest `eccodes_t_grib_spectral_complex_legacy`).
+- Where the legacy code fails an assertion or reads past the message, the library path behaves
+  better: values that cannot be coded and NaN are errors (`GRIB_OUT_OF_RANGE`, ...); if the keys
+  describe more data than the message contains (e.g. after the truncation of a sample was changed
+  and before the values are set), the missing bytes are decoded as zeros instead of reading past
+  the message.
 
 ## References
 

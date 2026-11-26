@@ -1,0 +1,62 @@
+#!/bin/sh
+# (C) Copyright 2005- ECMWF.
+#
+# This software is licensed under the terms of the Apache Licence Version 2.0
+# which can be obtained at http://www.apache.org/licenses/LICENSE-2.0.
+#
+# In applying this licence, ECMWF does not waive the privileges and immunities granted to it by
+# virtue of its status as an intergovernmental organisation nor does it submit to any jurisdiction.
+#
+
+. ./include.ctest.sh
+
+# The spectral_complex library must encode and decode GRIB1 and GRIB2 spectral complex packing
+# exactly like the legacy code (the default; ECCODES_USE_SC=1 selects the library)
+
+label="grib_spectral_complex_legacy_test"
+tempLib=temp.$label.lib.grib
+tempLegacy=temp.$label.legacy.grib
+tempDumpLib=temp.$label.lib.txt
+tempDumpLegacy=temp.$label.legacy.txt
+tempFilter=temp.$label.filter
+
+# All decoded values with all digits
+echo 'print "[values%.17g]";' > $tempFilter
+
+files="spectral_complex.grib1 spherical_model_level.grib1 spherical_model_level.grib2
+       spherical_pressure_level.grib1 spherical_pressure_level.grib2 test.grib1"
+
+# Bits per value (odd ones included), the best-precision scaling, a decimal scale factor, another
+# sub-truncation and the conversion between editions
+settings="bitsPerValue=16 bitsPerValue=1 bitsPerValue=7 bitsPerValue=13 bitsPerValue=24 bitsPerValue=32
+          optimizeScaleFactor=1,bitsPerValue=16 decimalScaleFactor=2 subSetJ=10,subSetK=10,subSetM=10
+          edition=2 edition=1"
+
+for f in $files; do
+    for s in $settings; do
+        ECCODES_USE_SC=1 ${tools_dir}/grib_set -r -s $s ${data_dir}/$f $tempLib
+        ${tools_dir}/grib_set -r -s $s ${data_dir}/$f $tempLegacy
+        if ! cmp -s $tempLib $tempLegacy; then
+            echo "Different encoding of $f with $s:"
+            ${tools_dir}/grib_compare -b totalLength $tempLib $tempLegacy || true
+            exit 1
+        fi
+    done
+
+    # Decoding: the same values
+    ECCODES_USE_SC=1 ${tools_dir}/grib_filter $tempFilter ${data_dir}/$f > $tempDumpLib
+    ${tools_dir}/grib_filter $tempFilter ${data_dir}/$f > $tempDumpLegacy
+    if ! cmp -s $tempDumpLib $tempDumpLegacy; then
+        echo "Different decoding of $f"
+        exit 1
+    fi
+done
+
+# GRIBEX mode (the laplacian operator of the message is kept)
+for f in spherical_model_level.grib1 spherical_pressure_level.grib1; do
+    ECCODES_GRIBEX_MODE_ON=1 ECCODES_USE_SC=1 ${tools_dir}/grib_set -r -s bitsPerValue=16 ${data_dir}/$f $tempLib
+    ECCODES_GRIBEX_MODE_ON=1 ${tools_dir}/grib_set -r -s bitsPerValue=16 ${data_dir}/$f $tempLegacy
+    cmp $tempLib $tempLegacy
+done
+
+rm -f $tempLib $tempLegacy $tempDumpLib $tempDumpLegacy $tempFilter
