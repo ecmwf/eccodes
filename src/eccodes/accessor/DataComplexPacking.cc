@@ -261,6 +261,9 @@ double calculate_pfactor(const grib_context* ctx, const double* spectralField, l
 
 int DataComplexPacking::pack_double(const double* val, size_t* len)
 {
+    if (use_new_spectral_complex())
+        return pack_double_new(val, len);
+
     grib_handle* gh = get_enclosing_handle();
 
     size_t i = 0;
@@ -906,6 +909,8 @@ int DataComplexPacking::unpack_real(T* val, size_t* len)
 
 int DataComplexPacking::unpack_double(double* val, size_t* len)
 {
+    if (use_new_spectral_complex())
+        return unpack_double_new(val, len);
     return unpack_real<double>(val, len);
 }
 
@@ -920,7 +925,7 @@ int DataComplexPacking::unpack_float(float* val, size_t* len)
     double* val8 = (double*)grib_context_malloc(context_, size * (sizeof(double)));
     if (!val8) return GRIB_OUT_OF_MEMORY;
 
-    int err = unpack_real<double>(val8, len);
+    int err = use_new_spectral_complex() ? unpack_double_new(val8, len) : unpack_real<double>(val8, len);
     if (err) {
         grib_context_free(context_, val8);
         return err;

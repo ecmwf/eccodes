@@ -49,6 +49,12 @@ private:
     template <typename T>
     int unpack_real(T* val, size_t* len);
 
+    // true: use the spectral_complex library (projects/spectral_complex, DataComplexPackingNew.cc),
+    // false: the legacy code. The legacy code is the default; ECCODES_USE_SC=1 selects the library.
+    static bool use_new_spectral_complex();
+    int pack_double_new(const double* val, size_t* len);
+    int unpack_double_new(double* val, size_t* len);
+
 public:
     static constexpr AccessorType accessor_type_{ "data_complex_packing" };
 };
