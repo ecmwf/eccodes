@@ -69,6 +69,7 @@ list(APPEND test_c_bins
     grib_ecc-2045
     grib_ecc-2188
     grib_ecc-2191
+    grib_ecc-2393
     bufr_ecc-517
     bufr_ecc-1288
     bufr_ecc-2011
@@ -409,6 +410,7 @@ if( HAVE_BUILD_TOOLS )
         grib_ecc-2230
         grib_ecc-2268
         grib_ecc-2366
+        grib_ecc-2393
         grib_modelName
         grib_sub_hourly
         grib_set_bytes
