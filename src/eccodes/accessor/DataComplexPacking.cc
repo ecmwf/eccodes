@@ -9,6 +9,10 @@
  */
 
 #include "DataComplexPacking.h"
+#include "grib_ibmfloat.h"
+
+#include <cfloat>
+#include <cmath>
 
 namespace eccodes::accessor
 {
@@ -60,28 +64,119 @@ int DataComplexPacking::value_count(long* count)
     return ret;
 }
 
+/*
+ * Weighted least square fit of log(norm) over log(n(n+1)) for the rows ismin..ismax.
+ * Returns the laplacian operator (minus the slope).
+ * rowNorms: the largest absolute coefficient of each row
+ * zeps:     norms below zeps are set to zeps (no log(0)) and get a negligible weight
+ * norms, weights: work arrays of size ismax+1
+ */
+static double fit_laplacian_operator(const double* rowNorms, long ismin, long ismax, double zeps,
+                                     double* norms, double* weights)
+{
+    long loop;
+    double weightedSumOverX = 0.0, weightedSumOverY = 0.0, sumOfWeights = 0.0, x, y;
+    double numerator = 0.0, denominator = 0.0, slope;
+
+    /*
+     * Setup the weights
+     */
+    const double range = (double)(ismax - ismin + 1);
+    for (loop = ismin; loop <= ismax; loop++)
+        weights[loop] = range / (double)(loop - ismin + 1);
+
+    /*
+     * Ensure the norms have a value which is not too small in case of
+     * problems with math functions (e.g. LOG).
+     */
+    for (loop = ismin; loop <= ismax; loop++) {
+        norms[loop] = std::max(rowNorms[loop], zeps);
+        if (norms[loop] == zeps)
+            weights[loop] = 100.0 * zeps;
+    }
+
+    /*
+     * Do linear fit to find the slope
+     */
+    for (loop = ismin; loop <= ismax; loop++) {
+        x = log((double)(loop * (loop + 1)));
+        ECCODES_ASSERT(norms[loop] > 0);
+        y = log(norms[loop]);
+        weightedSumOverX = weightedSumOverX + x * weights[loop];
+        weightedSumOverY = weightedSumOverY + y * weights[loop];
+        sumOfWeights = sumOfWeights + weights[loop];
+    }
+    weightedSumOverX = weightedSumOverX / sumOfWeights;
+    weightedSumOverY = weightedSumOverY / sumOfWeights;
+
+    /*
+     * Perform a least square fit for the equation
+     */
+    for (loop = ismin; loop <= ismax; loop++) {
+        x = log((double)(loop * (loop + 1)));
+        y = log(norms[loop]);
+        numerator =
+            numerator + weights[loop] * (y - weightedSumOverY) * (x - weightedSumOverX);
+        denominator =
+            denominator + weights[loop] * ((x - weightedSumOverX) * (x - weightedSumOverX));
+    }
+    slope = numerator / denominator;
+
+    return -slope;
+}
+
+/*
+ * ECC-2393: Natural logarithm of the largest scaled coefficient, max(norm(n) * (n(n+1))^p),
+ * over the rows ismin..ismax with a non-zero norm. Returns -HUGE_VAL if all norms are zero.
+ */
+static double log_max_scaled_norm(const double* rowNorms, long ismin, long ismax, double p)
+{
+    double result = -HUGE_VAL;
+    for (long loop = ismin; loop <= ismax; loop++) {
+        if (rowNorms[loop] > 0)
+            result = std::max(result, log(rowNorms[loop]) + p * log((double)(loop * (loop + 1))));
+    }
+    return result;
+}
+
+/*
+ * ECC-2393: Largest laplacian operator for which no scaled coefficient of the rows
+ * ismin..ismax exceeds exp(logLimit): norm(n) * (n(n+1))^p <= exp(logLimit) for all n
+ */
+static double max_laplacian_operator(const double* rowNorms, long ismin, long ismax, double logLimit)
+{
+    double result = HUGE_VAL;
+    for (long loop = ismin; loop <= ismax; loop++) {
+        if (rowNorms[loop] > 0)
+            result = std::min(result, (logLimit - log(rowNorms[loop])) / log((double)(loop * (loop + 1))));
+    }
+    return result;
+}
+
 double calculate_pfactor(const grib_context* ctx, const double* spectralField, long fieldTruncation, long subsetTruncation)
 {
     /*long n_vals = ((fieldTruncation+1)*(fieldTruncation+2));*/
     long loop, index, m, n = 0;
     double pFactor, zeps = 1.0e-15;
     long ismin = (subsetTruncation + 1), ismax = (fieldTruncation + 1);
-    double *weights, range, *norms;
-    double weightedSumOverX = 0.0, weightedSumOverY = 0.0, sumOfWeights = 0.0, x, y;
-    double numerator = 0.0, denominator = 0.0, slope;
+    double *weights, *norms, *workNorms;
+
+    /*
+     * ECC-2393: Scaled coefficients above kOverflowLimit cannot be coded: the reference value
+     * is a 32-bit float (IEEE in GRIB2, |x| <= FLT_MAX) and the binary scale factor is at most 127.
+     * An operator limited because of an overflow keeps the scaled coefficients below
+     * kMaxScaledNorm, which leaves a margin for the rounding of the coded operator.
+     */
+    constexpr double kOverflowLimit = FLT_MAX / 2;
+    constexpr double kMaxScaledNorm = 1.0e30;
 
     /* Catch corner case. See GRIB-172 */
     if (ismax - ismin <= 1) {
         return 1; /* any value will do! we cannot do linear fit on a single point! */
     }
 
-    /*
-     * Setup the weights
-     */
-    range = (double)(ismax - ismin + 1);
     weights = (double*)grib_context_malloc(ctx, (ismax + 1) * sizeof(double));
-    for (loop = ismin; loop <= ismax; loop++)
-        weights[loop] = range / (double)(loop - ismin + 1);
+    workNorms = (double*)grib_context_malloc(ctx, (ismax + 1) * sizeof(double));
 
     /*
      * Compute norms
@@ -117,61 +212,46 @@ double calculate_pfactor(const grib_context* ctx, const double* spectralField, l
     }
 
     /*
-     * Ensure the norms have a value which is not too small in case of
-     * problems with math functions (e.g. LOG).
-     */
-    long numValidNorms = 0;
-    for (loop = ismin; loop <= ismax; loop++) {
-        norms[loop] = std::max(norms[loop], zeps);
-        if (norms[loop] == zeps)
-            weights[loop] = 100.0 * zeps;
-        else
-            numValidNorms++;
-    }
-
-    /*
      * Catch corner case: fewer than two rows with non-negligible coefficients,
      * e.g. a field zero-padded to a higher truncation. The fit would then be driven
      * solely by the artificial zeps norms, giving a huge, meaningless operator
      * and an IEEE float overflow when scaling. Same fallback as GRIB-172.
      */
+    long numValidNorms = 0;
+    for (loop = ismin; loop <= ismax; loop++) {
+        if (norms[loop] > zeps)
+            numValidNorms++;
+    }
     if (numValidNorms < 2) {
         grib_context_free(ctx, weights);
+        grib_context_free(ctx, workNorms);
         grib_context_free(ctx, norms);
         return 1;
     }
 
-    /*
-     * Do linear fit to find the slope
-     */
-    for (loop = ismin; loop <= ismax; loop++) {
-        x = log((double)(loop * (loop + 1)));
-        ECCODES_ASSERT(norms[loop] > 0);
-        y = log(norms[loop]);
-        weightedSumOverX = weightedSumOverX + x * weights[loop];
-        weightedSumOverY = weightedSumOverY + y * weights[loop];
-        sumOfWeights = sumOfWeights + weights[loop];
-    }
-    weightedSumOverX = weightedSumOverX / sumOfWeights;
-    weightedSumOverY = weightedSumOverY / sumOfWeights;
+    pFactor = fit_laplacian_operator(norms, ismin, ismax, zeps, workNorms, weights);
 
     /*
-     * Perform a least square fit for the equation
+     * ECC-2393: For a very steep spectrum, most rows are below zeps and get a negligible
+     * weight: the slope is then fitted on a few steep rows just above the sub-truncation.
+     * Applied up to the full truncation, such an operator makes the scaled coefficients
+     * overflow. Fit again on the real norms (only zero rows are ignored); if the scaled
+     * coefficients would still be too large, use the largest operator that keeps them in range.
      */
-    for (loop = ismin; loop <= ismax; loop++) {
-        x = log((double)(loop * (loop + 1)));
-        y = log(norms[loop]);
-        numerator =
-            numerator + weights[loop] * (y - weightedSumOverY) * (x - weightedSumOverX);
-        denominator =
-            denominator + weights[loop] * ((x - weightedSumOverX) * (x - weightedSumOverX));
+    if (pFactor > 0 && log_max_scaled_norm(norms, ismin, ismax, pFactor) > log(kOverflowLimit)) {
+        const double fitted = pFactor;
+        pFactor = fit_laplacian_operator(norms, ismin, ismax, DBL_MIN, workNorms, weights);
+        if (log_max_scaled_norm(norms, ismin, ismax, pFactor) > log(kMaxScaledNorm))
+            pFactor = std::max(0.0, max_laplacian_operator(norms, ismin, ismax, log(kMaxScaledNorm)));
+        grib_context_log(ctx, GRIB_LOG_DEBUG,
+                         "calculate_pfactor: laplacian operator %g would make the scaled values overflow, using %g",
+                         fitted, pFactor);
     }
-    slope = numerator / denominator;
 
     grib_context_free(ctx, weights);
+    grib_context_free(ctx, workNorms);
     grib_context_free(ctx, norms);
 
-    pFactor = -slope;
     if (pFactor < -9999.9)
         pFactor = -9999.9;
     if (pFactor > 9999.9)
@@ -430,6 +510,28 @@ int DataComplexPacking::pack_double(const double* val, size_t* len)
         maxv--;
         hcount = 0;
         mmax++;
+    }
+
+    /*
+     * ECC-2393: The scaled values must be codable: the reference value is a 32-bit float
+     * (IBM in GRIB1, IEEE in GRIB2) and the range must fit with a binary scale factor <= 127.
+     * Return an error instead of failing an assertion in the float or scaling functions.
+     */
+    {
+        const double dd = optimize_scaling_factor ? 1.0 : codes_power<double>(+decimal_scale_factor, 10);
+        // Half the largest float: the nearest smaller value of a negative minimum is further from zero
+        const double refLimit = 0.5 * ((ieee_floats == 0) ? IbmTable::vmax : IeeeTable<double>::vmax);
+        const double rangeLimit = std::ldexp(codes_power<double>(bits_per_value, 2) - 1, 127);
+        if (!std::isfinite(min) || !std::isfinite(max) ||
+            fabs(dd * min) > refLimit || fabs(dd * max) > refLimit ||
+            (bits_per_value >= 1 && dd * (max - min) > rangeLimit)) {
+            grib_context_log(context_, GRIB_LOG_ERROR,
+                             "%s: Scaled values out of range (min=%g, max=%g, laplacianOperator=%g)",
+                             accessor_type().c_str(), dd * min, dd * max, laplacianOperator);
+            grib_context_free(context_, scals);
+            grib_context_free(context_, buf);
+            return GRIB_OUT_OF_RANGE;
+        }
     }
 
     if (optimize_scaling_factor) {
