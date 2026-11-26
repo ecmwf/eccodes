@@ -1,0 +1,29 @@
+<!--
+SPDX-FileCopyrightText: 2026 European Centre for Medium-Range Weather Forecasts (ECMWF)
+SPDX-License-Identifier: Apache-2.0
+-->
+
+# Changelog
+
+All notable changes to spectral_complex. The version is defined in
+`include/spectral_complex/version.h`. Before version 1.0.0 the interface may still change.
+
+## 0.0.1 (unreleased)
+
+First version.
+
+- GRIB spectral complex packing: `sc::laplacianOperator`, `sc::parameters`, `sc::pack`,
+  `sc::unpack`, `sc::Layout`, `sc::Parameters`, `sc::Method`.
+- Unpacked sub-truncation as IEEE32, IEEE64 or IBM32 floats; packed coefficients with 1 to 63 bits
+  per value (simple_packing), IEEE (GRIB2) or IBM (GRIB1) reference values; unpacking to `float`
+  and `double`.
+- The laplacian operator of legacy ecCodes, including GRIB-172 (one packed row) and ECC-2393 (fields
+  with a very steep spectrum).
+- Packed data byte-identical to legacy ecCodes, including the GRIBEX sh bug, the underflow of the
+  binary scale factor and JS = J; decoded values bit-identical in `double` (floats: the doubles converted, as ecCodes).
+- Errors are exceptions where legacy ecCodes failed an assertion or coded garbage (values that cannot
+  be coded, NaN).
+- Floating-point compiler options `ON` by default (`SPECTRAL_COMPLEX_FP_CONTRACT_OFF`,
+  `SPECTRAL_COMPLEX_NO_FAST_MATH`, `SPECTRAL_COMPLEX_NO_TRAPPING_MATH`).
+- Benchmark `benchmarks/sc_bench` (`SPECTRAL_COMPLEX_BUILD_BENCHMARKS`), libFuzzer fuzzers
+  (`SPECTRAL_COMPLEX_BUILD_FUZZERS`), install test.

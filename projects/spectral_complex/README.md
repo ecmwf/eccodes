@@ -1,0 +1,122 @@
+<!--
+SPDX-FileCopyrightText: 2026 European Centre for Medium-Range Weather Forecasts (ECMWF)
+SPDX-License-Identifier: Apache-2.0
+-->
+
+# spectral_complex
+
+spectral_complex is a C++17 library for GRIB spectral complex packing [1] of spherical harmonics
+coefficients. The coefficients of the sub-truncation JS are stored unpacked; all other coefficients
+are multiplied by `(n(n+1))^P`, P being the laplacian operator, and packed with simple packing
+(`projects/simple_packing`): `Y * 10^D = R + X * 2^E`.
+
+Version 0.0.1 (`sc::version()`, `SPECTRAL_COMPLEX_VERSION` in `spectral_complex/version.h`). Before
+version 1.0.0 the interface may still change.
+
+## Features
+
+- One header, `spectral_complex/spectral_complex.h`, with `sc::laplacianOperator`,
+  `sc::parameters`, `sc::pack`, `sc::unpack`, `sc::Layout` (truncation J and sub-truncation JS),
+  `sc::Parameters` and `sc::Method`.
+- Triangular truncations (J = K = M), coefficients in ecCodes order: m = 0..J, n = m..J, a real and
+  an imaginary part each, `(J + 1) * (J + 2)` values.
+- The laplacian operator of legacy ecCodes: a weighted least squares fit of the row norms, with
+  GRIB-172 (one packed row: P = 1) and ECC-2393 (a very steep spectrum: refit on the real norms,
+  else the largest operator that keeps the scaled coefficients codable).
+- Unpacked coefficients as IEEE32 or IEEE64 (GRIB2) or IBM32 (GRIB1) floats; packed coefficients
+  with 1 to 63 bits per value, IEEE (GRIB2) or IBM (GRIB1) reference values.
+- Two ways to choose the scaling, as in ecCodes:
+  - `sc::Method::bits(n, D)`: the bits per value and the decimal scale factor are given
+    (`optimizeScaleFactor=0`).
+  - `sc::Method::bestPrecision(n)`: the best use of n bits (`optimizeScaleFactor=1`).
+- Unpacking to `double` and `float` (floats: the doubles converted, as `codes_get_float_array`).
+- The packed data are byte-identical to legacy ecCodes and the decoded values bit-identical, with
+  all its details: the ECMWF GRIBEX sh bug, the underflow of the binary scale factor (all codes 0),
+  JS = J (all coefficients unpacked), the zero imaginary part of m = 0.
+- Errors are exceptions: `std::invalid_argument`, `std::range_error`, `std::length_error`. Where
+  legacy ecCodes failed an assertion (a value that cannot be coded) or coded garbage (NaN), the
+  library throws.
+
+## Usage
+
+```cpp
+#include "spectral_complex/spectral_complex.h"
+
+const sc::Layout layout{ 1279, 20 };                  // T1279, sub-truncation 20
+std::vector<double> values(sc::valueCount(layout));   // the coefficients, in ecCodes order
+double P = sc::laplacianOperator(values, layout);
+sc::Parameters p = sc::parameters(values, layout, P, sc::Method::bits(16));
+std::vector<uint8_t> packed = sc::pack(values, p);
+std::vector<double> back = sc::unpack<double>(packed, p);
+```
+
+The packed data contain no parameters. To unpack a message, fill in `sc::Parameters` from its keys:
+the layout, the laplacian operator as the message stores it, the scaling (`referenceValue`,
+`binaryScaleFactor`, `decimalScaleFactor`, `bitsPerValue`), the format of the unpacked coefficients
+and the GRIBEX bug.
+
+- Messages store the operator rounded (GRIB1 in thousandths, GRIB2 in millionths): pass the stored
+  value to `sc::parameters`, so that packing and unpacking use the same.
+- A packed coefficient of row n is restored to within one step `2^E * 10^-D / (n(n+1))^P`; the
+  unpacked ones to the precision of their format.
+
+For GRIB edition 1, use IBM floats:
+`sc::parameters(values, layout, P, sc::Method::bits(16).referenceFormat(sc::ReferenceFormat::IBM32), sc::UnpackedFormat::IBM32)`.
+
+Everything in `spectral_complex/detail` (namespace `sc::detail`) is internal.
+
+## Build and test
+
+```sh
+cmake -S projects/spectral_complex -B build -G Ninja
+cmake --build build
+ctest --test-dir build
+```
+
+spectral_complex needs simple_packing: an installed one (`find_package(simple_packing)`), else
+`projects/simple_packing` next to it, which is then built (and installed) with it.
+
+CMake targets: `spectral_complex::spectral_complex` and `spectral_complex::headers`. Options:
+`SPECTRAL_COMPLEX_BUILD_TESTS`, `SPECTRAL_COMPLEX_BUILD_FUZZERS` (Clang),
+`SPECTRAL_COMPLEX_INSTALL`, `SPECTRAL_COMPLEX_NATIVE_ARCH` (`-march=native`, default on), and the
+floating-point options below.
+
+The tests compare the library with a frozen copy of the legacy ecCodes code
+(`tests/legacy_reference.h`): the laplacian operator, the float codes, and packing and unpacking
+over a matrix of truncations, sub-truncations, bits per value, formats, decimal scale factors and
+spectra. The regression tests cover ECC-2393, GRIB-172, zero-padded fields, JS = J, the underflow
+and the GRIBEX bug.
+
+`-DSPECTRAL_COMPLEX_BUILD_BENCHMARKS=ON` builds `benchmarks/sc_bench`, an overview of the speed of
+packing and unpacking.
+
+## Floating-point compiler options
+
+spectral_complex must round floating-point values in exactly the same way on every compiler and CPU,
+and as legacy ecCodes. It compiles with the options of simple_packing, with the same meaning:
+
+| Option | CMake variable | Why |
+|---|---|---|
+| `-ffp-contract=off` | `SPECTRAL_COMPLEX_FP_CONTRACT_OFF` | Correct results: no fused multiply-add, which rounds differently |
+| `-fno-fast-math` | `SPECTRAL_COMPLEX_NO_FAST_MATH` | Correct results: keeps the checks for NaN and infinity (icx/icpx use fast math by default) |
+| `-fno-trapping-math` | `SPECTRAL_COMPLEX_NO_TRAPPING_MATH` | Speed |
+
+Each variable can be `ON` (default), `AUTO` (only with the compilers that need it) or `OFF`. Your own
+code that includes the headers gets `-ffp-contract=off` and `-fno-fast-math` through the CMake
+targets.
+
+## Performance
+
+See `benchmarks/` (filled in with the measurements of `sc_bench` and the ecCodes API).
+
+## In ecCodes
+
+- `ECCODES_USE_SC=1` selects spectral_complex for GRIB spectral complex packing
+  (`data_g1complex_packing`, `data_g2complex_packing`); the legacy code is the default.
+
+## References
+
+1. WMO. *Manual on Codes, Volume I.2: International Codes, Part B – Binary Codes* (WMO-No. 306).
+   Geneva: World Meteorological Organization. GRIB edition 2: data representation template 5.51
+   (spherical harmonics, complex packing); GRIB edition 1: binary data section, complex packing of
+   spherical harmonics.
