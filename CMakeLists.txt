@@ -184,6 +184,9 @@ ecbuild_add_option( FEATURE AEC
 # with AEC libaec is the default and ECCODES_USE_SPAEC=1 selects SpAec at runtime.
 # Simple packing: the legacy code and the simple_packing library (projects/simple_packing) are
 # both built. The legacy code is the default; ECCODES_USE_SP=1 selects the library.
+# Spectral complex packing: the legacy code and the spectral_complex library
+# (projects/spectral_complex) are both built. The legacy code is the default; ECCODES_USE_SC=1
+# selects the library.
 
 ecbuild_find_python( VERSION 3.6 NO_LIBS )
 # find_package( NumPy )
@@ -490,6 +493,9 @@ add_subdirectory( projects/spaec )
 set( SIMPLE_PACKING_BUILD_TESTS ${ENABLE_TESTS} )
 set( SIMPLE_PACKING_INSTALL OFF )
 add_subdirectory( projects/simple_packing )
+set( SPECTRAL_COMPLEX_BUILD_TESTS ${ENABLE_TESTS} )
+set( SPECTRAL_COMPLEX_INSTALL OFF )
+add_subdirectory( projects/spectral_complex )
 add_subdirectory( src )
 if( HAVE_BUILD_TOOLS )
     add_subdirectory( tools )
