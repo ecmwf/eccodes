@@ -27,3 +27,5 @@ First version.
   `SPECTRAL_COMPLEX_NO_FAST_MATH`, `SPECTRAL_COMPLEX_NO_TRAPPING_MATH`).
 - Benchmark `benchmarks/sc_bench` (`SPECTRAL_COMPLEX_BUILD_BENCHMARKS`), libFuzzer fuzzers
   (`SPECTRAL_COMPLEX_BUILD_FUZZERS`), install test.
+- ecCodes: `ECCODES_USE_SC=1` selects the library (`DataComplexPackingNew.cc`).
+- Tested on Linux (GCC, Clang, Intel icx; x86-64, AArch64, s390x) and on Windows with MinGW-w64.

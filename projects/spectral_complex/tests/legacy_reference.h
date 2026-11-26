@@ -24,6 +24,10 @@
 namespace legacy
 {
 
+// The unsigned long of legacy ecCodes (64 bits on the LP64 platforms where it runs): uint64_t, so that
+// the reference is also right where long has 32 bits (Windows, LLP64)
+using ulong = uint64_t;
+
 // --- Errors (the GRIB error codes used here) ---
 constexpr int SUCCESS = 0;
 constexpr int INTERNAL_ERROR = -2;
@@ -92,9 +96,9 @@ inline const IbmTable& ibm_table()
     return t;
 }
 
-inline void binary_search(const double xx[], const unsigned long n, double x, unsigned long* j)
+inline void binary_search(const double xx[], const ulong n, double x, ulong* j)
 {
-    unsigned long ju, jm, jl;
+    ulong ju, jm, jl;
     jl = 0;
     ju = n;
     while (ju - jl > 1) {
@@ -108,13 +112,13 @@ inline void binary_search(const double xx[], const unsigned long n, double x, un
 }
 
 // Returns false on overflow (legacy: assertion)
-inline bool grib_ieee_to_long(double x, unsigned long* result)
+inline bool grib_ieee_to_long(double x, ulong* result)
 {
-    unsigned long s = 0;
-    unsigned long mmax = 0xffffff;
-    unsigned long mmin = 0x800000;
-    unsigned long m = 0;
-    unsigned long e = 0;
+    ulong s = 0;
+    ulong mmax = 0xffffff;
+    ulong mmin = 0x800000;
+    ulong m = 0;
+    ulong e = 0;
     double rmmax = mmax + 0.5;
     if (x < 0) {
         s = 1;
@@ -145,11 +149,11 @@ inline bool grib_ieee_to_long(double x, unsigned long* result)
     return true;
 }
 
-inline double grib_long_to_ieee(unsigned long x)
+inline double grib_long_to_ieee(ulong x)
 {
-    unsigned long s = x & 0x80000000;
-    unsigned long c = (x & 0x7f800000) >> 23;
-    unsigned long m = (x & 0x007fffff);
+    ulong s = x & 0x80000000;
+    ulong c = (x & 0x7f800000) >> 23;
+    ulong m = (x & 0x007fffff);
     double val;
     if (c == 0 && m == 0)
         return 0;
@@ -170,13 +174,13 @@ inline double grib_long_to_ieee(unsigned long x)
     return val;
 }
 
-inline bool grib_ibm_to_long(double x, unsigned long* result)
+inline bool grib_ibm_to_long(double x, ulong* result)
 {
-    unsigned long s = 0;
-    unsigned long mmax = 0xffffff;
-    unsigned long mmin = 0x800000;
-    unsigned long m = 0;
-    unsigned long e = 0;
+    ulong s = 0;
+    ulong mmax = 0xffffff;
+    ulong mmin = 0x800000;
+    ulong m = 0;
+    ulong e = 0;
     double rmmax = mmax + 0.5;
     if (x < 0) {
         s = 1;
@@ -207,11 +211,11 @@ inline bool grib_ibm_to_long(double x, unsigned long* result)
     return true;
 }
 
-inline double grib_long_to_ibm(unsigned long x)
+inline double grib_long_to_ibm(ulong x)
 {
-    unsigned long s = x & 0x80000000;
-    unsigned long c = (x & 0x7f000000) >> 24;
-    unsigned long m = (x & 0x00ffffff);
+    ulong s = x & 0x80000000;
+    ulong c = (x & 0x7f000000) >> 24;
+    ulong m = (x & 0x00ffffff);
     double val = m;
     if (c == 0 && m <= 1)
         return 0;
@@ -222,19 +226,19 @@ inline double grib_long_to_ibm(unsigned long x)
 }
 
 // --- Bits (grib_encode_unsigned_long / grib_decode_unsigned_long: big-endian bit order) ---
-inline void encode_bits(std::vector<uint8_t>& buf, unsigned long value, long* pos, long nb)
+inline void encode_bits(std::vector<uint8_t>& buf, ulong value, long* pos, long nb)
 {
     for (long b = nb - 1; b >= 0; --b) {
-        const unsigned long bit = (value >> b) & 1u;
+        const ulong bit = (value >> b) & 1u;
         const long p = (*pos)++;
         if (bit)
             buf[static_cast<size_t>(p / 8)] |= static_cast<uint8_t>(0x80u >> (p % 8));
     }
 }
 
-inline unsigned long decode_bits(const uint8_t* buf, long* pos, long nb)
+inline ulong decode_bits(const uint8_t* buf, long* pos, long nb)
 {
-    unsigned long value = 0;
+    ulong value = 0;
     for (long b = 0; b < nb; ++b) {
         const long p = (*pos)++;
         value = (value << 1) | ((buf[p / 8] >> (7 - p % 8)) & 1u);
@@ -355,7 +359,7 @@ inline Packed pack_double(const double* val, long pen_j, long sub_j, double lapl
     const long n_vals = (pen_j + 1) * (pen_j + 2);
     long sub_k = sub_j;
     double d = 0, s = 0;
-    auto encode_float = [&](double x, unsigned long* r) -> bool {
+    auto encode_float = [&](double x, ulong* r) -> bool {
         if (ieee_floats == 0)
             return grib_ibm_to_long(x, r);
         if (ieee_floats == 1)
@@ -479,7 +483,7 @@ inline Packed pack_double(const double* val, long pen_j, long sub_j, double lapl
         lup = mmax;
         if (sub_k >= 0) {
             for (hcount = 0; hcount < sub_k + 1; hcount++) {
-                unsigned long code = 0;
+                ulong code = 0;
                 for (int k = 0; k < 2; k++) {
                     const double x = (GRIBEX_sh_bug_present && hcount == sub_k) ? (val[i++] * d) * scals[lup] : val[i++];
                     if (!encode_float(x, &code)) {
@@ -494,9 +498,9 @@ inline Packed pack_double(const double* val, long pen_j, long sub_j, double lapl
         }
         for (lcount = hcount; lcount < maxv; lcount++) {
             current_val = (((((val[i++] * d) * scals[lup]) - reference_value) * s) + 0.5);
-            encode_bits(lres, (unsigned long)current_val, &lpos, bits_per_value);
+            encode_bits(lres, (ulong)current_val, &lpos, bits_per_value);
             current_val = (((((val[i++] * d) * scals[lup]) - reference_value) * s) + 0.5);
-            encode_bits(lres, (unsigned long)current_val, &lpos, bits_per_value);
+            encode_bits(lres, (ulong)current_val, &lpos, bits_per_value);
             lup++;
         }
         maxv--;
@@ -516,7 +520,7 @@ int unpack_real(const uint8_t* buf, long pen_j, long sub_j, double laplacianOper
                 long binary_scale_factor, long decimal_scale_factor, long ieee_floats, bool GRIBEX_sh_bug_present, T* val)
 {
     const int bytes = ieee_floats == 2 ? 8 : 4;
-    auto decode_float = [&](unsigned long x) -> double {
+    auto decode_float = [&](ulong x) -> double {
         if (ieee_floats == 0)
             return grib_long_to_ibm(x);
         if (ieee_floats == 1)

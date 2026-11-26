@@ -31,14 +31,15 @@ int main()
         const double stored = std::trunc(P * 1000.0) / 1000.0;  // GRIB1 stores the operator in thousandths
         const sc::Parameters p = sc::parameters(v, layout, stored, sc::Method::bits(16).referenceFormat(ref), format);
         const std::vector<double> d = sc::unpack<double>(sc::pack(v, p), p);
-        const double step = std::ldexp(1.0, p.scaling.binaryScaleFactor);
+        const double step = sp::detail::sp_power<double>(p.scaling.binaryScaleFactor, 2);  // 2^E, as the library scales
         size_t i = 0;
         for (int32_t m = 0; m <= J; m++) {
             for (int32_t n = m; n <= J; n++) {
                 for (int k = 0; k < 2; k++, i++) {
                     if (n > 20) {
                         const double err = std::fabs(d[i] - v[i]) * std::pow(static_cast<double>(n) * (n + 1), stored);
-                        SC_CHECK(std::isfinite(d[i]) && err <= step, "coefficient m=%d n=%d: scaled error %g, step %g", m, n, err, step);
+                        SC_CHECK(std::isfinite(d[i]) && err <= step, "coefficient m=%d n=%d: scaled error %g, step %g (P=%.17g R=%.17g E=%d)", m, n,
+                                 err, step, stored, p.scaling.referenceValue, p.scaling.binaryScaleFactor);
                     }
                 }
             }

@@ -18,10 +18,10 @@
 static size_t checkCode(double x)
 {
     size_t checks = 0;
-    unsigned long expected = 0;
+    legacy::ulong expected = 0;
     if (legacy::grib_ieee_to_long(x, &expected)) {
         const uint32_t got = sc::detail::ieee32Code(x);
-        SC_CHECK(got == expected, "ieee32Code(%.17g) = 0x%08x, legacy 0x%08lx", x, got, expected);
+        SC_CHECK(got == expected, "ieee32Code(%.17g) = 0x%08x, legacy 0x%08llx", x, got, static_cast<unsigned long long>(expected));
         checks++;
     }
     else {
@@ -29,7 +29,7 @@ static size_t checkCode(double x)
     }
     if (legacy::grib_ibm_to_long(x, &expected)) {
         const uint32_t got = sc::detail::ibm32Code(x);
-        SC_CHECK(got == expected, "ibm32Code(%.17g) = 0x%08x, legacy 0x%08lx", x, got, expected);
+        SC_CHECK(got == expected, "ibm32Code(%.17g) = 0x%08x, legacy 0x%08llx", x, got, static_cast<unsigned long long>(expected));
         checks++;
     }
     else {
