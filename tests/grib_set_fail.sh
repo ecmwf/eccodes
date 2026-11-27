@@ -205,6 +205,22 @@ set -e
 [ $status -ne 0 ]
 grep -q "unreadable message" $temp
 
+# ------------------------
+# Failed template load, then another key
+# ------------------------
+# There is no grib2/local.82.1.def so the first key fails. The second must not crash
+input=$ECCODES_SAMPLES_PATH/GRIB2.tmpl
+tempGrib=${data_dir}/temp.$label.centre82.grib
+${tools_dir}/grib_set -s centre=82 $input $tempGrib
+set +e
+${tools_dir}/grib_set -s setLocalDefinition=1,centre=98 $tempGrib $outfile > $temp 2>&1
+status=$?
+set -e
+[ $status -ne 0 ]
+grep -q "Unable to find template localSection" $temp
+grep -q "setLocalDefinition .* failed: File not found" $temp
+rm -f $tempGrib
+
 
 # Clean up
 rm -f $outfile $temp

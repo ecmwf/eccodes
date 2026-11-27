@@ -87,6 +87,11 @@ int Template::create_accessor(grib_section* p, grib_loader* h)
 
     if (!as)
         return GRIB_INTERNAL_ERROR;
+
+    /* The section must own the accessor before any error return: grib_recompose_name
+     * registers it as an observer, and only its destruction removes those dependencies */
+    grib_push_accessor(as, p->block);
+
     if (arg_) {
         ret = grib_recompose_name(p->h, as, arg_, fname, 1);
 
@@ -106,8 +111,6 @@ int Template::create_accessor(grib_section* p, grib_loader* h)
     as->flags_ |= GRIB_ACCESSOR_FLAG_HIDDEN;
     gs = as->sub_section_;
     gs->branch = la; /* Will be used to prevent unnecessary reparse */
-
-    grib_push_accessor(as, p->block);
 
     if (la) {
         next = la;
