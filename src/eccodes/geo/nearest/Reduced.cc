@@ -106,6 +106,9 @@ int Reduced::find(grib_handle* h,
             &(distances_),
             outlats, outlons,
             values, distances, indexes);
+        /* The generic search reuses lats_, lons_ and distances_ which find_global() caches for global grids
+         * (with the indexes j_ and k_ into them). They no longer describe a global grid: do not reuse them */
+        h_ = NULL;
     }
     return err;
 }
