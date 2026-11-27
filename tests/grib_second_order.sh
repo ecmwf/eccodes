@@ -323,6 +323,20 @@ EOF
 input=lfpw.grib1
 ${tools_dir}/grib_filter $tempFilt $input
 
+# Spatial differencing but no groups: decoding the values should fail with an error
+# ----------------------------------------------------------------------------------
+input=gen_ext_spd_2.grib
+${tools_dir}/grib_set -s codedNumberOfGroups=0 $input $temp1
+grib_check_key_equals $temp1 numberOfGroups,orderOfSPD '0 2'
+${tools_dir}/grib_dump -j $temp1 > $tempText 2>&1
+grep -q "Invalid orderOfSPD" $tempText
+set +e
+${tools_dir}/grib_get -p values $temp1 > $tempText 2>&1
+status=$?
+set -e
+[ $status -ne 0 ]
+grep -q "Decoding invalid" $tempText
+
 # Local entries in table 5.0
 # ---------------------------
 latestOfficial=$( ${tools_dir}/grib_get -p tablesVersionLatestOfficial $ECCODES_SAMPLES_PATH/GRIB2.tmpl )
