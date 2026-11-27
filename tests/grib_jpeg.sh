@@ -175,5 +175,16 @@ if [ $HAVE_LIBJASPER -eq 0 ]; then
     grep -q "JasPer JPEG support not enabled" $tempDump
 fi
 
+# JPEG image larger than numberOfValues (OpenJPEG decoder)
+if [ $HAVE_LIBOPENJPEG -eq 1 ]; then
+    ${tools_dir}/grib_set -s numberOfValues=100 $data_dir/jpeg.grib2 $tempGrib
+    set +e
+    ECCODES_GRIB_JPEG=openjpeg ${tools_dir}/grib_get -p max $tempGrib > $tempDump 2>&1
+    status=$?
+    set -e
+    [ $status -ne 0 ]
+    grep -q "does not match the number of values" $tempDump
+fi
+
 # Clean up
 rm -f $tempFilt $tempGrib $tempDump
