@@ -419,6 +419,16 @@ void grib_get_reduced_row_legacy(long pl, double lon_first, double lon_last, lon
     return;
 }
 
+/* The longitudes of a sub-area come from the message and can be anything e.g., GRIB_MISSING_DOUBLE
+ * or a value scaled by a huge basic angle. They must be well below MAX_DENOM to be converted
+ * to a Fraction, and small enough to be normalised by adding/subtracting 360 in a loop.
+ * Note: The test also fails for NaN */
+int grib_reduced_row_longitudes_are_valid(double lon_first, double lon_last)
+{
+    const double max_longitude = 1e6; /* degrees */
+    return fabs(lon_first) <= max_longitude && fabs(lon_last) <= max_longitude;
+}
+
 /* New method based on eckit Fractions and matching MIR count */
 static void grib_get_reduced_row_(long pl, double lon_first, double lon_last, long* npoints, long* ilon_first, long* ilon_last)
 {
@@ -427,6 +437,13 @@ static void grib_get_reduced_row_(long pl, double lon_first, double lon_last, lo
     Fraction_type east;
     long long the_count;
     double the_lon1, the_lon2;
+
+    if (!grib_reduced_row_longitudes_are_valid(lon_first, lon_last)) {
+        grib_context_log(grib_context_get_default(), GRIB_LOG_ERROR,
+                         "grib_get_reduced_row: Invalid longitudes: first=%g, last=%g", lon_first, lon_last);
+        *npoints = *ilon_first = *ilon_last = 0; /* no points on this latitude */
+        return;
+    }
 
     while (lon_last < lon_first)
         lon_last += 360;
@@ -460,6 +477,14 @@ static void grib_get_reduced_row_p_(long pl, double lon_first, double lon_last, 
     Fraction_type east;
     long long the_count;
     double the_lon1, the_lon2;
+
+    if (!grib_reduced_row_longitudes_are_valid(lon_first, lon_last)) {
+        grib_context_log(grib_context_get_default(), GRIB_LOG_ERROR,
+                         "grib_get_reduced_row_p: Invalid longitudes: first=%g, last=%g", lon_first, lon_last);
+        *npoints = 0; /* no points on this latitude */
+        *olon_first = *olon_last = 0;
+        return;
+    }
 
     while (lon_last < lon_first)
         lon_last += 360;

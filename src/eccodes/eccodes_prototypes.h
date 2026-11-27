@@ -174,6 +174,7 @@ void accessor_raw_set_length(grib_accessor* a, size_t len);
 long accessor_raw_get_offset(grib_accessor* a);
 
 /* grib_gaussian_reduced.cc */
+int grib_reduced_row_longitudes_are_valid(double lon_first, double lon_last);
 void grib_get_reduced_row_legacy(long pl, double lon_first, double lon_last, long* npoints, long* ilon_first, long* ilon_last);
 void grib_get_reduced_row(long pl, double lon_first, double lon_last, long* npoints, long* ilon_first, long* ilon_last);
 void grib_get_reduced_row_p(long pl, double lon_first, double lon_last, long* npoints, double* olon_first, double* olon_last);

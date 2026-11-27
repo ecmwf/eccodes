@@ -293,6 +293,11 @@ int GaussianReduced::init(grib_handle* h, grib_arguments* args)
         return ret;
     if ((ret = grib_get_double_internal(h, slon_last, &lon_last)) != GRIB_SUCCESS)
         return ret;
+    if (!grib_reduced_row_longitudes_are_valid(lon_first, lon_last)) {
+        grib_context_log(h->context, GRIB_LOG_ERROR, "%s: Invalid longitudes: %s=%g, %s=%g",
+                         ITER, slon_first, lon_first, slon_last, lon_last);
+        return GRIB_WRONG_GRID;
+    }
 
     if ((ret = grib_get_long_internal(h, sorder, &order)) != GRIB_SUCCESS)
         return ret;
