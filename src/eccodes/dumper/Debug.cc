@@ -257,9 +257,10 @@ void Debug::dump_string(grib_accessor* a, const char* comment)
         return;
 
     grib_get_string_length_acc(a, &size);
-    if ((size < 2) && a->is_missing_internal()) {
+    if (size < 10) {
         /* GRIB-302: transients and missing keys. Need to re-adjust the size */
-        size = 10; /* big enough to hold the string "missing" */
+        /* Short keys too: "<error>" is copied into the buffer if unpack_string fails */
+        size = 10; /* big enough to hold the strings "missing" and "<error>" */
     }
 
     value = (char*)grib_context_malloc_clear(a->context_, size);
