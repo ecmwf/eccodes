@@ -62,4 +62,12 @@ res=`${tools_dir}/grib_get -M -p constituentType $temp2`
 [ "$res" = "0" ]
 
 
+# Code tables
+# -----------------------------------------
+# The table of the 1-byte key typeOfCalendar has codes beyond 255 in tablesVersion 0. Should not abort
+${tools_dir}/grib_set -M -s tablesVersion=0 $temp1 $temp2
+res=`${tools_dir}/grib_get -M -p tablesVersion,typeOfCalendar $temp2 2>/dev/null`
+[ "$res" = "0 255" ]
+
+
 rm -f $temp1 $temp2
