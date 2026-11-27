@@ -1600,6 +1600,24 @@ int DataG22OrderPacking::unpack(T* val, size_t* len)
         }
     }
 
+    // The extra descriptors + group references, the group widths and the group lengths
+    // each end on an octet boundary. They must all lie within the Data Section
+    const long dataSectionSize = byte_count();  // in octets
+    const long extraDescriptorsSize = orderOfSpatialDifferencing ? (1 + orderOfSpatialDifferencing) * numberOfOctetsExtraDescriptors : 0;
+    const long groupsSize = extraDescriptorsSize +
+                            (numberOfGroupsOfDataValues * bits_per_value + 7) / 8 +
+                            (numberOfGroupsOfDataValues * numberOfBitsUsedForTheGroupWidths + 7) / 8 +
+                            (numberOfGroupsOfDataValues * numberOfBitsUsedForTheScaledGroupLengths + 7) / 8;
+    if (groupsSize > dataSectionSize) {
+        grib_context_log(context_, GRIB_LOG_ERROR,
+                         "%s: Data section size mismatch: "
+                         "group descriptors need %ld bytes, data section has %ld (number of groups=%ld)",
+                         accessor_type().c_str(), groupsSize, dataSectionSize, numberOfGroupsOfDataValues);
+        return GRIB_DECODING_ERROR;
+    }
+    // Number of bits available for the packed values of all the groups
+    const long max_vals_p = (dataSectionSize - groupsSize) * 8;
+
     sec_val = (long*)grib_context_malloc(context_, (n_vals) * sizeof(long));
     if (!sec_val) return GRIB_OUT_OF_MEMORY;
     memset(sec_val, 0, (n_vals) * sizeof(long));  // See SUP-718
@@ -1636,7 +1654,18 @@ int DataG22OrderPacking::unpack(T* val, size_t* len)
 
         if (i == numberOfGroupsOfDataValues - 1)
             nvals_per_group = trueLengthOfLastGroup;
-        if (n_vals < vcount + nvals_per_group) {
+        if (nvals_per_group < 0 || nvals_per_group > n_vals - vcount) {
+            grib_context_free(context_, sec_val);
+            return GRIB_DECODING_ERROR;
+        }
+        // The packed values of this group must lie within the Data Section
+        if (nbits_per_group_val < 0 ||
+            (nbits_per_group_val > 0 && nvals_per_group > (max_vals_p - vals_p) / nbits_per_group_val)) {
+            grib_context_log(context_, GRIB_LOG_ERROR,
+                             "%s: Data section size mismatch: "
+                             "group %zu (number of values=%ld, bits per value=%ld) is beyond the end of the data section",
+                             accessor_type().c_str(), i, nvals_per_group, nbits_per_group_val);
+            grib_context_free(context_, sec_val);
             return GRIB_DECODING_ERROR;
         }
 
