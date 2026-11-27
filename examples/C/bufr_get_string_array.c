@@ -52,6 +52,7 @@ int main(void)
             fprintf(stderr, "Error: Could not allocate memory\n");
             return 1;
         }
+        size = len; /* number of elements in the array */
         CODES_CHECK(codes_get_string_array(h, "stationOrSiteName", strArray, &size), 0);
         for (i = 0; i < size; ++i) {
             printf("%s\n", strArray[i]);

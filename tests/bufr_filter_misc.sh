@@ -1300,6 +1300,27 @@ ${tools_dir}/codes_bufr_filter -o $tempBufr $fRules $f
 ${tools_dir}/bufr_dump -p $tempBufr > /dev/null
 rm -f $tempBufr
 
+# Key shared by a string element (001051) and a numeric element (001050)
+# ----------------------------------------------------------------------
+cat > $fRules <<EOF
+  set masterTablesVersionNumber = 31;
+  set numberOfSubsets = 2;
+  set compressedData = 1;
+  set unexpandedDescriptors = { 1051, 1050 };
+  set #1#platformTransmitterIdNumber = { "AAA", "BBB" };
+  set #2#platformTransmitterIdNumber = 1000;
+  set pack = 1;
+  write;
+EOF
+${tools_dir}/codes_bufr_filter -o $tempBufr $fRules $f
+cat > $fRules <<EOF
+  set unpack = 1;
+  print "[platformTransmitterIdNumber]";
+EOF
+result=$(${tools_dir}/codes_bufr_filter $fRules $tempBufr)
+[ "$result" = 'AAA BBB 1000' ]
+rm -f $tempBufr
+
 
 # Clean up
 rm -f ${f}.log ${f}.log.ref ${f}.out $fLog $fRules
