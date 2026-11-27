@@ -177,23 +177,7 @@ int LatlonReduced::find_global(grib_handle* h,
         size_t plsize = 0;
         long nplm1 = 0;
         int nearest_lons_found = 0;
-        double lon_first, lon_last;
-        int islocal = 0;
-        long plmax;
-        double dimin;
-
-        if ((ret = grib_get_double(h, lonFirst_, &lon_first)) != GRIB_SUCCESS) {
-            grib_context_log(h->context, GRIB_LOG_ERROR,
-                             "grib_nearest_latlon_reduced.find(): unable to get %s %s\n", lonFirst_,
-                             grib_get_error_message(ret));
-            return ret;
-        }
-        if ((ret = grib_get_double(h, lonLast_, &lon_last)) != GRIB_SUCCESS) {
-            grib_context_log(h->context, GRIB_LOG_ERROR,
-                             "grib_nearest_latlon_reduced.find(): unable to get %s %s\n", lonLast_,
-                             grib_get_error_message(ret));
-            return ret;
-        }
+        size_t nrows = 0;
 
         plsize = lats_count_;
         if ((ret = grib_get_size(h, pl_, &plsize)) != GRIB_SUCCESS) return ret;
@@ -211,29 +195,23 @@ int LatlonReduced::find_global(grib_handle* h,
             return GRIB_WRONG_GRID;
         }
 
+        /* The iterator yields pl[j] points for row j and so nothing for an empty row:
+         * lats_ has one entry per non-empty row and lons_ has pl[j] entries for each of them.
+         * Drop all the empty rows (not only the leading ones) so pl is indexed like lats_ */
+        for (j = 0; (size_t)j < plsize; j++) {
+            if (pla[j] > 0)
+                pla[nrows++] = pla[j];
+        }
+        if (nrows == 0 || nrows != (size_t)lats_count_) {
+            grib_context_log(h->context, GRIB_LOG_ERROR,
+                             "grib_nearest_latlon_reduced: %s has %zu non-empty rows but the grid has %d latitudes",
+                             pl_, nrows, lats_count_);
+            grib_context_free(h->context, pla);
+            h_ = NULL; /* Do not reuse lats_ and lons_ (GRIB_NEAREST_SAME_GRID) */
+            return GRIB_WRONG_GRID;
+        }
         pl = pla;
-        while ((*pl) == 0) {
-            pl++;
-        }
 
-        plmax = pla[0];
-        for (j = 0; j < plsize; j++)
-            if (plmax < pla[j])
-                plmax = pla[j];
-        dimin = 360.0 / plmax;
-
-        if (360 - fabs(lon_last - lon_first) < 2 * dimin) {
-            islocal = 0;
-        }
-        else {
-            islocal = 1;
-        }
-
-        if (islocal)
-            for (j = 0; j < plsize; j++)
-                pla[j]--;
-
-        /* printf("XXXX islocal=%d\n",islocal); */
         while (inlon < 0)
             inlon += 360;
         while (inlon > 360)
