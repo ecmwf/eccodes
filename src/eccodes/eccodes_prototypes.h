@@ -140,7 +140,7 @@ grib_action* grib_action_create_set_missing(grib_context* context, const char* n
 
 /* grib_index.cc */
 int grib_index_compress(grib_index* index);
-grib_field_tree* grib_read_field_tree(grib_context* c, FILE* fh, grib_file** files, int* err);
+grib_field_tree* grib_read_field_tree(grib_context* c, FILE* fh, grib_file** files, int nfiles, int* err);
 grib_index* grib_index_new(grib_context* c, const char* key, int* err);
 void grib_index_delete(grib_index* index);
 int grib_index_write(grib_index* index, const char* filename);

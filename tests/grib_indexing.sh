@@ -224,6 +224,25 @@ set -e
 [ $status -ne 0 ]
 grep -q "End of resource reached" $tempOut
 
+# Index file with a negative file id
+printf '\007GRBIDX1\377\377\011/dev/null\377\377\000\377\011shortName\003\377\001z\000\000\000' > $tempIndex1
+set +e
+${tools_dir}/grib_dump $tempIndex1 > $tempOut 2>&1
+status=$?
+set -e
+[ $status -ne 0 ]
+grep -q "Index is corrupted" $tempOut
+
+# Index file with a field whose file id is not in the list of files
+printf '\007GRBIDX1\377\377\011/dev/null\000\000\000\377\011shortName\003\377\001z\000\000\377\377\377\177' > $tempIndex1
+printf '\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000' >> $tempIndex1
+set +e
+${tools_dir}/grib_dump $tempIndex1 > $tempOut 2>&1
+status=$?
+set -e
+[ $status -ne 0 ]
+grep -q "Index is corrupted" $tempOut
+
 
 # Clean up
 rm -f $temp $tempOut $tempRef

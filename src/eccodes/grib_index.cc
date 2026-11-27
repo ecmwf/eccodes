@@ -404,7 +404,7 @@ static int grib_write_field(FILE* fh, grib_field* field)
     return GRIB_SUCCESS;
 }
 
-static grib_field* grib_read_field(grib_context* c, FILE* fh, grib_file** files, int* err)
+static grib_field* grib_read_field(grib_context* c, FILE* fh, grib_file** files, int nfiles, int* err)
 {
     grib_field* field = NULL;
     short file_id;
@@ -426,6 +426,12 @@ static grib_field* grib_read_field(grib_context* c, FILE* fh, grib_file** files,
     if (*err)
         return NULL;
 
+    /* The file id must refer to one of the files listed in the index */
+    if (file_id < 0 || file_id >= nfiles || !files[file_id]) {
+        grib_context_free(c, field);
+        *err = GRIB_CORRUPTED_INDEX;
+        return NULL;
+    }
     field->file = files[file_id];
 
     *err = grib_read_unsigned_long(fh, &offset);
@@ -438,7 +444,7 @@ static grib_field* grib_read_field(grib_context* c, FILE* fh, grib_file** files,
     if (*err)
         return NULL;
 
-    field->next = grib_read_field(c, fh, files, err);
+    field->next = grib_read_field(c, fh, files, nfiles, err);
 
     return field;
 }
@@ -472,7 +478,7 @@ static int grib_write_field_tree(FILE* fh, grib_field_tree* tree)
     return GRIB_SUCCESS;
 }
 
-grib_field_tree* grib_read_field_tree(grib_context* c, FILE* fh, grib_file** files, int* err)
+grib_field_tree* grib_read_field_tree(grib_context* c, FILE* fh, grib_file** files, int nfiles, int* err)
 {
     grib_field_tree* tree = NULL;
     unsigned char marker = 0;
@@ -486,7 +492,7 @@ grib_field_tree* grib_read_field_tree(grib_context* c, FILE* fh, grib_file** fil
     }
 
     tree = (grib_field_tree*)grib_context_malloc(c, sizeof(grib_field_tree));
-    tree->field = grib_read_field(c, fh, files, err);
+    tree->field = grib_read_field(c, fh, files, nfiles, err);
     if (*err)
         return NULL;
 
@@ -494,11 +500,11 @@ grib_field_tree* grib_read_field_tree(grib_context* c, FILE* fh, grib_file** fil
     if (*err)
         return NULL;
 
-    tree->next_level = grib_read_field_tree(c, fh, files, err);
+    tree->next_level = grib_read_field_tree(c, fh, files, nfiles, err);
     if (*err)
         return NULL;
 
-    tree->next = grib_read_field_tree(c, fh, files, err);
+    tree->next = grib_read_field_tree(c, fh, files, nfiles, err);
     if (*err)
         return NULL;
 
@@ -814,6 +820,11 @@ static grib_file* grib_read_files(grib_context* c, FILE* fh, int* err)
     file->id = id;
     if (*err)
         return NULL;
+    if (id < 0) {
+        /* The id is used as an index into the table of files */
+        *err = GRIB_CORRUPTED_INDEX;
+        return NULL;
+    }
 
     file->next = grib_read_files(c, fh, err);
     if (*err)
@@ -953,7 +964,7 @@ static grib_index* grib_index_read_(grib_context* c, const char* filename, int* 
         f = f->next;
     }
 
-    files = (grib_file**)grib_context_malloc_clear(c, sizeof(grib_file) * (max + 1));
+    files = (grib_file**)grib_context_malloc_clear(c, sizeof(grib_file*) * (max + 1));
 
     f = file;
     while (f) {
@@ -981,7 +992,7 @@ static grib_index* grib_index_read_(grib_context* c, const char* filename, int* 
         return NULL;
 
     index_count = 0;
-    index->fields = grib_read_field_tree(c, fh, files, err);
+    index->fields = grib_read_field_tree(c, fh, files, max + 1, err);
     if (*err)
         return NULL;
 
