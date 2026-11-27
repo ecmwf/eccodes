@@ -14,7 +14,9 @@
 #include "ExceptionHandler.h"
 
 #include <cfloat>
+#include <cmath>
 #include <iostream>
+#include <limits>
 #include <vector>
 
 #define NUMBER(x) (sizeof(x) / sizeof(x[0]))
@@ -106,6 +108,27 @@ static void test_grib_nearest_smaller_ieeefloat()
     check_float_representation(1.1, 1.0999999046325, IEEE_FLOAT);
     check_float_representation(10.6, 10.599999427795, IEEE_FLOAT);
     check_float_representation(7.85, 7.8499999046325, IEEE_FLOAT);
+}
+
+static void test_grib_long_to_ieee()
+{
+    printf("Running %s ...\n", __func__);
+
+    ECCODES_ASSERT(grib_long_to_ieee(0x3f800000) == 1.0);
+    ECCODES_ASSERT(grib_long_to_ieee(0xbf800000) == -1.0);
+    ECCODES_ASSERT(grib_long_to_ieee(0x7f7fffff) == FLT_MAX);
+
+    /* Exponent 255 (infinity or NaN) is not in the IEEE table: decoded as infinity or NaN */
+    const double inf = std::numeric_limits<double>::infinity();
+    ECCODES_ASSERT(grib_long_to_ieee(0x7f800000) == inf);
+    ECCODES_ASSERT(std::isnan(grib_long_to_ieee(0x7fffffff)));
+    ECCODES_ASSERT(grib_long_to_ieee(0xff800000) == -inf);
+    ECCODES_ASSERT(std::isnan(grib_long_to_ieee(0xffffffff)));
+    {
+        double e1 = 0, e2 = 0;
+        ECCODES_ASSERT(grib_ieeefloat_error(grib_long_to_ieee(0x7f800000), &e1) == GRIB_OUT_OF_RANGE);
+        ECCODES_ASSERT(grib_ieeefloat_error(FLT_MAX, &e2) == GRIB_SUCCESS);
+    }
 }
 
 static void test_gaussian_latitudes(int order)
@@ -1326,6 +1349,7 @@ int main(int /*argc*/, char** argv)
 
     test_grib_nearest_smaller_ibmfloat();
     test_grib_nearest_smaller_ieeefloat();
+    test_grib_long_to_ieee();
 
     test_string_splitting();
     test_string_ends_with();
