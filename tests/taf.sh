@@ -42,6 +42,13 @@ EOF
 ${tools_dir}/grib_filter -TF $tempFilt $tempTaf > $tempOut
 numvals=`wc -w < $tempOut | tr -d ' '`
 [ $numvals -eq 2 ]
+# Directional variation of visibility in a trend group
+cat >$tempTaf<<EOF
+TAF LQMO 022340Z 09003KT CAVOK BECMG 5000 2000 2000N=
+EOF
+${tools_dir}/grib_dump -TF -O $tempTaf
+result=`${tools_dir}/grib_get -TF -p variationOfVisibilityTrend1,variationOfVisibilityDirectionTrend1 $tempTaf`
+[ "$result" = "2000 North" ]
 
 # Clean up
 rm -f $tempTaf $tempOut $tempRef $tempTxt $tempFilt

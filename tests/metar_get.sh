@@ -51,6 +51,11 @@ result=$(${tools_dir}/metar_get -w count=1 -p na:i,na:d $metar_file)
 # ----------------
 printf 'METAR%0200d %01024d=' 0 0 > $fTmp
 ${tools_dir}/metar_get -p identifier $fTmp > /dev/null 2>&1
+# Directional variation of visibility in a trend group
+# ------------------------------------------------------
+echo "METAR LQMO 022350Z BECMG 5000 2000 2000SW=" > $fTmp
+result=$(${tools_dir}/metar_get -p variationOfVisibilityTrend1,variationOfVisibilityDirectionTrend1 $fTmp)
+[ "$result" = "2000 South west" ]
 
 
 # Clean up
