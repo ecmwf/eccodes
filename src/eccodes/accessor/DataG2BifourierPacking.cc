@@ -507,6 +507,23 @@ int DataG2BifourierPacking::unpack_double(double* val, size_t* len)
     lpos = 8 * (packed_offset - offsetdata);
     hpos = 0;
 
+    {
+        // The data section must hold the unpacked subset followed by the packed coefficients.
+        // pack_double does not count a final partial octet in the length of the section,
+        // so that one is accepted as long as it is inside the message
+        const long datalen = byte_count();
+        const size_t nbits = lpos + (bt->n_vals_bif - bt->n_vals_sub) * bt->bits_per_value;
+        if (datalen < 0 || nbits / 8 > (size_t)datalen ||
+            byte_offset() + (nbits + 7) / 8 > gh->buffer->ulength) {
+            grib_context_log(context_, GRIB_LOG_ERROR,
+                             "%s: Data section size mismatch: "
+                             "size of data=%ld octets (num values=%zu, num unpacked values=%zu, bits per value=%ld)",
+                             accessor_type().c_str(), datalen, bt->n_vals_bif, bt->n_vals_sub, bt->bits_per_value);
+            ret = GRIB_DECODING_ERROR;
+            goto cleanup;
+        }
+    }
+
     isp = 0;
     for_ij()
     {
