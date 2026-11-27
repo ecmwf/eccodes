@@ -38,7 +38,8 @@ void Lookup::dump(eccodes::Dumper* dumper)
     unsigned long v = 0;
 
     size_t llen = llength_;
-    unpack_bytes(bytes, &llen);
+    if (unpack_bytes(bytes, &llen) != GRIB_SUCCESS)
+        llen = 0;
     bytes[llen] = 0;
     for (size_t i = 0; i < llen; i++) {
         msg[i] = isprint(bytes[i]) ? bytes[i] : '?';
@@ -58,7 +59,9 @@ int Lookup::unpack_string(char* v, size_t* /*len*/)
     unsigned char bytes[1024] = { 0 };
 
     size_t llen = llength_;
-    unpack_bytes(bytes, &llen);
+    int err = unpack_bytes(bytes, &llen);
+    if (err)
+        return err;
     bytes[llen] = 0;
 
     for (size_t i = 0; i < llen; i++) {
@@ -70,7 +73,7 @@ int Lookup::unpack_string(char* v, size_t* /*len*/)
         /* Try unpack as long */
         size_t length = 10;
         long lval = 0;
-        int err = unpack_long(&lval, &length);
+        err = unpack_long(&lval, &length);
         if (!err) {
             char str[5];
             int conv = snprintf(str, sizeof(str), "%ld", lval);
@@ -101,12 +104,25 @@ int Lookup::unpack_long(long* val, size_t* len)
         return h->loader->lookup_long(h->context, h->loader, name_, val);
     }
 
+    int err = check_message_boundary(offset_ + loffset_);
+    if (err)
+        return err;
+
     val[0] = grib_decode_unsigned_long(h->buffer->data, &pos, llength_ * 8);
     len[0] = 1;
 
     /*printf("###########lookup unpack_long: %s %ld %ld\n",name_ , pos/8, val[0]);*/
 
     return GRIB_SUCCESS;
+}
+
+int Lookup::unpack_bytes(unsigned char* val, size_t* len)
+{
+    int err = check_message_boundary(byte_offset());
+    if (err)
+        return err;
+
+    return Long::unpack_bytes(val, len);
 }
 
 int Lookup::pack_long(const long* /*val*/, size_t* /*len*/)
@@ -122,6 +138,21 @@ long Lookup::byte_count()
 long Lookup::byte_offset()
 {
     return loffset_;
+}
+
+// A lookup has no length of its own (length_ is 0), so the bytes it refers to
+// are not covered by the message boundary check done when it is created
+int Lookup::check_message_boundary(long offset)
+{
+    const grib_handle* h = get_enclosing_handle();
+
+    if (offset < 0 || (size_t)(offset + llength_) > h->buffer->ulength) {
+        grib_context_log(context_, GRIB_LOG_ERROR,
+                         "Reading %s of %s at offset %ld-%ld over message boundary (%lu)",
+                         name_, accessor_type().c_str(), offset, offset + llength_, h->buffer->ulength);
+        return GRIB_INVALID_MESSAGE;
+    }
+    return GRIB_SUCCESS;
 }
 
 int Lookup::notify_change(grib_accessor* /*changed*/)
