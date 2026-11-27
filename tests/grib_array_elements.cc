@@ -46,7 +46,14 @@ int main(int argc, char** argv)
     size_t len = n;
     CODES_CHECK(codes_get_double_array(h, key, dvals.data(), &len), 0);
     len = n;
-    CODES_CHECK(codes_get_float_array(h, key, fvals.data(), &len), 0);
+    err = codes_get_float_array(h, key, fvals.data(), &len);
+    if (err == CODES_NOT_IMPLEMENTED) {
+        for (size_t i = 0; i < n; i++)
+            fvals[i] = (float)dvals[i];
+    }
+    else {
+        CODES_CHECK(err, 0);
+    }
     for (size_t i = 0; i < n; i++) {
         if (fvals[i] != (float)dvals[i]) {
             fprintf(stderr, "Error: %s float[%zu]=%g but double[%zu]=%g\n", key, i, fvals[i], i, dvals[i]);

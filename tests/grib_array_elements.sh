@@ -19,3 +19,23 @@ for sample in sh_ml_grib1 sh_ml_grib2 sh_pl_grib1 sh_pl_grib2; do
         $EXEC ${test_dir}/grib_array_elements $ECCODES_SAMPLES_PATH/$sample.tmpl $key
     done
 done
+
+# Coded values of various packings (the index must be checked against their number)
+temp=temp.grib_array_elements.grib
+files="boustrophedonic.grib1 constant_width_bitmap.grib gen_ext_spd_2.grib"
+for f in $files; do
+    $EXEC ${test_dir}/grib_array_elements ${data_dir}/$f values
+done
+${tools_dir}/grib_set -r -s packingType=grid_complex ${data_dir}/regular_latlon_surface.grib2 $temp
+$EXEC ${test_dir}/grib_array_elements $temp codedValues
+if [ $HAVE_PNG -eq 1 ]; then
+    ${tools_dir}/grib_set -r -s packingType=grid_png ${data_dir}/reduced_gaussian_model_level.grib2 $temp
+    $EXEC ${test_dir}/grib_array_elements $temp codedValues
+fi
+if [ $HAVE_AEC -eq 1 ]; then
+    $EXEC ${test_dir}/grib_array_elements ${data_dir}/ccsds.grib2 codedValues
+fi
+if [ $HAVE_JPEG -eq 1 ]; then
+    $EXEC ${test_dir}/grib_array_elements ${data_dir}/jpeg.grib2 codedValues
+fi
+rm -f $temp
