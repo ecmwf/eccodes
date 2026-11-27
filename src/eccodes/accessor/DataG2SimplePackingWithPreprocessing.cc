@@ -156,9 +156,12 @@ int DataG2SimplePackingWithPreprocessing::pack_double(const double* val, size_t*
     if ((err = grib_get_long_internal(get_enclosing_handle(), pre_processing_, &pre_processing)) != GRIB_SUCCESS)
         return err;
 
-    err = pre_processing_func((double*)val, n_vals, pre_processing, &pre_processing_parameter, DIRECT);
-    if (err != GRIB_SUCCESS)
-        return err;
+    // No values to pre-process (e.g. bitmap with all points missing). See unpack_double
+    if (n_vals > 0) {
+        err = pre_processing_func((double*)val, n_vals, pre_processing, &pre_processing_parameter, DIRECT);
+        if (err != GRIB_SUCCESS)
+            return err;
+    }
 
     err = DataG2SimplePacking::pack_double(val, len);
     if (err != GRIB_SUCCESS)
