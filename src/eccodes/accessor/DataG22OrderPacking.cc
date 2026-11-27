@@ -955,12 +955,24 @@ int DataG22OrderPacking::pack_double(const double* val, size_t* len)
     }
     min_val = mn;
     max_val = mx;
+    if ((err = grib_check_data_values_minmax(gh, min_val, max_val)) != GRIB_SUCCESS) {
+        grib_context_free(context_, v);
+        grib_context_free(context_, data);
+        return err;
+    }
 
     binary_scale = bin_scale;
 
     if (use_scale) {  // ECMWF style
         ref = min_val;
         frange = max_val - ref;
+        if (isnan(frange) || isinf(frange)) {  // frexp would give an unspecified exponent
+            grib_context_log(context_, GRIB_LOG_ERROR, "%s packing: range of values is not finite (min=%g, max=%g)",
+                             accessor_type().c_str(), min_val, max_val);
+            grib_context_free(context_, v);
+            grib_context_free(context_, data);
+            return GRIB_ENCODING_ERROR;
+        }
         dec_scale = 0;
         if (frange != 0.0) {
             frexp(frange, &j);               // Required bits
@@ -996,6 +1008,13 @@ int DataG22OrderPacking::pack_double(const double* val, size_t* len)
         // ref = floor(min_val*scale)/scale;
         ref = min_val;
         frange = floor((max_val - ref) * scale + 0.5);
+        if (isnan(frange) || isinf(frange)) {  // e.g. overflow in the decimal scaling above
+            grib_context_log(context_, GRIB_LOG_ERROR, "%s packing: scaled range of values is not finite (min=%g, max=%g)",
+                             accessor_type().c_str(), min_val, max_val);
+            grib_context_free(context_, v);
+            grib_context_free(context_, data);
+            return GRIB_ENCODING_ERROR;
+        }
         frexp(frange, &nbits);
         if (nbits > max_bits) {
             binary_scale += (nbits - max_bits);

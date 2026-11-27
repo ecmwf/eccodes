@@ -15,6 +15,7 @@ temp=${label}".grib.tmp"
 temp1=${label}".1.tmp"
 temp2=${label}".2.tmp"
 tempFilt=${label}".filt.tmp"
+tempLog=${label}".log"
 
 files="sample.grib2"
 
@@ -100,3 +101,19 @@ fi
 
 # Clean up
 rm -f $temp $temp1 $temp2 $tempFilt
+# Encoding of infinite values should fail
+infile=${data_dir}/sample.grib2
+${tools_dir}/grib_set -r -s packingType=grid_ieee $infile $temp1
+${tools_dir}/grib_set -s scaleValuesBy=1e200 $temp1 $temp2
+${tools_dir}/grib_set -s scaleValuesBy=1e200 $temp2 $temp1
+for pt in grid_complex grid_complex_spatial_differencing; do
+  set +e
+  ${tools_dir}/grib_set -r -s packingType=$pt $temp1 $temp > $tempLog 2>&1
+  status=$?
+  set -e
+  [ $status -ne 0 ]
+  grep -q "value out of range" $tempLog
+done
+
+# Clean up
+rm -f $temp $temp1 $temp2 $tempLog
