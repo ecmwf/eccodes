@@ -115,12 +115,21 @@ int SecondOrderBitsPerValue::unpack_long(long* val, size_t* /*len*/)
 
     /* bitsPerValue_ =(long)ceil(log((double)((max-min)*d+1))/log(2.0))-binaryScaleFactor; */
     /* See GRIB-540 for why we use ceil */
-    ret = number_of_bits((size_t)ceil((fabs(max - min) * b * d)), &(bitsPerValue_));
-    if (ret != GRIB_SUCCESS)
-        return ret;
-    *val = bitsPerValue_;
-
+    const double range = ceil(fabs(max - min) * b * d);
     grib_context_free(context_, values);
+
+    /* The range must be representable in 63 bits (this also rejects NaN and infinity) */
+    if (!(range < (double)nbits[63]))
+        return GRIB_ENCODING_ERROR;
+
+    /* Do not compute directly into bitsPerValue_: it is our cache (see above) and must only */
+    /* be set on success, otherwise this key fails the first time and then returns a bogus value */
+    long bitsPerValue = 0;
+    if ((ret = number_of_bits((size_t)range, &bitsPerValue)) != GRIB_SUCCESS)
+        return ret;
+
+    bitsPerValue_ = bitsPerValue;
+    *val = bitsPerValue_;
 
     return ret;
 }
