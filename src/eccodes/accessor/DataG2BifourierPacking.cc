@@ -492,6 +492,15 @@ int DataG2BifourierPacking::unpack_double(double* val, size_t* len)
         goto cleanup;
     }
 
+    /*
+     * check we don't decode bpv > max(ulong) as it is
+     * not currently supported by the algorithm
+     */
+    if (bt->bits_per_value > (sizeof(long) * 8)) {
+        ret = GRIB_INVALID_BPV;
+        goto cleanup;
+    }
+
     if (bt->n_vals_bif != count) {
         ret = GRIB_INTERNAL_ERROR;
         goto cleanup;
@@ -624,6 +633,12 @@ int DataG2BifourierPacking::pack_double(const double* val, size_t* len)
             ret = GRIB_SUCCESS;
             goto cleanup;
         }
+    }
+
+    /* check we don't encode bpv > max(ulong)-1 as it is not currently supported by the algorithm */
+    if (bt->bits_per_value > (sizeof(long) * 8 - 1)) {
+        ret = GRIB_INVALID_BPV;
+        goto cleanup;
     }
 
     dirty_ = 1;
