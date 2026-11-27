@@ -504,7 +504,7 @@ static void grib_fieldset_sort(grib_fieldset* set, int theStart, int theEnd)
 {
     double temp;
     int l = 0, r = 0;
-    if (theEnd > theStart) {
+    while (theEnd > theStart) {
         l = theStart + 1;
         r = theEnd;
         while (l < r) {
@@ -528,8 +528,17 @@ static void grib_fieldset_sort(grib_fieldset* set, int theStart, int theEnd)
             SWAP(set->order->el[l], set->order->el[theStart])
         }
 
-        grib_fieldset_sort(set, theStart, l);
-        grib_fieldset_sort(set, r, theEnd);
+        // Recurse into the smaller partition and iterate on the larger one.
+        // This bounds the recursion depth to log2(number of fields), even when
+        // the pivot is the worst possible e.g., all the sort keys are equal
+        if (l - theStart < theEnd - r) {
+            grib_fieldset_sort(set, theStart, l);
+            theStart = r;
+        }
+        else {
+            grib_fieldset_sort(set, r, theEnd);
+            theEnd = l;
+        }
     }
 }
 
