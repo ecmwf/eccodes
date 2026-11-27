@@ -28,7 +28,7 @@ int DataDummyField::unpack_double(double* val, size_t* len)
     double missing_value = 0;
     int err = 0;
 
-    if ((err = grib_get_long_internal(get_enclosing_handle(), numberOfPoints_, &numberOfPoints)) != GRIB_SUCCESS)
+    if ((err = value_count(&numberOfPoints)) != GRIB_SUCCESS)
         return err;
     n_vals = numberOfPoints;
 
@@ -98,6 +98,16 @@ int DataDummyField::value_count(long* numberOfPoints)
 
     if ((err = grib_get_long_internal(get_enclosing_handle(), numberOfPoints_, numberOfPoints)) != GRIB_SUCCESS) {
         grib_context_log(context_, GRIB_LOG_ERROR, "Unable to get count of %s (%s)", name_, grib_get_error_message(err));
+        return err;
+    }
+
+    // A missing field has no coded data, so nothing in the message bounds the number of points.
+    // Callers use it as an array size: it must not be negative or large enough to wrap a size computation
+    if (*numberOfPoints < 0 || (uint64_t)*numberOfPoints > UINT32_MAX) {
+        grib_context_log(context_, GRIB_LOG_ERROR, "%s: Invalid %s=%ld",
+                         accessor_type().c_str(), numberOfPoints_, *numberOfPoints);
+        *numberOfPoints = 0;
+        return GRIB_DECODING_ERROR;
     }
 
     return err;
