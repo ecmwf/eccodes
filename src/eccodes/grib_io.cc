@@ -999,6 +999,7 @@ static int read_any_gts(reader* r)
         magic &= 0xffffffff;
 
         if (magic == start) {
+            i = 0; /* A rejected candidate must not leave its bytes in the header */
             tmp[i++] = 0x01;
             tmp[i++] = 0x0d;
             tmp[i++] = 0x0d;
