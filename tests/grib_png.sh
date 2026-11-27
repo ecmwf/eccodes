@@ -110,5 +110,14 @@ for n in 1 $((nvals + 1)); do
 done
 
 
+# Ni*Nj only equal to the number of values in 32-bit arithmetic
+# -------------------------------------------------------------
+# 92232 * 93134 = 2^33 + 496
+infile=${data_dir}/regular_latlon_surface.grib2
+${tools_dir}/grib_set -s Ni=92232,Nj=93134 $infile $temp1
+${tools_dir}/grib_set -r -s packingType=grid_png $temp1 $temp > $tempErr 2>&1
+grep -q "width\*height should equal len" $tempErr
+
+
 # Clean up
 rm -f $temp $temp1 $temp2 $tempErr

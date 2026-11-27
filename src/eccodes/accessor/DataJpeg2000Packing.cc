@@ -329,7 +329,7 @@ int DataJpeg2000Packing::pack_double(const double* cval, size_t* len)
         height = 1;
     }
 
-    if (width * height != *len) {
+    if ((size_t)width * height != *len) {
         grib_context_log(context_, GRIB_LOG_ERROR,
                          "%s %s: width=%ld height=%ld len=%zu. width*height should equal len!",
                          accessor_type().c_str(), __func__, width, height, *len);
