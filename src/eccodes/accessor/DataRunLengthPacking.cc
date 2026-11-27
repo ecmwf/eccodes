@@ -216,10 +216,11 @@ int DataRunLengthPacking::pack_double(const double* val, size_t* len)
         }
     }
     range = (1 << bits_per_value) - 1 - max_level_value;
-    if ((max_level_value <= 0) || (number_of_level_values <= 0) || (max_level_value > number_of_level_values) || (range <= 0)) {
+    // A run length is written as digits in base 'range', so the base must be at least 2
+    if ((max_level_value <= 0) || (number_of_level_values <= 0) || (max_level_value > number_of_level_values) || (range <= 1)) {
         grib_context_log(context_, GRIB_LOG_ERROR,
                          "%s: Parameters are invalid: max_level_value=%ld(>0, <=number_of_level_values), "
-                         "number_of_level_values=%ld(>0, >=max_level_value), range=%ld(>0)",
+                         "number_of_level_values=%ld(>0, >=max_level_value), range=%ld(>1)",
                          accessor_type().c_str(), max_level_value, number_of_level_values, range);
         return GRIB_ENCODING_ERROR;
     }

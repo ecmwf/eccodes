@@ -13,6 +13,8 @@
 label="grib_run_length_packing_test"
 tempGrib=temp.$label.grib
 tempGribBad=temp.$label.bad.grib
+tempOut=temp.$label.out.grib
+tempFilt=temp.$label.filt
 tempLog=temp.$label.log
 
 # Decoding
@@ -78,6 +80,35 @@ set -e
 [ $status -ne 0 ]
 grep -q "numberOfValues mismatch: j=3, n=1, number_of_values=3" $tempLog
 
+# Encoding with bitsPerValue > 16
+# -------------------------------
+cat > $tempFilt <<EOF
+  set bitsPerValue = 24;
+  set values = { 10.1, 10.2, 10.3, 10.1 };
+  write;
+EOF
+${tools_dir}/grib_filter -o $tempOut $tempFilt $tempGrib
+grib_check_key_equals $tempOut bitsPerValue,section7Length "24 17"
+stats=`${tools_dir}/grib_get -M -F%.1f -p min,max,avg $tempOut`
+[ "$stats" = "10.1 10.3 10.2" ]
+
+# Invalid bitsPerValue (>30)
+# --------------------------
+set +e
+${tools_dir}/grib_set -r -s bitsPerValue=31 $tempGrib $tempOut 2> $tempLog
+status=$?
+set -e
+[ $status -ne 0 ]
+grep -q "Invalid number of bits per value" $tempLog
+
+${tools_dir}/grib_set -s bitsPerValue=31 $tempGrib $tempOut
+set +e
+${tools_dir}/grib_get -p max $tempOut 2> $tempLog
+status=$?
+set -e
+[ $status -ne 0 ]
+grep -q "Invalid number of bits per value" $tempLog
+
 
 # Clean up
-rm -f $tempGrib $tempGribBad $tempLog
+rm -f $tempGrib $tempGribBad $tempOut $tempFilt $tempLog
