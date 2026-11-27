@@ -60,6 +60,14 @@ status=$?
 set -e
 [ $status -ne 0 ]
 grep -q "data_sh_packed: Data section size mismatch" $tempText
+# Range of values too large for the binary scale factor: should fail, not abort
+set +e
+${tools_dir}/grib_set -s scaleValuesBy=1e60 $input_complex $tempGrib 2>$tempText
+status=$?
+set -e
+[ $status -ne 0 ]
+grep -q "Cannot compute binary_scale_factor" $tempText
+grep -q "Value out of coding range" $tempText
 
 # Encode a spectral sample starting from GRIB2.tmpl
 inputs="$ECCODES_SAMPLES_PATH/GRIB2.tmpl $ECCODES_SAMPLES_PATH/reduced_gg_pl_32_grib2.tmpl"
