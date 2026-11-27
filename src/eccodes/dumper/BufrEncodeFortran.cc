@@ -73,6 +73,25 @@ static char* dval_to_string(grib_context* c, double v)
     return sval;
 }
 
+// Print a string value as a Fortran character literal enclosed in the given quote.
+// The value comes from the BUFR message, so the characters which would end or alter the literal are escaped:
+// the quote is doubled; control characters and the backslash (an escape character for some compilers) use achar()
+static void print_string_literal(FILE* out, const char* str, char quote)
+{
+    fputc(quote, out);
+    for (const char* p = str; p && *p; ++p) {
+        const unsigned char ch = *p;
+        if (iscntrl(ch) || ch == '\\') {
+            fprintf(out, "%c//achar(%d)//%c", quote, ch, quote);
+            continue;
+        }
+        if (ch == quote)
+            fputc(quote, out);
+        fputc(ch, out);
+    }
+    fputc(quote, out);
+}
+
 /* Some lines can grow longer than Fortran compilers allow (=132). */
 /* This is mainly due to long key names with attributes. */
 /* The resturn value of this function must be freed by the caller */
@@ -600,9 +619,13 @@ void BufrEncodeFortran::dump_string_array(grib_accessor* a, const char* comment)
     err = a->unpack_string_array(values, &size);
 
     for (i = 0; i < size - 1; i++) {
-        fprintf(out_, "    \"%s\", &\n", values[i]);
+        fprintf(out_, "    ");
+        print_string_literal(out_, values[i], '"');
+        fprintf(out_, ", &\n");
     }
-    fprintf(out_, "    \"%s\" /)\n", values[size - 1]);
+    fprintf(out_, "    ");
+    print_string_literal(out_, values[size - 1], '"');
+    fprintf(out_, " /)\n");
 
     if (isLeaf_ == 0) {
         char* prefix;
@@ -678,7 +701,8 @@ void BufrEncodeFortran::dump_string(grib_accessor* a, const char* /*comment*/)
         else
             fprintf(out_, "  call codes_set(ibufr,'%s',", acc_name);
     }
-    fprintf(out_, "\'%s\')\n", value);
+    print_string_literal(out_, value, '\'');
+    fprintf(out_, ")\n");
 
 
     if (isLeaf_ == 0) {
