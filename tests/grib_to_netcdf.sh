@@ -153,6 +153,19 @@ grep -q "GRIB message 2 has different resolution" $tempText
 
 rm -f $tempGrib2
 
+echo "Test number of values different from Ni*Nj ..."
+# ------------------------------------------------
+# This should fail as the data section does not have a value for each grid point
+for nvals in 4 1000; do
+    ${tools_dir}/grib_set -s numberOfValues=$nvals $ECCODES_SAMPLES_PATH/GRIB2.tmpl $tempGrib
+    set +e
+    ${tools_dir}/grib_to_netcdf -o $tempNetcdf $tempGrib 2>$tempText
+    status=$?
+    set -e
+    [ $status = 1 ]
+    grep -q "number of values ($nvals) is not Ni\*Nj" $tempText
+done
+
 echo "Test directory traversal ..."
 # ------------------------------------
 rm -f $tempNetcdf
