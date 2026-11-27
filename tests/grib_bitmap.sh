@@ -261,6 +261,17 @@ ${tools_dir}/grib_get -M -p bitmapPresent $tempData1 > $tempOut 2>&1
 grep -q "Invalid size 0 found for section_3" $tempOut
 ${tools_dir}/grib_get -M -p bitmapPresent $tempData2 > $tempOut 2>&1
 grep -q "Invalid size 0 found for section_6" $tempOut
+# Bitmap smaller than the number of points (field without a geoiterator)
+# ----------------------------------------------------------
+if [ $HAVE_GEOGRAPHY -eq 1 ]; then
+  ${tools_dir}/grib_set -s bitmapPresent=1 $ECCODES_SAMPLES_PATH/sh_ml_grib1.tmpl $temp1
+  set +e
+  ${tools_dir}/grib_get_data $temp1 > $tempOut 2>&1
+  status=$?
+  set -e
+  [ $status -ne 0 ]
+  grep -q "Wrong bitmap size" $tempOut
+fi
 
 # Clean up
 rm -f  $tempData1 $tempData2 $temp1 $temp2 $tempRules $tempOut
