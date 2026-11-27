@@ -38,6 +38,17 @@ set -e
 [ $status -ne 0 ]
 grep -q "Nj is 1 but should be 2\*N" $tempText
 
+# Set wrong Nj and do not exit on first error. Should fail but not crash
+input=$samples_dir/regular_gg_pl_grib2.tmpl
+${tools_dir}/grib_set -s Nj=2000000000 $input $tempGrib
+set +e
+${tools_dir}/grib_check_gaussian_grid -f $tempGrib > $tempText 2>&1
+status=$?
+set -e
+[ $status -eq 1 ]
+grep -q "Nj is 2000000000 but should be 2\*N" $tempText
+grep -q "Error count: 1" $tempText
+
 
 # Set wrong N. Should fail
 input=$samples_dir/reduced_gg_pl_32_grib2.tmpl

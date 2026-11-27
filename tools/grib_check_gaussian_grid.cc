@@ -157,8 +157,9 @@ static int process_file(const char* filename)
         if (!DBL_EQUAL(lats[0], lat1, angular_tolerance)) {
             error(filename, msg_num, "latitudeOfFirstGridPointInDegrees=%f but should be %f\n", lat1, lats[0]);
         }
-        if (!DBL_EQUAL(lats[Nj - 1], lat2, angular_tolerance)) {
-            error(filename, msg_num, "latitudeOfLastGridPointInDegrees=%f but should be %f\n", lat2, lats[Nj - 1]);
+        /* Note: The last latitude is at index 2N-1. Do not use Nj-1 as Nj may not be 2N (see check above) */
+        if (!DBL_EQUAL(lats[2 * N - 1], lat2, angular_tolerance)) {
+            error(filename, msg_num, "latitudeOfLastGridPointInDegrees=%f but should be %f\n", lat2, lats[2 * N - 1]);
         }
 
         if (is_reduced_gaussian) {
