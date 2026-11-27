@@ -14,6 +14,11 @@
 namespace eccodes::accessor
 {
 
+// bitsPerValue is a full octet in the message. The base of the run length digits is
+// computed as (1 << bitsPerValue) in an int and the decoded codes are used as indexes
+// into the table of levels, so wider codes are not supported
+static const long MAX_BITS_PER_VALUE = 30;
+
 void DataRunLengthPacking::init(const long v, grib_arguments* args)
 {
     Values::init(v, args);
@@ -61,6 +66,12 @@ int DataRunLengthPacking::unpack_double(double* val, size_t* len)
         return err;
     if ((err = grib_get_double(gh, "missingValue", &missingValue)) != GRIB_SUCCESS)
         return err;
+
+    if (bits_per_value < 1 || bits_per_value > MAX_BITS_PER_VALUE) {
+        grib_context_log(context_, GRIB_LOG_ERROR, "%s: Invalid bits_per_value=%ld (should be between 1 and %ld)",
+                         accessor_type().c_str(), bits_per_value, MAX_BITS_PER_VALUE);
+        return GRIB_INVALID_BPV;
+    }
 
     level_values = (long*)grib_context_malloc_clear(context_, sizeof(long) * number_of_level_values);
     level_values_size = number_of_level_values;
@@ -172,6 +183,11 @@ int DataRunLengthPacking::pack_double(const double* val, size_t* len)
         // TODO(maee): What are we meant to do with constant fields?
         return GRIB_SUCCESS;
     }
+    if (bits_per_value < 1 || bits_per_value > MAX_BITS_PER_VALUE) {
+        grib_context_log(context_, GRIB_LOG_ERROR, "%s: Invalid bits_per_value=%ld (should be between 1 and %ld)",
+                         accessor_type().c_str(), bits_per_value, MAX_BITS_PER_VALUE);
+        return GRIB_INVALID_BPV;
+    }
 
     level_values = (long*)grib_context_malloc_clear(context_, sizeof(long) * number_of_level_values);
     level_values_size = number_of_level_values;
@@ -197,7 +213,8 @@ int DataRunLengthPacking::pack_double(const double* val, size_t* len)
                          accessor_type().c_str(), max_level_value, number_of_level_values, range);
         return GRIB_ENCODING_ERROR;
     }
-    buf = (unsigned char*)grib_context_malloc(context_, 2 * number_of_values);
+    // At most one code of bits_per_value bits is written per value
+    buf = (unsigned char*)grib_context_malloc(context_, number_of_values * ((bits_per_value + 7) / 8));
     for (i = 0; i < number_of_values; i++) {
         k = (long)(round(val[i] / level_scale_factor));
         err = GRIB_ENCODING_ERROR;
