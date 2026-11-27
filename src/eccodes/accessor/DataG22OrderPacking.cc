@@ -1619,6 +1619,23 @@ int DataG22OrderPacking::unpack(T* val, size_t* len)
         }
     }
 
+    // The bit widths come from the message. grib_decode_unsigned_long cannot decode more than max_nbits bits
+    if (bits_per_value < 0 || bits_per_value > max_nbits) {
+        return GRIB_INVALID_BPV;
+    }
+    if (numberOfBitsUsedForTheGroupWidths < 0 || numberOfBitsUsedForTheGroupWidths > max_nbits ||
+        numberOfBitsUsedForTheScaledGroupLengths < 0 || numberOfBitsUsedForTheScaledGroupLengths > max_nbits) {
+        grib_context_log(context_, GRIB_LOG_ERROR,
+                         "%s: Invalid numberOfBitsUsedForTheGroupWidths=%ld or numberOfBitsUsedForTheScaledGroupLengths=%ld (max %d)",
+                         accessor_type().c_str(), numberOfBitsUsedForTheGroupWidths, numberOfBitsUsedForTheScaledGroupLengths, max_nbits);
+        return GRIB_DECODING_ERROR;
+    }
+    if (orderOfSpatialDifferencing &&
+        (numberOfOctetsExtraDescriptors < 0 || numberOfOctetsExtraDescriptors * 8 > max_nbits)) {
+        grib_context_log(context_, GRIB_LOG_ERROR,
+                         "%s: Invalid numberOfOctetsExtraDescriptors=%ld", accessor_type().c_str(), numberOfOctetsExtraDescriptors);
+        return GRIB_DECODING_ERROR;
+    }
     // The extra descriptors + group references, the group widths and the group lengths
     // each end on an octet boundary. They must all lie within the Data Section
     const long dataSectionSize = byte_count();  // in octets
@@ -1669,6 +1686,14 @@ int DataG22OrderPacking::unpack(T* val, size_t* len)
 
         nvals_per_group *= lengthIncrementForTheGroupLengths;
         nvals_per_group += referenceForGroupLengths;
+        // A group width of max_nbits bits can decode to a negative long, which would move the bit pointer backwards
+        if (nbits_per_group_val < 0 || nbits_per_group_val > max_nbits - referenceForGroupWidths) {
+            grib_context_log(context_, GRIB_LOG_ERROR,
+                             "%s: Invalid width of group %zu (referenceForGroupWidths=%ld, max %d)",
+                             accessor_type().c_str(), i, referenceForGroupWidths, max_nbits);
+            grib_context_free(context_, sec_val);
+            return GRIB_DECODING_ERROR;
+        }
         nbits_per_group_val += referenceForGroupWidths;
 
         if (i == numberOfGroupsOfDataValues - 1)
