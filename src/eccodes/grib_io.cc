@@ -1712,6 +1712,8 @@ static size_t memory_read(void* data, void* buf, size_t len, int* err)
         memcpy(buf, m->data, l);
         m->data_len -= l;
         m->data += l;
+        if (l < len)
+            *err = GRIB_END_OF_FILE; /* Not enough data left (cf. stdio_read) */
         return l;
     }
 }

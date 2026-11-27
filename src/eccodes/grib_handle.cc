@@ -726,8 +726,14 @@ static grib_handle* grib_handle_new_from_multi_message_(grib_context* c, void** 
         size_t olen = 0;
         void* message = NULL;
         *error = grib_read_any_from_memory_alloc(c, d, buflen, &message, &olen);
-        if (message == NULL)
+        if (*error != GRIB_SUCCESS || message == NULL) {
+            if (message)
+                grib_context_free(c, message);
+
+            if (*error == GRIB_END_OF_FILE)
+                *error = GRIB_SUCCESS;
             return NULL;
+        }
         h = grib_new_handle(c);
         grib_handle_create(h, c, message, olen);
     }
