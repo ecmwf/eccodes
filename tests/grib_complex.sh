@@ -136,5 +136,17 @@ set -e
 [ $status -ne 0 ]
 grep -q "Invalid numberOfOctetsExtraDescriptors" $temp2
 
+# Group lengths larger than the number of values
+${tools_dir}/grib_set -r -s packingType=grid_complex $infile $temp
+for kv in referenceForGroupLengths=2000000000 lengthIncrementForTheGroupLengths=255; do
+  ${tools_dir}/grib_set -s $kv $temp $temp1
+  set +e
+  ${tools_dir}/grib_get -p max $temp1 2>$temp2
+  status=$?
+  set -e
+  [ $status -ne 0 ]
+  grep -q "Invalid length .* of group" $temp2
+done
+
 # Clean up
 rm -f $temp $temp1 $temp2 $tempLog $tempFilt

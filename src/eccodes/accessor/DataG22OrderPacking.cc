@@ -1684,8 +1684,6 @@ int DataG22OrderPacking::unpack(T* val, size_t* len)
         nvals_per_group = grib_decode_unsigned_long(buf_length, &length_p, numberOfBitsUsedForTheScaledGroupLengths);
         nbits_per_group_val = grib_decode_unsigned_long(buf_width, &width_p, numberOfBitsUsedForTheGroupWidths);
 
-        nvals_per_group *= lengthIncrementForTheGroupLengths;
-        nvals_per_group += referenceForGroupLengths;
         // A group width of max_nbits bits can decode to a negative long, which would move the bit pointer backwards
         if (nbits_per_group_val < 0 || nbits_per_group_val > max_nbits - referenceForGroupWidths) {
             grib_context_log(context_, GRIB_LOG_ERROR,
@@ -1696,9 +1694,20 @@ int DataG22OrderPacking::unpack(T* val, size_t* len)
         }
         nbits_per_group_val += referenceForGroupWidths;
 
-        if (i == numberOfGroupsOfDataValues - 1)
+        if (i == numberOfGroupsOfDataValues - 1) {
             nvals_per_group = trueLengthOfLastGroup;
+        }
+        else if (nvals_per_group >= 0 && nvals_per_group <= n_vals) {
+            // The scaled length is read with up to 64 bits, so only scale one that can be valid (no overflow).
+            // Any other is left as it is and rejected below
+            nvals_per_group *= lengthIncrementForTheGroupLengths;
+            nvals_per_group += referenceForGroupLengths;
+        }
+        // The group lengths come from the message: the group must fit in what is left of sec_val
         if (nvals_per_group < 0 || nvals_per_group > n_vals - vcount) {
+            grib_context_log(context_, GRIB_LOG_ERROR,
+                             "%s: Invalid length %ld of group %zu (number of values=%ld)",
+                             accessor_type().c_str(), nvals_per_group, i, n_vals);
             grib_context_free(context_, sec_val);
             return GRIB_DECODING_ERROR;
         }
