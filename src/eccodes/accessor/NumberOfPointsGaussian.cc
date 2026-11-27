@@ -152,7 +152,7 @@ int NumberOfPointsGaussian::unpack_long_new(long* val)
     if ((err = grib_get_long_internal(h, plpresent_, &plpresent)) != GRIB_SUCCESS)
         return err;
 
-    if (nj == 0)
+    if (nj <= 0)
         return GRIB_GEOCALCULUS_PROBLEM;
 
     if (grib_get_long(h, "angleSubdivisions", &angleSubdivisions) == GRIB_SUCCESS) {
@@ -269,7 +269,7 @@ int NumberOfPointsGaussian::unpack_long_with_legacy_support(long* val)
     if ((err = grib_get_long_internal(h, plpresent_, &plpresent)) != GRIB_SUCCESS)
         return err;
 
-    if (nj == 0)
+    if (nj <= 0)
         return GRIB_GEOCALCULUS_PROBLEM;
 
     if (grib_get_long(h, "angleSubdivisions", &angleSubdivisions) == GRIB_SUCCESS) {

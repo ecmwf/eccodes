@@ -161,6 +161,20 @@ set -e
 cat $tempText
 grep -q "latlonvalues: Unable to create iterator" $tempText
 
+# Negative number of points (Nj is a signed key in GRIB1 regular Gaussian grids)
+# ------------------------------------------------------------------------------
+${tools_dir}/grib_set -s packingType=grid_ieee,Nj=-64 $samp_dir/regular_gg_pl_grib1.tmpl $tempGrib
+set +e
+${tools_dir}/grib_get_data $tempGrib > $tempText 2>&1
+status=$?
+set -e
+[ $status -ne 0 ]
+grep -q "Problem with calculation of geographic attributes" $tempText
+# Iterator without decoding the values
+grib_check_key_equals $tempGrib isMessageValid 0
+${tools_dir}/grib_get -p isMessageValid $tempGrib 2>$tempText
+grep -q "Error instantiating iterator gaussian (Problem with calculation of geographic attributes)" $tempText
+
 # ------------------------
 # non-existing key
 # ------------------------
