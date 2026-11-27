@@ -80,6 +80,19 @@ ${tools_dir}/grib_set -r -s packingType=grid_png $infile $temp
 grib_check_key_equals $temp packingType grid_png
 grib_check_key_equals $temp accuracy 0
 
+# Invalid PNG stream: bitsPerValue not consistent with the PNG bit depth
+# -----------------------------------------------------------------------
+infile=${data_dir}/reduced_gaussian_model_level.grib2
+${tools_dir}/grib_set -r -s packingType=grid_png $infile $temp
+${tools_dir}/grib_set -s bitsPerValue=8 $temp $temp1
+set +e
+${tools_dir}/grib_get -p max $temp1 > $tempErr 2>&1
+status=$?
+set -e
+[ $status -ne 0 ]
+grep -q "PNG bit depth" $tempErr
+grep -q "Decoding invalid" $tempErr
+
 
 # Image size different from numberOfValues
 # -----------------------------------------

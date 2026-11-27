@@ -53,7 +53,10 @@ typedef struct png_read_callback_data
 static void png_read_callback(png_structp png, png_bytep data, png_size_t length)
 {
     png_read_callback_data* p = (png_read_callback_data*)png_get_io_ptr(png);
-    ECCODES_ASSERT(p->offset + length <= p->length);
+    if (length > p->length - p->offset) {
+        /* The PNG stream is longer than the data section. See the comment in png_write_callback */
+        png_error(png, "Failed to read PNG data");
+    }
     memcpy(data, p->buffer + p->offset, length);
     p->offset += length;
 }
@@ -173,7 +176,12 @@ int DataPngPacking::unpack_double(double* val, size_t* len)
     png_set_read_fn(png, &callback_data, png_read_callback);
     png_read_png(png, info, PNG_TRANSFORM_IDENTITY, NULL);
 
-    ECCODES_ASSERT(callback_data.offset == callback_data.length);
+    if (callback_data.offset != callback_data.length) {
+        grib_context_log(context_, GRIB_LOG_ERROR, "%s %s: PNG stream length (%zu) does not match the data section length (%zu)",
+                         accessor_type().c_str(), __func__, callback_data.offset, callback_data.length);
+        err = GRIB_DECODING_ERROR;
+        goto cleanup;
+    }
 
     rows = png_get_rows(png, info);
 
@@ -201,7 +209,12 @@ int DataPngPacking::unpack_double(double* val, size_t* len)
     bits8 = ((bits_per_value + 7) / 8) * 8;
 
     #ifdef PNG_ANYBITS
-    ECCODES_ASSERT(depth == bits8);
+    if (depth != bits8) {
+        grib_context_log(context_, GRIB_LOG_ERROR, "%s %s: PNG bit depth (%d) is not consistent with %s (%ld)",
+                         accessor_type().c_str(), __func__, depth, bits_per_value_, bits_per_value);
+        err = GRIB_DECODING_ERROR;
+        goto cleanup;
+    }
     #else
     ECCODES_ASSERT(bits_per_value % 8 == 0);
     #endif
