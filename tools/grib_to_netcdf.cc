@@ -1865,6 +1865,7 @@ typedef struct ncoptions
     char* history;
     char* unlimited;
     bool checkvalidtime;
+    bool checksparsity;
     request* mars_description;
     bool mmeans;      /* Whether this dataset is Monthly Means */
     bool climatology; /* Whether this dataset is climatology */
@@ -1924,6 +1925,33 @@ static long request_fields(request* r)
         p = p->next;
     }
     return cnt;
+}
+
+/* Each netCDF variable has one entry (a whole grid) for every combination of the axis values found in
+ * the input, whether or not there is a field for it. The size of the output is therefore the product of
+ * the axis lengths and not the number of fields. Refuse input whose fields fill hardly any of it */
+    #define MAX_ENTRIES_PER_FIELD 1000
+static void check_sparsity(const request* r, int nfields, int nvars)
+{
+    double entries = nvars; /* double: the product can exceed any integer type */
+    size_t i = 0;
+
+    if (!setup.checksparsity)
+        return;
+
+    for (i = 0; i < NUMBER(global_axis); ++i) {
+        const int c = count_values(r, global_axis[i].name);
+        if (c > 1)
+            entries *= c;
+    }
+
+    if (entries > (double)nfields * MAX_ENTRIES_PER_FIELD) {
+        grib_context_log(ctx, GRIB_LOG_ERROR, "Input is too sparse: %d fields, but %.0f combinations of the values of their MARS keys", nfields, entries);
+        grib_context_log(ctx, GRIB_LOG_ERROR, "The netCDF variables would be more than %d times larger than the data", MAX_ENTRIES_PER_FIELD);
+        grib_context_log(ctx, GRIB_LOG_ERROR, "Please split input data into different files. Exiting!");
+        grib_context_log(ctx, GRIB_LOG_ERROR, "Hint: Set the environment variable GRIB_TO_NETCDF_CHECKSPARSITY=0 to convert regardless");
+        exit(1);
+    }
 }
 
 /* Transform MARS FCMONTHs into number of months from base date.
@@ -2085,6 +2113,7 @@ static void free_nc_options()
 static void get_nc_options(const request* user_r)
 {
     const char* checkvalidtime_env = NULL;
+    const char* checksparsity_env = NULL;
     const char* validtime = get_value(user_r, "usevalidtime", 0);
     const char* refdate = get_value(user_r, "referencedate", 0);
     const char* shuffle = get_value(user_r, "shuffle", 0);
@@ -2109,6 +2138,12 @@ static void get_nc_options(const request* user_r)
     if (checkvalidtime_env) {
         const long v = atol(checkvalidtime_env);
         if (v == 0) setup.checkvalidtime = false;
+    }
+    setup.checksparsity = true;
+    checksparsity_env = getenv("GRIB_TO_NETCDF_CHECKSPARSITY");
+    if (checksparsity_env) {
+        const long v = atol(checksparsity_env);
+        if (v == 0) setup.checksparsity = false;
     }
     setup.mars_description = empty_request("MARS");
 }
@@ -4307,6 +4342,9 @@ int grib_tool_finalise_action(grib_runtime_options* options)
     remove_param(data_r, (void*)user_r, "ignore");
     remove_param(data_r, (void*)user_r, "split");
     print_ignored_keys(stdout, user_r);
+
+    /* Before the hypercube is enumerated and the netCDF file created */
+    check_sparsity(data_r, fs->count, count);
 
     dims = new_simple_hypercube_from_mars_request(data_r);
     if (ctx->debug) {
