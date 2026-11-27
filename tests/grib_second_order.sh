@@ -302,6 +302,23 @@ status=$?
 set -e
 [ $status -ne 0 ]
 grep -q "boustrophedonic ordering error" $tempText
+# Splitting of long groups
+# ---------------------------
+# One long constant run among short ones: the groups are split in successive passes and the
+# pass which would give more than twice the initial number of groups (27) has to be discarded
+vals=`awk 'BEGIN { for (r = 0; r < 27; r++) { n = (r == 13) ? 255 : 15; for (k = 0; k < n; k++) printf("%s%d", (c++ ? "," : ""), r % 2) } }'`
+cat > $tempFilt<<EOF
+ set Ni = 43; set Nj = 15;
+ set bitsPerValue = 1;
+ set values = { $vals };
+ write;
+EOF
+for sample in GRIB1 GRIB2; do
+    ${tools_dir}/grib_filter -o $temp2 $tempFilt $ECCODES_SAMPLES_PATH/$sample.tmpl
+    ${tools_dir}/grib_set -r -s packingType=grid_second_order_no_SPD $temp2 $temp3
+    grib_check_key_equals $temp3 packingType,numberOfGroups,widthOfLengths 'grid_second_order_no_SPD 41 5'
+    ${tools_dir}/grib_compare -c data:n $temp2 $temp3
+done
 
 # Clean up
 rm -f $temp_stat1 $temp_stat2
