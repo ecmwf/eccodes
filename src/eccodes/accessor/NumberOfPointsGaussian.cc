@@ -117,7 +117,9 @@ int NumberOfPointsGaussian::unpack_long(long* val, size_t* /*len*/)
     if ((err = grib_get_long_internal(h, support_legacy_, &support_legacy)) != GRIB_SUCCESS)
         return err;
 
-    if (support_legacy == 1)
+    /* The legacy check queries the data section, whose size can itself be defined */
+    /* as this key (e.g. boustrophedonic second order packing): do not re-enter it */
+    if (support_legacy == 1 && !in_legacy_check_)
         return unpack_long_with_legacy_support(val);
     else
         return unpack_long_new(val);
@@ -381,7 +383,10 @@ int NumberOfPointsGaussian::unpack_long_with_legacy_support(long* val)
 
     /* ECC-756: Now decide whether this is legacy GRIB1 message. */
     /* Query data values to see if there is a mismatch */
-    if (get_number_of_data_values(h, &numDataValues) == GRIB_SUCCESS) {
+    in_legacy_check_ = true;
+    const int values_err = get_number_of_data_values(h, &numDataValues);
+    in_legacy_check_ = false;
+    if (values_err == GRIB_SUCCESS) {
         if ((size_t)*val != numDataValues) {
             if (h->context->debug)
                 fprintf(stderr,

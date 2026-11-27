@@ -292,6 +292,18 @@ ${tools_dir}/grib_set -r -s packingType=grid_second_order_boustrophedonic $input
 grib_check_key_equals $temp1 packingType,boustrophedonicOrdering 'grid_second_order 1'
 ${tools_dir}/grib_compare -c values $input $temp1
 
+# Boustrophedonic ordering on Gaussian grids (regular and reduced):
+# the legacy sub-area check of numberOfPoints must not recurse into the size of the values
+# ---------------------------------------------------------------------
+for infile in regular_gaussian_model_level.grib1 reduced_gaussian_model_level.grib1; do
+    ${tools_dir}/grib_set -r -s packingType=grid_second_order_boustrophedonic $infile $temp1
+    grib_check_key_equals $temp1 packingType,boustrophedonic,legacyGaussSubarea 'grid_second_order 1 0'
+    nums1=`${tools_dir}/grib_get -p numberOfDataPoints,numberOfValues $infile`
+    nums2=`${tools_dir}/grib_get -p numberOfDataPoints,numberOfValues $temp1`
+    [ "$nums1" = "$nums2" ]
+    ${tools_dir}/grib_compare -c data:n -R all=$ALLOWED_ERROR $infile $temp1
+done
+
 
 # data_g1second_order_constant_width_packing
 # ------------------------------------------
