@@ -97,6 +97,12 @@ int FromScaleFactorScaledValue::unpack_double(double* val, size_t* len)
     if ((err = grib_get_size(hand, scaledValue_, &vsize)) != GRIB_SUCCESS)
         return err;
 
+    if (*len < vsize) {
+        grib_context_log(context_, GRIB_LOG_ERROR, "Wrong size (%zu) for %s, it contains %zu values", *len, name_, vsize);
+        *len = 0;
+        return GRIB_ARRAY_TOO_SMALL;
+    }
+
     if (vsize == 1) {
         if ((err = grib_get_long_internal(hand, scaledValue_, &scaledValue)) != GRIB_SUCCESS)
             return err;

@@ -26,7 +26,9 @@ int Double::unpack_string(char* v, size_t* len)
     char format[32] = "%g";
     grib_handle* h = get_enclosing_handle();
 
-    unpack_double(&val, &l);
+    int err = unpack_double(&val, &l);
+    if (err)
+        return err;
     if ((val == GRIB_MISSING_DOUBLE) && ((flags_ & GRIB_ACCESSOR_FLAG_CAN_BE_MISSING) != 0)) {
         snprintf(repres, sizeof(repres), "MISSING");
     }

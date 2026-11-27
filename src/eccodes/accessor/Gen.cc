@@ -168,8 +168,10 @@ int Gen::unpack_long(long* v, size_t* /*len*/)
     if (is_overridden_[UNPACK_DOUBLE] == 1) {
         double val = 0.0;
         size_t l = 1;
-        unpack_double(&val, &l);
+        int err = unpack_double(&val, &l);
         if (is_overridden_[UNPACK_DOUBLE] == 1) {
+            if (err)
+                return err;
             if (val == GRIB_MISSING_DOUBLE)
                 *v = GRIB_MISSING_LONG;
             else
