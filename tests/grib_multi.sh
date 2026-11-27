@@ -45,6 +45,48 @@ c2=$(${tools_dir}/grib_count $tmpdata)
 [ $c2 -eq 56 ]
 
 
+# Section lengths which do not fit in the message
+# -----------------------------------------------
+# The GRIB2 sample is 179 bytes long: section 6 is at offset 164 (6 bytes)
+# and section 7 at offset 170 (5 bytes)
+input=$ECCODES_SAMPLES_PATH/GRIB2.tmpl
+tmplog=temp.$label.log
+
+# Section 7 claims to be 4005 bytes long
+head -c 170 $input         > $tmpdata
+printf '\000\000\017\245' >> $tmpdata
+tail -c 5 $input          >> $tmpdata
+set +e
+${tools_dir}/grib_ls $tmpdata > $tmplog 2>&1
+status=$?
+set -e
+[ $status -ne 0 ]
+grep -q "Wrong message length" $tmplog
+
+# Bad message followed by a good one
+cat $input >> $tmpdata
+set +e
+${tools_dir}/grib_ls $tmpdata > $tmplog 2>&1
+status=$?
+set -e
+[ $status -ne 0 ]
+grep -q "1 of 2 messages" $tmplog
+
+# Bitmap inherited (bitMapIndicator=254) from an earlier and longer message.
+# First message has a section 6 of 4006 bytes so totalLength=4179
+head -c 8 $input                                  > $tmpdata
+printf '\000\000\000\000\000\000\020\123'        >> $tmpdata
+head -c 164 $input | tail -c 148                 >> $tmpdata
+printf '\000\000\017\246\006\377'                >> $tmpdata
+head -c 4000 /dev/zero                           >> $tmpdata
+tail -c 9 $input                                 >> $tmpdata
+head -c 169 $input                               >> $tmpdata
+printf '\376'                                    >> $tmpdata
+tail -c 9 $input                                 >> $tmpdata
+result=$(${tools_dir}/grib_get -p totalLength -w count=2 $tmpdata)
+[ "$result" = "4179" ]
+
+
 # Clean up
-rm -f $tmpdata
+rm -f $tmpdata $tmplog
 rm -f $tmpdata.1 $tmpdata.rules

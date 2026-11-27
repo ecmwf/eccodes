@@ -1018,6 +1018,7 @@ static grib_handle* grib_handle_new_from_file_multi(grib_context* c, FILE* f, in
             grib_context_log(c, GRIB_LOG_ERROR, "%s: Failed to get section info (%s)", __func__, grib_get_error_message(err));
             // Discard the message, the next call continues with the next one (it parsed the same
             // message again and again)
+            grib_context_free(c, save_gts_header);
             if (gm->message)
                 grib_context_free(c, gm->message);
             gm->message = NULL;
@@ -1863,11 +1864,13 @@ static void grib2_build_message(grib_context* context, unsigned char* sections[]
         return;
     }
 
-    for (i = 0; i < 8; i++)
-        msglen += sections_len[i];
+    // Only the sections which are copied below. An inherited bitmap (section 6)
+    // can make the field longer than the message it was read from
+    for (i = 0; i < 8; i++) {
+        if (sections[i])
+            msglen += sections_len[i];
+    }
     msglen += 4;
-    if (*len < msglen)
-        msglen = *len;
 
     *data = (unsigned char*)grib_context_malloc(context, msglen);
     p = (unsigned char*)*data;
