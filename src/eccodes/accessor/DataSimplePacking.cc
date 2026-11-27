@@ -61,7 +61,14 @@ int DataSimplePacking::value_count(long* number_of_values)
 {
     *number_of_values = 0;
 
-    return grib_get_long_internal(get_enclosing_handle(), number_of_values_, number_of_values);
+    int err = grib_get_long_internal(get_enclosing_handle(), number_of_values_, number_of_values);
+    if (err == GRIB_SUCCESS && *number_of_values < 0) {
+        grib_context_log(context_, GRIB_LOG_ERROR, "%s: Invalid number of values: %s=%ld",
+                         accessor_type().c_str(), number_of_values_, *number_of_values);
+        *number_of_values = 0;
+        err = GRIB_DECODING_ERROR;
+    }
+    return err;
 }
 
 int DataSimplePacking::unpack_double_element(size_t idx, double* val)
