@@ -233,5 +233,39 @@ grep -q "Invalid pentagonal resolution parameters" $tempText
 rm -f $tempBad
 
 
+# Inconsistent messages: values must not be decoded
+echo 'print "[values]";' > $tempFilt
+
+# The number of values is too small for the truncation J
+${tools_dir}/grib_set -s numberOfValues=6 $sample2 $tempGrib
+set +e
+${tools_dir}/grib_filter $tempFilt $tempGrib > $tempText 2>&1
+status=$?
+set -e
+[ $status -ne 0 ]
+grep -q "Passed array is too small" $tempText
+
+# The sub-set truncation JS is greater than the truncation J
+for s in $ECCODES_SAMPLES_PATH/sh_ml_grib1.tmpl $ECCODES_SAMPLES_PATH/sh_ml_grib2.tmpl; do
+    ${tools_dir}/grib_set -s J=1,K=1,M=1 $s $tempGrib
+    set +e
+    ${tools_dir}/grib_filter $tempFilt $tempGrib > $tempText 2>&1
+    status=$?
+    set -e
+    [ $status -ne 0 ]
+    grep -q "Invalid pentagonal resolution parameters" $tempText
+done
+
+
+# Encoding with a sub-set truncation JS greater than the truncation J
+${tools_dir}/grib_set -s J=1,K=1,M=1,JS=2,KS=2,MS=2,bitsPerValue=48 $ECCODES_SAMPLES_PATH/sh_ml_grib1.tmpl $tempGrib
+echo 'set values={0,1,0,2,0,9}; write;' > $tempFilt
+set +e
+${tools_dir}/grib_filter -o $tempSimple $tempFilt $tempGrib > $tempText 2>&1
+status=$?
+set -e
+[ $status -ne 0 ]
+grep -q "Invalid subset truncation: JS=2 is greater than J=1" $tempText
+
 # Clean up
 rm -f $tempSimple $tempFilt $tempGrib $tempText

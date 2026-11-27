@@ -298,6 +298,12 @@ int DataComplexPacking::pack_double(const double* val, size_t* len)
         grib_context_log(context_, GRIB_LOG_ERROR, "%s: Invalid pentagonal resolution parameters", accessor_type().c_str());
         return GRIB_ENCODING_ERROR;
     }
+    // The unpacked subset (JS) must lie within the field truncation (J)
+    if (sub_j > pen_j) {
+        grib_context_log(context_, GRIB_LOG_ERROR, "%s: Invalid subset truncation: JS=%ld is greater than J=%ld",
+                         accessor_type().c_str(), sub_j, pen_j);
+        return GRIB_ENCODING_ERROR;
+    }
 
     n_vals = (pen_j + 1) * (pen_j + 2);
 
@@ -727,6 +733,18 @@ int DataComplexPacking::unpack_real(T* val, size_t* len)
         return GRIB_DECODING_ERROR;
     }
 
+    // We decode (J+1)*(J+2) values whatever value_count() returned above
+    // (e.g. numberOfValues in GRIB2, or 0 for an empty data section in GRIB1),
+    // so check the size of the array before storing anything in it.
+    // Note: Same as *len < (pen_j + 1) * (pen_j + 2) but that product can overflow
+    if (*len / (pen_j + 2) < (size_t)(pen_j + 1)) {
+        grib_context_log(context_, GRIB_LOG_ERROR, "%s::%s: Invalid values *len=%zu, J=%ld needs (J+1)*(J+2).",
+                         accessor_type().c_str(), __func__, *len, pen_j);
+        grib_context_log(context_, GRIB_LOG_ERROR, "Make sure your array is large enough.");
+        return GRIB_ARRAY_TOO_SMALL;
+    }
+    n_vals = (pen_j + 1) * (pen_j + 2);
+
     // Check the data section holds all the coefficients implied by the truncation:
     // (JS+1)*(JS+2) unpacked ones, the rest packed with bits_per_value bits each
     {
@@ -755,7 +773,6 @@ int DataComplexPacking::unpack_real(T* val, size_t* len)
     lres = buf;
 
     if (pen_j == sub_j) {
-        n_vals = (pen_j + 1) * (pen_j + 2);
         d = codes_power<T>(-decimal_scale_factor, 10);
 
         grib_ieee_decode_array<T>(context_, buf, n_vals, bytes, val);
@@ -763,6 +780,7 @@ int DataComplexPacking::unpack_real(T* val, size_t* len)
             for (i = 0; i < n_vals; i++)
                 val[i] *= d;
         }
+        *len = n_vals;
         return 0;
     }
 
@@ -838,16 +856,7 @@ int DataComplexPacking::unpack_real(T* val, size_t* len)
         mmax++;
     }
 
-    // ECCODES_ASSERT(*len >= i);
-    if (*len < i) {
-        grib_context_log(context_, GRIB_LOG_ERROR, "%s::%s: Invalid values *len=%zu and i=%zu.",
-                         accessor_type().c_str(), __func__, *len, i);
-        grib_context_log(context_, GRIB_LOG_ERROR, "Make sure your array is large enough.");
-        ret = GRIB_ARRAY_TOO_SMALL;
-    }
-    else {
-        *len = i;
-    }
+    *len = i;
 
     grib_context_free(context_, scals);
 
@@ -876,7 +885,7 @@ int DataComplexPacking::unpack_float(float* val, size_t* len)
         return err;
     }
 
-    for (size_t i = 0; i < size; i++)
+    for (size_t i = 0; i < *len; i++)
         val[i] = val8[i];
     grib_context_free(context_, val8);
 
