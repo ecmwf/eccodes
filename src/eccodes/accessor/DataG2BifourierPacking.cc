@@ -497,6 +497,15 @@ int DataG2BifourierPacking::unpack_double(double* val, size_t* len)
         goto cleanup;
     }
 
+    /*
+     * check we don't decode bpv > max(ulong) as it is
+     * not currently supported by the algorithm
+     */
+    if (bt->bits_per_value > (sizeof(long) * 8)) {
+        ret = GRIB_INVALID_BPV;
+        goto cleanup;
+    }
+
     if ((ret = grib_get_long_internal(gh, offsetdata_, &offsetdata)) != GRIB_SUCCESS)
         goto cleanup;
     if (*len < bt->n_vals_bif) {
