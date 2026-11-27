@@ -15,7 +15,7 @@
 
 # Spectral coefficients
 for sample in sh_ml_grib1 sh_ml_grib2 sh_pl_grib1 sh_pl_grib2; do
-    for key in packedValues unpackedValues; do
+    for key in packedValues unpackedValues values; do
         $EXEC ${test_dir}/grib_array_elements $ECCODES_SAMPLES_PATH/$sample.tmpl $key
     done
 done
