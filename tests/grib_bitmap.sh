@@ -129,6 +129,20 @@ set -e
 grep -q "missing bitmap" $tempOut
 
 
+# Bitmap too small for the number of data points
+${tools_dir}/grib_set -s bitmapPresent=1 $grib2_sample $tempData1
+${tools_dir}/grib_set -s numberOfDataPoints=100000 $tempData1 $tempData2
+set +e
+${tools_dir}/grib_get_data $tempData2 > $tempOut 2>&1
+status=$?
+set -e
+[ $status -ne 0 ]
+if [ "${HAVE_ECKIT_GEO:-0}" -ne 1 ] || [ "${ECCODES_ECKIT_GEO:-0}" -eq 0 ]; then
+    # ecCodes native geoiterator (eckit::geo reports the error with its own message)
+    grep -q "Size of bitmap is incorrect" $tempOut
+fi
+
+
 # bitmap as string
 cat > $tempRules<<EOF
   print "[bitmap:s]";
