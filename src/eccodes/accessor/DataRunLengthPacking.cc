@@ -10,6 +10,7 @@
 
 #include "DataRunLengthPacking.h"
 #include "grib_scaling.h"
+#include <algorithm>
 
 namespace eccodes::accessor
 {
@@ -73,6 +74,11 @@ int DataRunLengthPacking::unpack_double(double* val, size_t* len)
         return GRIB_INVALID_BPV;
     }
 
+    if (*len < static_cast<size_t>(number_of_values)) {
+        *len = number_of_values;
+        return GRIB_ARRAY_TOO_SMALL;
+    }
+
     level_values = (long*)grib_context_malloc_clear(context_, sizeof(long) * number_of_level_values);
     level_values_size = number_of_level_values;
     if ((err = grib_get_long_array_internal(gh, level_values_, level_values, &level_values_size)) != GRIB_SUCCESS)
@@ -117,19 +123,23 @@ int DataRunLengthPacking::unpack_double(double* val, size_t* len)
                              "%s: numberOfValues mismatch: i=%ld, "
                              "compressed_values[i]=%ld, max_level_value=%ld",
                              accessor_type().c_str(), i, compressed_values[i], max_level_value);
+            err = GRIB_DECODING_ERROR;
             break;
         }
         v = compressed_values[i++];
         n = 1;
         factor = 1;
-        while (i < number_of_compressed_values && compressed_values[i] > max_level_value) {
+        // A run cannot be longer than what is left of the output array: stop once it is.
+        // For the same reason factor need not grow beyond number_of_values, so n and factor cannot overflow
+        while (i < number_of_compressed_values && compressed_values[i] > max_level_value && n <= number_of_values - j) {
             n += factor * (compressed_values[i] - max_level_value - 1);
-            factor = factor * range;
+            factor = std::min(factor * range, number_of_values + 1);
             i++;
         }
-        if (n > number_of_values) {
-            grib_context_log(context_, GRIB_LOG_ERROR, "%s: numberOfValues mismatch: n=%ld, number_of_values=%ld",
-                             accessor_type().c_str(), n, number_of_values);
+        if (n > number_of_values - j) {
+            grib_context_log(context_, GRIB_LOG_ERROR, "%s: numberOfValues mismatch: j=%ld, n=%ld, number_of_values=%ld",
+                             accessor_type().c_str(), j, n, number_of_values);
+            err = GRIB_DECODING_ERROR;
             break;
         }
         for (k = 0; k < n; k++) {
