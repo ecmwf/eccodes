@@ -93,6 +93,14 @@ int DataSimplePacking::unpack_double_element(size_t idx, double* val)
     if ((err = grib_get_long_internal(gh, bits_per_value_, &bits_per_value)) != GRIB_SUCCESS)
         return err;
 
+    /*
+     * check we don't decode bpv > max(ulong) as it is
+     * not currently supported by the algorithm
+     */
+    if (bits_per_value > (sizeof(long) * 8)) {
+        return GRIB_INVALID_BPV;
+    }
+
     dirty_ = 0;
 
     if ((err = grib_get_double_internal(gh, reference_value_, &reference_value)) != GRIB_SUCCESS)

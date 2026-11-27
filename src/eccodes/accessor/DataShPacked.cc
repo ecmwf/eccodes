@@ -118,6 +118,15 @@ int DataShPacked::unpack_double(double* val, size_t* len)
         return ret;
     if ((ret = grib_get_long_internal(get_enclosing_handle(), bits_per_value_, &bits_per_value)) != GRIB_SUCCESS)
         return ret;
+
+    /*
+     * check we don't decode bpv > max(ulong) as it is
+     * not currently supported by the algorithm
+     */
+    if (bits_per_value > (sizeof(long) * 8)) {
+        return GRIB_INVALID_BPV;
+    }
+
     if ((ret = grib_get_double_internal(get_enclosing_handle(), reference_value_, &reference_value)) != GRIB_SUCCESS)
         return ret;
     if ((ret = grib_get_long_internal(get_enclosing_handle(), binary_scale_factor_, &binary_scale_factor)) != GRIB_SUCCESS)

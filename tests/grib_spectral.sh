@@ -154,5 +154,18 @@ set -e
 grep -q "value out of range for the unpacked subset" $tempText
 
 
+# Invalid bitsPerValue (>64)
+# --------------------------
+${tools_dir}/grib_set -s bitsPerValue=65 $sample2 $tempGrib
+set +e
+${tools_dir}/grib_get -p avg $tempGrib 2>$tempText
+status=$?
+set -e
+[ $status -ne 0 ]
+grep -q "Invalid number of bits per value" $tempText
+# The debug dump also decodes the packedValues key
+${tools_dir}/grib_dump -D $tempGrib >/dev/null 2>&1
+
+
 # Clean up
 rm -f $tempSimple $tempFilt $tempGrib $tempText
