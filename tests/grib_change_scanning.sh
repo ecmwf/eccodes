@@ -137,6 +137,17 @@ status=$?
 set -e
 [ $status -ne 0 ]
 
+# Ni*Nj larger than the number of values
+${tools_dir}/grib_set -s Ni=17 $ECCODES_SAMPLES_PATH/GRIB2.tmpl $tempGribA
+for k in swapScanningX swapScanningY swapScanningAlternativeRows; do
+    set +e
+    ${tools_dir}/grib_set -s $k=1 $tempGribA $tempGribB 2>$tempText
+    status=$?
+    set -e
+    [ $status -ne 0 ]
+    grep -q "Array size mismatch" $tempText
+done
+
 # ECC-1492
 grib_check_key_equals "$ECCODES_SAMPLES_PATH/GRIB1.tmpl" iScansNegatively,iScansPositively '0 1'
 grib_check_key_equals "$ECCODES_SAMPLES_PATH/GRIB1.tmpl" jScansNegatively,jScansPositively '1 0'
