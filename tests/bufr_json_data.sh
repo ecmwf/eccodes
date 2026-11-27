@@ -92,5 +92,26 @@ if test "x$JSON_CHECK" != "x"; then
     json_xs -t none < $tempOut
 fi
 
+# Quotes and backslashes in string values must be escaped, also in arrays (compressed subsets)
+grep -q -F '"Contains \"bad\" chars"' $tempOut
+
+cat > $tempRules <<EOF
+    set numberOfSubsets = 2;
+    set compressedData = 1;
+    set unexpandedDescriptors = { 1015 };
+    set stationOrSiteName = { 'Say "hi"', 'back\\\\slash' };
+    set pack = 1;
+    write;
+EOF
+${tools_dir}/codes_bufr_filter -o $tempBufr $tempRules $samp_dir/BUFR4.tmpl
+for opt in s f a; do
+    ${tools_dir}/bufr_dump -j $opt $tempBufr > $tempOut
+    grep -q -F '"Say \"hi\"",' $tempOut
+    grep -q -F '"back\\slash"' $tempOut
+    if test "x$JSON_CHECK" != "x"; then
+        json_xs -t none < $tempOut
+    fi
+done
+
 
 rm -f $tempRules $tempOut $tempBufr
