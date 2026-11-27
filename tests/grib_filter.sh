@@ -258,6 +258,18 @@ pl_scaled=2.00 2.70 3.60 4.00 4.50 5.00 6.00 6.40
 EOF
 diff $tempRef $tempOut
 
+# An array of scaled values cannot be read as a scalar
+cat >$tempFilt <<EOF
+  meta pl_scaled  from_scale_factor_scaled_value(one, pl);
+  assert(pl_scaled > 0);
+EOF
+set +e
+${tools_dir}/grib_filter $tempFilt $input > $tempOut 2>&1
+status=$?
+set -e
+[ $status -ne 0 ]
+grep -q "Passed array is too small" $tempOut
+
 
 echo "Test environment variables"
 # -----------------------------------------
