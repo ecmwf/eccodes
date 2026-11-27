@@ -241,5 +241,26 @@ rm -f $tempSimple
 
 # ----------------------------------------------------------
 
+echo "Test: Invalid message with a bitmap section length of zero..."
+# -------------------------------------------------------------------
+# Decoding must not abort. Overwrite section3Length (3 octets) and section6Length (4 octets)
+${tools_dir}/grib_set -s bitmapPresent=1 $ECCODES_SAMPLES_PATH/GRIB1.tmpl $temp1
+${tools_dir}/grib_set -s bitmapPresent=1 $ECCODES_SAMPLES_PATH/GRIB2.tmpl $temp2
+offset1=`${tools_dir}/grib_get -p offsetSection3 $temp1`
+offset2=`${tools_dir}/grib_get -p offsetSection6 $temp2`
+
+head -c $offset1 $temp1 > $tempData1
+printf '\0\0\0' >> $tempData1
+tail -c +`expr $offset1 + 4` $temp1 >> $tempData1
+
+head -c $offset2 $temp2 > $tempData2
+printf '\0\0\0\0' >> $tempData2
+tail -c +`expr $offset2 + 5` $temp2 >> $tempData2
+
+${tools_dir}/grib_get -M -p bitmapPresent $tempData1 > $tempOut 2>&1
+grep -q "Invalid size 0 found for section_3" $tempOut
+${tools_dir}/grib_get -M -p bitmapPresent $tempData2 > $tempOut 2>&1
+grep -q "Invalid size 0 found for section_6" $tempOut
+
 # Clean up
 rm -f  $tempData1 $tempData2 $temp1 $temp2 $tempRules $tempOut
