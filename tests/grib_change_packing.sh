@@ -157,6 +157,13 @@ grib_check_key_equals $temp packingType 'grid_simple_log_preprocessing'
 ${tools_dir}/grib_compare -c data:n -R packedValues=2e-6 $input $temp
 # ECC-1897
 grep -q "ECCODES WARNING.*is experimental" $temp_err
+# Decoding must not write beyond the array passed in by the caller
+set +e
+${tools_dir}/grib_get -p values $temp > $temp_err 2>&1
+status=$?
+set -e
+[ $status -ne 0 ]
+grep -q "Passed array is too small" $temp_err
 
 ${tools_dir}/grib_set -r -s packingType=grid_simple_matrix $input $temp 2> $temp_err
 grep -q "ECCODES WARNING.*is experimental" $temp_err

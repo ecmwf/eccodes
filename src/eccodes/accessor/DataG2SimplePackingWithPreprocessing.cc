@@ -123,9 +123,11 @@ int DataG2SimplePackingWithPreprocessing::unpack_double(double* val, size_t* len
         return err;
     }
 
-    err = DataSimplePacking::unpack_double(val, &n_vals);
+    /* Pass the caller's length so the base class checks the size of the array */
+    err = DataSimplePacking::unpack_double(val, len);
     if (err != GRIB_SUCCESS)
         return err;
+    n_vals = *len;
 
     err = pre_processing_func(val, n_vals, pre_processing, &pre_processing_parameter, INVERSE);
     if (err != GRIB_SUCCESS)
