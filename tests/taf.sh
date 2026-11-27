@@ -50,5 +50,12 @@ ${tools_dir}/grib_dump -TF -O $tempTaf
 result=`${tools_dir}/grib_get -TF -p variationOfVisibilityTrend1,variationOfVisibilityDirectionTrend1 $tempTaf`
 [ "$result" = "2000 North" ]
 
+# Decoding must not modify the message: a non-printable character in the
+# undecoded part is replaced with a space in the decoded string only
+printf 'TAF EGLL 291100Z NIL RMK a\351=' > $tempTaf
+${tools_dir}/grib_get -TF -p identifier $tempTaf
+${tools_dir}/grib_copy -TF $tempTaf $tempOut
+cmp $tempTaf $tempOut
+
 # Clean up
 rm -f $tempTaf $tempOut $tempRef $tempTxt $tempFilt
