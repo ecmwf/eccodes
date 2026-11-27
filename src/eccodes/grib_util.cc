@@ -252,11 +252,21 @@ static grib_handle* grib_sections_copy_internal(grib_handle* hfrom, grib_handle*
         snprintf(section_length_str, sizeof(section_length_str), "section%dLength", i);
         if (grib_get_long(h, section_length_str, &length))
             continue;
-        section_length[i] = length;
 
         snprintf(section_offset_str, sizeof(section_offset_str), "offsetSection%d", i);
         if (grib_get_long(h, section_offset_str, &offset))
             continue;
+
+        // The section must lie entirely inside the message it is copied from
+        if (length < 0 || offset < 0 || (size_t)offset > h->buffer->ulength ||
+            (size_t)length > h->buffer->ulength - (size_t)offset) {
+            grib_context_log(h->context, GRIB_LOG_ERROR,
+                             "%s: Section %d (offset=%ld, length=%ld) is outside the message (size=%zu)",
+                             __func__, i, offset, length, h->buffer->ulength);
+            *err = GRIB_INVALID_MESSAGE;
+            return NULL;
+        }
+        section_length[i] = length;
         section_offset[i] = offset;
 
         totalLength += section_length[i];
@@ -283,6 +293,12 @@ static grib_handle* grib_sections_copy_internal(grib_handle* hfrom, grib_handle*
         const void* buffer_to = NULL;
         size_t size_to = 0;
         grib_get_message(hto, &buffer_to, &size_to);
+        if (totalLength < 16 || size_to < 16) {
+            // Section 1 is too short to hold the flag
+            grib_context_free(hfrom->context, buffer);
+            *err = GRIB_INVALID_MESSAGE;
+            return NULL;
+        }
         memcpy(buffer + 15, ((unsigned char*)buffer_to) + 15, 1);
     }
 
