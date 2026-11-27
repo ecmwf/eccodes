@@ -210,7 +210,6 @@ int DataG1SecondOrderGeneralExtendedPacking::unpack(double* dvalues, float* fval
             *len = size_;
             return GRIB_SUCCESS;
         }
-        double_dirty_ = 0;
     }
 
     if (fvalues) {
@@ -223,7 +222,6 @@ int DataG1SecondOrderGeneralExtendedPacking::unpack(double* dvalues, float* fval
             *len = size_;
             return GRIB_SUCCESS;
         }
-        float_dirty_ = 0;
     }
 
     buf += byte_offset();
@@ -277,6 +275,38 @@ int DataG1SecondOrderGeneralExtendedPacking::unpack(double* dvalues, float* fval
         bias = SPD[orderOfSPD];
         if (ret != GRIB_SUCCESS)
             return ret;
+    }
+
+    // The group widths and lengths are read from the message. Check that the groups fit in the
+    // array of values and that their second order values do not go beyond the data section
+    {
+        const long dataSize = byte_count();
+        long bitsLeft = dataSize > 0 ? dataSize * 8 : 0;
+        bool valid = (orderOfSPD >= 0 && orderOfSPD <= numberOfValues);
+        n = orderOfSPD;
+        for (i = 0; valid && i < numberOfGroups; i++) {
+            if (groupLengths[i] < 0 || groupLengths[i] > numberOfValues - n ||
+                groupWidths[i] < 0 || groupWidths[i] > max_nbits ||
+                (groupWidths[i] > 0 && groupLengths[i] > bitsLeft / groupWidths[i])) {
+                valid = false;
+            }
+            else {
+                bitsLeft -= groupWidths[i] * groupLengths[i];
+                n += groupLengths[i];
+            }
+        }
+        if (!valid) {
+            grib_context_log(context_, GRIB_LOG_ERROR,
+                             "%s: Group widths and lengths are inconsistent with the number of values (%ld) "
+                             "or the size of the data section (%ld bytes)",
+                             accessor_type().c_str(), numberOfValues, dataSize);
+            grib_context_free(context_, groupWidths);
+            grib_context_free(context_, groupLengths);
+            grib_context_free(context_, firstOrderValues);
+            if (orderOfSPD)
+                grib_context_free(context_, SPD);
+            return GRIB_DECODING_ERROR;
+        }
     }
 
     X = (long*)grib_context_malloc_clear(context_, sizeof(long) * numberOfValues);
@@ -361,6 +391,7 @@ int DataG1SecondOrderGeneralExtendedPacking::unpack(double* dvalues, float* fval
             dvalues[i] = (double)(((X[i] * s) + reference_value) * d);
             dvalues_[i] = dvalues[i];
         }
+        double_dirty_ = 0;
     }
     else {
         // single-precision
@@ -380,6 +411,7 @@ int DataG1SecondOrderGeneralExtendedPacking::unpack(double* dvalues, float* fval
             fvalues[i] = (float)(((X[i] * s) + reference_value) * d);
             fvalues_[i] = fvalues[i];
         }
+        float_dirty_ = 0;
     }
 
     *len = numberOfValues;
