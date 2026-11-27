@@ -110,7 +110,9 @@ grib_concept_value* Concept::get_concept_impl(grib_handle* h)
         return concept_value_;
 
     ECCODES_ASSERT(masterDir_);
-    grib_get_string(h, masterDir_, masterDir, &lenMasterDir);
+    // A name which cannot be built is left empty (no such file). Without its directory
+    // it would be "/basename" i.e., an absolute path which is not looked up in the definitions
+    const bool hasMasterDir = (grib_get_string(h, masterDir_, masterDir, &lenMasterDir) == GRIB_SUCCESS);
 
     // See ECC-1920: The basename could be a key or a string
     char* basename = basename_;  // default is a string
@@ -123,23 +125,27 @@ grib_concept_value* Concept::get_concept_impl(grib_handle* h)
             basename = baseNameValue;  // basename_ was a key whose value is baseNameValue
         }
     }
-    snprintf(buf, bufLen, "%s/%s", masterDir, basename);
-
-    grib_recompose_name(h, NULL, buf, master, sizeof(master), 1);
+    if (hasMasterDir) {
+        snprintf(buf, bufLen, "%s/%s", masterDir, basename);
+        if (grib_recompose_name(h, NULL, buf, master, sizeof(master), 1) != GRIB_SUCCESS)
+            master[0] = '\0';
+    }
 
     if (localDir_) {
         char localDir[1024] = { 0 };
         size_t lenLocalDir = 1024;
-        grib_get_string(h, localDir_, localDir, &lenLocalDir);
-        snprintf(buf, bufLen, "%s/%s", localDir, basename);
-        grib_recompose_name(h, NULL, buf, local, sizeof(local), 1);
+        if (grib_get_string(h, localDir_, localDir, &lenLocalDir) == GRIB_SUCCESS) {
+            snprintf(buf, bufLen, "%s/%s", localDir, basename);
+            if (grib_recompose_name(h, NULL, buf, local, sizeof(local), 1) != GRIB_SUCCESS)
+                local[0] = '\0';
+        }
     }
 
     // Only the files which exist may identify an entry in the cache of concepts.
     // The names depend on the contents of the message (e.g. the centre), so the number
     // of names without a file is not limited by the definitions
     char* fullLocal = *local ? grib_context_full_defs_path(context, local) : NULL;
-    full = grib_context_full_defs_path(context, master);
+    full = *master ? grib_context_full_defs_path(context, master) : NULL;
     if (!full && !fullLocal) {
         // ECC-2073: Do not fail if top-level concept file is not there
         grib_context_log(context, GRIB_LOG_DEBUG,
