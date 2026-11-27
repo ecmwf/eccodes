@@ -429,6 +429,15 @@ int grib_reduced_row_longitudes_are_valid(double lon_first, double lon_last)
     return fabs(lon_first) <= max_longitude && fabs(lon_last) <= max_longitude;
 }
 
+/* Add multiples of 360 to lon_last until it is not less than lon_first.
+ * Not a loop adding 360: it may never end if the longitudes are huge */
+static double normalise_lon_last(double lon_first, double lon_last)
+{
+    if (lon_last < lon_first)
+        lon_last += 360 * ceil((lon_first - lon_last) / 360);
+    return lon_last;
+}
+
 /* New method based on eckit Fractions and matching MIR count */
 static void grib_get_reduced_row_(long pl, double lon_first, double lon_last, long* npoints, long* ilon_first, long* ilon_last)
 {
@@ -445,8 +454,7 @@ static void grib_get_reduced_row_(long pl, double lon_first, double lon_last, lo
         return;
     }
 
-    while (lon_last < lon_first)
-        lon_last += 360;
+    lon_last = normalise_lon_last(lon_first, lon_last);
     west = fraction_construct_from_double(lon_first);
     east = fraction_construct_from_double(lon_last);
 
@@ -486,8 +494,7 @@ static void grib_get_reduced_row_p_(long pl, double lon_first, double lon_last, 
         return;
     }
 
-    while (lon_last < lon_first)
-        lon_last += 360;
+    lon_last = normalise_lon_last(lon_first, lon_last);
     west = fraction_construct_from_double(lon_first);
     east = fraction_construct_from_double(lon_last);
 

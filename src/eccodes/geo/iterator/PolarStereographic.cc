@@ -222,10 +222,7 @@ int PolarStereographic::init(grib_handle* h, grib_arguments* args)
             }
             *lats = *lats * RAD2DEG;
             *lons = *lons * RAD2DEG;
-            while (*lons < 0)
-                *lons += 360;
-            while (*lons > 360)
-                *lons -= 360;
+            *lons = normalise_longitude_in_degrees(*lons);
             lons++;
             lats++;
 

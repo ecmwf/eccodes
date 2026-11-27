@@ -45,11 +45,12 @@ static int angleApproximatelyEqual(double A, double B, double angular_precision)
 
 static double longitude_normalise(double lon, double minimum)
 {
-    while (lon < minimum) {
-        lon += 360;
-    }
-    while (lon >= minimum + 360) {
-        lon -= 360;
+    if (lon < minimum || lon >= minimum + 360) {
+        /* Not a loop adding/subtracting 360: it may never end if the longitude is huge */
+        double diff = fmod(lon - minimum, 360.0);
+        if (diff < 0)
+            diff += 360;
+        lon = minimum + diff;
     }
     return lon;
 }
