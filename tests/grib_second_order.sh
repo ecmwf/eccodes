@@ -202,6 +202,14 @@ ${tools_dir}/grib_filter -o $temp2 $tempFilt $ECCODES_SAMPLES_PATH/GRIB2.tmpl
 ${tools_dir}/grib_set -r -s packingType=grid_second_order $temp2 $temp3
 grib_check_key_equals $temp3 packingType,accuracy 'grid_second_order 24'
 
+# Three coded values but orderOfSPD=3: Nothing left to encode after the SPD values
+set +e
+${tools_dir}/grib_set -r -s packingType=grid_second_order_SPD3 $temp2 $temp3 > $tempText 2>&1
+status=$?
+set -e
+[ $status -ne 0 ]
+grep -q "Cannot encode 3 values with orderOfSPD=3" $tempText
+
 
 # ECC-1219: packingType conversion from grid_ieee to grid_second_order
 # ---------------------------------------------------------------------

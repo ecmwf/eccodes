@@ -619,6 +619,18 @@ int DataG1SecondOrderGeneralExtendedPacking::pack_double(const double* val, size
 
     numberOfValues = *len;
 
+    if ((ret = grib_get_long_internal(handle, orderOfSPD_, &orderOfSPD)) != GRIB_SUCCESS)
+        return ret;
+
+    /* The order comes from the message. Only orders up to 3 can be encoded and
+       there must be at least one value left after the first orderOfSPD ones */
+    if (orderOfSPD < 0 || orderOfSPD > 3 || (orderOfSPD > 0 && orderOfSPD >= numberOfValues)) {
+        grib_context_log(context_, GRIB_LOG_ERROR,
+                         "%s: Cannot encode %ld values with orderOfSPD=%ld",
+                         accessor_type().c_str(), numberOfValues, orderOfSPD);
+        return GRIB_ENCODING_ERROR;
+    }
+
     min = max = val[0];
     for (i = 1; i < numberOfValues; i++) {
         if (val[i] > max)
@@ -694,9 +706,6 @@ int DataG1SecondOrderGeneralExtendedPacking::pack_double(const double* val, size
         return ret;
 
     if ((ret = grib_get_long_internal(handle, offsetsection_, &offsetSection4)) != GRIB_SUCCESS)
-        return ret;
-
-    if ((ret = grib_get_long_internal(handle, orderOfSPD_, &orderOfSPD)) != GRIB_SUCCESS)
         return ret;
 
     X = (long*)grib_context_malloc_clear(context_, sizeof(long) * numberOfValues);
