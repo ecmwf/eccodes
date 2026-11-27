@@ -155,6 +155,19 @@ set -e
 grep -q "Indexes contained in the input files have different keys" $tempOut
 rm -f $tempIndex1 $tempIndex2 $tempOut
 
+# Corrupted index: field tree deeper than the list of keys, then a leaf without a field
+${tools_dir}/grib_index_build -k edition:l -N -o $tempIndex1 $sample1
+for tree in '\377\000\0011\377\000\001x\000\000\000' '\377\000\0011\000\000'; do
+    printf "\007GRBIDX1\377\000\377\007edition\001\377\0011\000\000$tree" > $tempIndex2
+    set +e
+    ${tools_dir}/grib_compare $tempIndex1 $tempIndex2 > $tempOut 2>&1
+    status=$?
+    set -e
+    [ $status -eq 1 ]
+    grep -q "NOT FOUND in $tempIndex2" $tempOut
+done
+rm -f $tempIndex1 $tempIndex2 $tempOut
+
 # Indexing with directory traversal
 # ----------------------------------
 temp_dir_A=tempdir.$label
