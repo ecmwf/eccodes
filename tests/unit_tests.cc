@@ -165,6 +165,24 @@ static void test_grib_get_reduced_row_legacy()
     grib_get_reduced_row_legacy(200, 0.0, 359.0, &npoints, &ilon_first, &ilon_last);
 }
 
+static void test_normalise_longitude_in_degrees()
+{
+    printf("Running %s ...\n", __func__);
+
+    ECCODES_ASSERT(normalise_longitude_in_degrees(0) == 0);
+    ECCODES_ASSERT(normalise_longitude_in_degrees(360) == 360);
+    ECCODES_ASSERT(normalise_longitude_in_degrees(-10) == 350);
+    ECCODES_ASSERT(normalise_longitude_in_degrees(-360) == 0);
+    ECCODES_ASSERT(normalise_longitude_in_degrees(370.5) == 10.5);
+    ECCODES_ASSERT(normalise_longitude_in_degrees(720) == 360);
+    ECCODES_ASSERT(normalise_longitude_in_degrees(-725.25) == 354.75);
+
+    // Huge values e.g., GRIB2 angles scaled by a large basic angle. Must not loop forever
+    double lon = normalise_longitude_in_degrees(5.15396e18);
+    ECCODES_ASSERT(lon >= 0 && lon <= 360);
+    lon = normalise_longitude_in_degrees(-5.15396e18);
+    ECCODES_ASSERT(lon >= 0 && lon <= 360);
+}
 
 static void test_gaussian_latitude_640()
 {
@@ -1352,6 +1370,7 @@ int main(int /*argc*/, char** argv)
 
     test_step_units();
     test_grib_get_reduced_row_legacy();
+    test_normalise_longitude_in_degrees();
 
     test_codes_context_set_debug();
     test_codes_get_error_message();

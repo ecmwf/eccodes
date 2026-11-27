@@ -717,9 +717,7 @@ static int expand_bounding_box(const grib_handle* h, grib_values* values, const 
 
 static double normalise_angle(double angle)
 {
-    while (angle<0)   angle += 360;
-    while (angle>360) angle -= 360;
-    return angle;
+    return normalise_longitude_in_degrees(angle);
 }
 static int check_values(const double* data_values, size_t data_values_count)
 {

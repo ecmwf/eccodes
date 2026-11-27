@@ -58,10 +58,7 @@ int Regular::find(grib_handle* h,
     double angleOfRotation = 0, southPoleLat = 0, southPoleLon = 0;
     grib_context* c = h->context;
 
-    while (inlon < 0)
-        inlon += 360;
-    while (inlon > 360)
-        inlon -= 360;
+    inlon = normalise_longitude_in_degrees(inlon);
 
     if ((ret = grib_get_size(h, values_key_, &nvalues)) != GRIB_SUCCESS)
         return ret;

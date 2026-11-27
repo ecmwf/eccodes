@@ -305,10 +305,7 @@ int SpaceView::init(grib_handle* h, grib_arguments* args)
                 lats[i] = atan(factor_2 * S3 / Sxy) * (RAD2DEG);
                 /*fprintf(stderr, "lat=%g   lon=%g\n", lats[i], lons[i]);*/
             }
-            while (lons[i] < 0)
-                lons[i] += 360;
-            while (lons[i] > 360)
-                lons[i] -= 360;
+            lons[i] = normalise_longitude_in_degrees(lons[i]);
         }
     }
     grib_context_free(h->context, s_x);

@@ -202,8 +202,8 @@ int Reduced::find_global(grib_handle* h,
                 lats_[ilat++] = lat;
                 olat = lat;
             }
-            while (lon > 360)
-                lon -= 360;
+            if (lon > 360)
+                lon = normalise_longitude_in_degrees(lon);
             if (!global_) {       /* ECC-756 */
                 if (legacy_ == 0) /*TODO*/
                     if (lon > 180 && lon < 360)

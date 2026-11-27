@@ -341,10 +341,10 @@ int GaussianReduced::init(grib_handle* h, grib_arguments* args)
     if (!lons_)
         return GRIB_OUT_OF_MEMORY;
 
-    while (lon_last < 0)
-        lon_last += 360;
-    while (lon_first < 0)
-        lon_first += 360;
+    if (lon_last < 0)
+        lon_last = normalise_longitude_in_degrees(lon_last);
+    if (lon_first < 0)
+        lon_first = normalise_longitude_in_degrees(lon_first);
 
     /* Find the maximum element of "pl" array, do not assume it's 4*N! */
     /* This could be an Octahedral Gaussian Grid */

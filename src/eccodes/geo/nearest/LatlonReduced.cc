@@ -223,10 +223,7 @@ int LatlonReduced::find_global(grib_handle* h,
         }
         pl = pla;
 
-        while (inlon < 0)
-            inlon += 360;
-        while (inlon > 360)
-            inlon -= 360;
+        inlon = normalise_longitude_in_degrees(inlon);
 
         ilat = lats_count_;
         if (lats_[ilat - 1] > lats_[0]) {
