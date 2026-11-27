@@ -254,6 +254,12 @@ status=$?
 set -e
 [ $status -ne 0 ]
 grep -q "boustrophedonic ordering error" $tempText
+# countOfGroupLengths is one value (the sum of groupLengths), not one per group
+input=boustrophedonic.grib1
+echo 'print "[countOfGroupLengths]";' > $tempFilt
+res=`${tools_dir}/grib_filter $tempFilt $input`
+[ "$res" = "1014" ]
+${tools_dir}/grib_compare -c countOfGroupLengths $input $input
 
 
 # data_g1second_order_constant_width_packing
