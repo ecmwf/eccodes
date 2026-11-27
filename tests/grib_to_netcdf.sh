@@ -205,6 +205,17 @@ ${tools_dir}/grib_set -s class=ei,type=em,yearOfCentury=255,month=3,day=20 $samp
 grib_check_key_equals $tempGrib 'dataDate:s' 'mar-20'
 ${tools_dir}/grib_to_netcdf -o $tempNetcdf $tempGrib
 
+# Month-only date and two forecast months (fcmonth becomes a dimension)
+tempGribA=temp.${label}.A.grib
+tempGribB=temp.${label}.B.grib
+keys="localDefinitionNumber=16,class=od,type=fcmean,stream=msmm,yearOfCentury=255,month=3,day=255"
+${tools_dir}/grib_set -s $keys,verifyingMonth=200601 $sample1 $tempGribA
+${tools_dir}/grib_set -s $keys,verifyingMonth=200602 $sample1 $tempGribB
+grib_check_key_equals $tempGribA 'dataDate:s' 'mar'
+cat $tempGribA $tempGribB > $tempGrib
+${tools_dir}/grib_to_netcdf -o $tempNetcdf $tempGrib
+rm -f $tempGribA $tempGribB
+
 
 echo "Test -S option..."
 # ------------------------------------

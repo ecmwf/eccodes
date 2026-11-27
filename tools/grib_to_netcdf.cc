@@ -3080,14 +3080,12 @@ static int define_netcdf_dimensions(hypercube* h, fieldset* fs, int ncid, datase
             const char* date = get_value(data_r, "date", 0);
             char ymd[32] = "";
 
-            if (date) {
-                strncat(ymd, date, 4);
-                strcat(ymd, "-");
-                strncat(ymd, date + 4, 2);
-                strcat(ymd, "-");
+            /* The date is not always YYYYMMDD e.g., climatology data only has the month name */
+            if (is_number(date)) {
+                const long d = atol(date);
                 /* udunits is a bit tricky with month being 30.4 days */
                 /* ncview doesn't display properly */
-                strcat(ymd, "01");
+                snprintf(ymd, sizeof(ymd), "%ld-%02ld-01", d / 10000, (d % 10000) / 100);
             }
             else {
                 snprintf(ymd, sizeof(ymd), "00-00-00");
