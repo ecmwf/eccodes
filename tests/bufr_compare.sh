@@ -365,6 +365,39 @@ set -e
 [ $status -eq 1 ]
 grep -q "long.*cloudCoverTotal.*42. != .*MISSING" $fLog
 
+# Attributes nested 40 levels deep: key name longer than 512 characters
+# ---------------------------------------------------------------------
+f=$ECCODES_SAMPLES_PATH/BUFR4.tmpl
+bitmap="0"
+key="airTemperature->substitutedValue"
+i=1
+while [ $i -lt 40 ]; do
+    bitmap="$bitmap,0"
+    key="$key->substitutedValue"
+    i=$((i + 1))
+done
+${tools_dir}/codes_bufr_filter -o $fBufrInput1 - $f <<EOF
+ set inputDataPresentIndicator = { $bitmap };
+ set unexpandedDescriptors = { 1001, 12001, 103040, 223000, 31031, 223255 };
+ set airTemperature = 273.1;
+ set pack=1;
+ write;
+EOF
+${tools_dir}/codes_bufr_filter -o $fBufrInput2 - $fBufrInput1 <<EOF
+ set unpack=1;
+ set $key = 290.5;
+ set pack=1;
+ write;
+EOF
+result=`${tools_dir}/bufr_get -s unpack=1 -p "$key" $fBufrInput2`
+[ "$result" = "290.5" ]
+set +e
+${tools_dir}/bufr_compare $fBufrInput1 $fBufrInput2 > $fLog 2>&1
+status=$?
+set -e
+[ $status -eq 1 ]
+grep -q "double \[$key\]: \[MISSING\] != \[2.905" $fLog
+
 
 
 # Fail to unpack

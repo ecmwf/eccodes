@@ -357,12 +357,12 @@ static int condition_true(grib_accessor* a, codes_condition* condition)
 
 static void search_from_accessors_list(grib_accessors_list* al, const grib_accessors_list* end, const char* name, grib_accessors_list* result)
 {
-    char attribute_name[200] = { 0 };
+    const char* attribute_name = NULL;
     grib_accessor* accessor_result = 0;
     grib_context* c = al->accessor->context_;
     int doFree = 1;
 
-    char* accessor_name = grib_split_name_attribute(c, name, attribute_name);
+    char* accessor_name = grib_split_name_attribute(c, name, &attribute_name);
     if (*attribute_name == 0) doFree = 0;
 
     while (al && al != end && al->accessor) {
@@ -541,21 +541,22 @@ static grib_accessor* _grib_find_accessor(const grib_handle* ch, const char* nam
     return a;
 }
 
-char* grib_split_name_attribute(grib_context* c, const char* name, char* attribute_name)
+char* grib_split_name_attribute(grib_context* c, const char* name, const char** attribute_name)
 {
     /*returns accessor name and attribute*/
+    /*attribute_name points into name: no copy, so no limit on its length*/
     size_t size = 0;
     char* accessor_name = NULL;
     char* p = strstr((char*)name, "->");
     if (!p) {
-        *attribute_name = 0;
+        *attribute_name = "";
         return (char*)name;
     }
     size = p - name;
     accessor_name = (char*)grib_context_malloc_clear(c, size + 1);
     accessor_name = (char*)memcpy(accessor_name, name, size);
     p += 2;
-    strcpy(attribute_name, p);
+    *attribute_name = p;
     return accessor_name;
 }
 
@@ -567,10 +568,10 @@ grib_accessor* grib_find_accessor(const grib_handle* h, const char* name)
         aret = _grib_find_accessor(h, name); /* ECC-144: Performance */
     }
     else {
-        char attribute_name[512] = { 0 };
+        const char* attribute_name = NULL;
         grib_accessor* a = NULL;
 
-        char* accessor_name = grib_split_name_attribute(h->context, name, attribute_name);
+        char* accessor_name = grib_split_name_attribute(h->context, name, &attribute_name);
 
         a = _grib_find_accessor(h, accessor_name);
 
