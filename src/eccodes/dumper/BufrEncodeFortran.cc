@@ -79,36 +79,45 @@ static char* dval_to_string(grib_context* c, double v)
 static char* break_line(grib_context* c, const char* input)
 {
     /* Break a long line using Fortran continuation characters */
-    char* a_token = NULL;
-    char* lasts = NULL;
-    int first = 1;
+    const char* arrow = "->";
+    const char* continuation = "&\n    &";
+    const size_t arrow_len = strlen(arrow);
+    const size_t continuation_len = strlen(continuation);
     const size_t len = strlen(input);
-    /* Add a bit more for inserted newlines and continuation characters */
-    char* result = (char*)grib_context_malloc_clear(c, sizeof(char) * len + 100);
+    size_t num_arrows = 0;
+    const char* p = input;
+    const char* next = NULL;
+    char* result = NULL;
+    char* q = NULL;
 
     /* No need to alter input which is already too short or has newlines */
     if (len < 70 || strchr(input, '\n')) {
-        strcpy(result, input);
-        return result;
+        return grib_context_strdup(c, input);
     }
 
     /* A Fortran multi-line string has two ampersands. E.g. */
     /* 'hello &
      * &world'  is the same as 'hello world'
      */
-    a_token = strtok_r((char*)input, "->", &lasts);
-    while (a_token) {
-        if (first) {
-            first = 0;
-            strcat(result, a_token);
-        }
-        else {
-            char tmp[256] = { 0 };
-            snprintf(tmp, sizeof(tmp), "->&\n    &%s", a_token);
-            strcat(result, tmp);
-        }
-        a_token = strtok_r(NULL, "->", &lasts);
+    while ((next = strstr(p, arrow)) != NULL) {
+        num_arrows++;
+        p = next + arrow_len;
     }
+    /* Add room for the newline and continuation characters inserted after each arrow */
+    result = (char*)grib_context_malloc_clear(c, len + num_arrows * continuation_len + 1);
+
+    /* Note: the input must not be modified. The caller still needs it */
+    p = input;
+    q = result;
+    while ((next = strstr(p, arrow)) != NULL) {
+        next += arrow_len;
+        memcpy(q, p, next - p);
+        q += next - p;
+        memcpy(q, continuation, continuation_len);
+        q += continuation_len;
+        p = next;
+    }
+    strcpy(q, p);
 
     return result;
 }

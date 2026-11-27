@@ -34,6 +34,29 @@ for lang in C python fortran filter; do
   ${tools_dir}/bufr_dump -E $lang $input >/dev/null
 done
 
+# Code generation: key with many nested attributes
+# Each reuse of the bitmap (237000) puts a relativeError under the previous one
+tempFilt=${label}".filt"
+tempBufr=${label}".bufr"
+nested=""
+for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18; do
+  nested="$nested 237000, 33009,"
+done
+cat > $tempFilt <<EOF
+  set masterTablesVersionNumber = 14;
+  set inputDataPresentIndicator = {0};
+  set unexpandedDescriptors = { 4001, 12001, 222000, 236000, 31031, 33009,
+    $nested
+    237000, 204007, 31021, 33009, 204000 };
+  set pack = 1;
+  write;
+EOF
+${tools_dir}/bufr_filter -o $tempBufr $tempFilt $input
+for lang in C python fortran filter; do
+  ${tools_dir}/bufr_dump -E $lang $tempBufr >/dev/null
+done
+rm -f $tempFilt $tempBufr
+
 # Extra options
 input=$ECCODES_SAMPLES_PATH/BUFR4.tmpl
 ${tools_dir}/bufr_dump -OHat $input >/dev/null
