@@ -173,6 +173,11 @@ int NumberOfPointsGaussian::unpack_long_new(long* val)
             return err;
         if ((err = grib_get_double_internal(h, lon_last_, &lon_last)) != GRIB_SUCCESS)
             return err;
+        if (!grib_reduced_row_longitudes_are_valid(lon_first, lon_last)) {
+            grib_context_log(c, GRIB_LOG_ERROR, "%s: Invalid longitudes: %s=%g, %s=%g",
+                             name_, lon_first_, lon_first, lon_last_, lon_last);
+            return GRIB_GEOCALCULUS_PROBLEM;
+        }
 
         if ((err = grib_get_size(h, pl_, &plsize)) != GRIB_SUCCESS)
             return err;
@@ -285,6 +290,11 @@ int NumberOfPointsGaussian::unpack_long_with_legacy_support(long* val)
             return err;
         if ((err = grib_get_double_internal(h, lon_last_, &lon_last)) != GRIB_SUCCESS)
             return err;
+        if (!grib_reduced_row_longitudes_are_valid(lon_first, lon_last)) {
+            grib_context_log(c, GRIB_LOG_ERROR, "%s: Invalid longitudes: %s=%g, %s=%g",
+                             name_, lon_first_, lon_first, lon_last_, lon_last);
+            return GRIB_GEOCALCULUS_PROBLEM;
+        }
 
         if ((err = grib_get_size(h, pl_, &plsize)) != GRIB_SUCCESS)
             return err;

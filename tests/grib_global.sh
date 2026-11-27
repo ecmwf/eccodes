@@ -115,5 +115,31 @@ for sample in $sample1 $sample2; do
     grep -q "Invalid pl array: entry at index=3 is 1" $tempText
 done
 
+# Invalid longitudes in a Gaussian sub-area:
+# a missing longitude, or one scaled by a huge basic angle
+# ---------------------------------------------------------
+input=${data_dir}/reduced_gaussian_sub_area.grib2
+for kv in longitudeOfFirstGridPoint=2147483647 \
+          longitudeOfLastGridPoint=2147483647 \
+          basicAngleOfTheInitialProductionDomain=15000000
+do
+    ${tools_dir}/grib_set -s $kv $input $tempGrib
+    set +e
+    ${tools_dir}/grib_get -p numberOfDataPointsExpected $tempGrib > $tempText 2>&1
+    status=$?
+    set -e
+    [ $status -ne 0 ]
+    grep -q "Invalid longitudes" $tempText
+
+    if [ $HAVE_GEOGRAPHY -eq 1 ]; then
+        set +e
+        ${tools_dir}/grib_get_data $tempGrib > $tempText 2>&1
+        status=$?
+        set -e
+        [ $status -ne 0 ]
+        grep -q "Invalid longitudes" $tempText
+    fi
+done
+
 # Clean up
 rm -f $tempGrib $tempText $tempFilt
