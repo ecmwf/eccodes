@@ -98,6 +98,22 @@ for key in numberOfDataPoints global isOctahedral; do
     grep -q "pl: Invalid number of elements -1" $tempText
 done
 ${tools_dir}/grib_dump $tempGrib > $tempText 2>&1
+# Insert a one into the pl array (a parallel with a single point)
+cat > $tempFilt <<EOF
+ meta pli element(pl, 3);
+ set pli = 1;
+ write;
+EOF
+
+for sample in $sample1 $sample2; do
+    ${tools_dir}/grib_filter -o $tempGrib $tempFilt $sample
+    set +e
+    ${tools_dir}/grib_get -p numberOfDataPointsExpected $tempGrib > $tempText 2>&1
+    status=$?
+    set -e
+    [ $status -ne 0 ]
+    grep -q "Invalid pl array: entry at index=3 is 1" $tempText
+done
 
 # Clean up
 rm -f $tempGrib $tempText $tempFilt
