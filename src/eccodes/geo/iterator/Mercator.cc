@@ -144,9 +144,7 @@ int Mercator::init_mercator(grib_handle* h,
             latRad = compute_phi(e, ts, &err);
             if (err) {
                 grib_context_log(h->context, GRIB_LOG_ERROR, "%s: Failed to compute the latitude angle, phi2, for the inverse", ITER);
-                grib_context_free(h->context, lats_);
-                grib_context_free(h->context, lons_);
-                return err;
+                return err; /* lats_ and lons_ are freed in destroy() */
             }
             lonRad = adjust_lon_radians(orientationInRadians + _x / (earthMajorAxisInMetres * m1));
             if (i == 0 && j == 0) {
