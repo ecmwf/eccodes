@@ -856,11 +856,20 @@ static int preprocess_values_change(grib_handle* h, const char* name)
 static int _grib_set_double_array_internal(grib_handle* h, grib_accessor* a,
                                            const double* val, size_t buffer_len, size_t* encoded_length, int check)
 {
-    if (a) {
-        int err = _grib_set_double_array_internal(h, a->same_, val, buffer_len, encoded_length, check);
+    // Collect the same_ chain into a list to avoid stack overflow from deep recursion
+    std::vector<grib_accessor*> chain;
+    for (grib_accessor* curr = a; curr; curr = curr->same_)
+        chain.push_back(curr);
 
-        if (check && (a->flags_ & GRIB_ACCESSOR_FLAG_READ_ONLY))
-            return GRIB_READ_ONLY;
+    // Process in reverse order (tail first) to match original recursive semantics
+    int err = GRIB_SUCCESS;
+    for (size_t i = chain.size(); i > 0; i--) {
+        a = chain[i - 1];
+
+        if (check && (a->flags_ & GRIB_ACCESSOR_FLAG_READ_ONLY)) {
+            err = GRIB_READ_ONLY;
+            continue;
+        }
 
         if (err == GRIB_SUCCESS) {
             size_t len = buffer_len - *encoded_length;
@@ -869,7 +878,7 @@ static int _grib_set_double_array_internal(grib_handle* h, grib_accessor* a,
                 *encoded_length += len;
                 if (err == GRIB_SUCCESS) {
                     // See ECC-778
-                    return grib_dependency_notify_change_h(h, a);
+                    err = grib_dependency_notify_change_h(h, a);
                 }
             }
             else {
@@ -877,12 +886,8 @@ static int _grib_set_double_array_internal(grib_handle* h, grib_accessor* a,
                 err = GRIB_WRONG_ARRAY_SIZE;
             }
         }
-
-        return err;
     }
-    else {
-        return GRIB_SUCCESS;
-    }
+    return err;
 }
 
 static int _grib_set_double_array(grib_handle* h, const char* name,
@@ -1049,11 +1054,20 @@ int grib_set_float_array(grib_handle*, const char*, const float*, size_t)
 
 static int _grib_set_long_array_internal(grib_handle* h, grib_accessor* a, const long* val, size_t buffer_len, size_t* encoded_length, int check)
 {
-    if (a) {
-        int err = _grib_set_long_array_internal(h, a->same_, val, buffer_len, encoded_length, check);
+    // Collect the same_ chain into a list to avoid stack overflow from deep recursion
+    std::vector<grib_accessor*> chain;
+    for (grib_accessor* curr = a; curr; curr = curr->same_)
+        chain.push_back(curr);
 
-        if (check && (a->flags_ & GRIB_ACCESSOR_FLAG_READ_ONLY))
-            return GRIB_READ_ONLY;
+    // Process in reverse order (tail first) to match original recursive semantics
+    int err = GRIB_SUCCESS;
+    for (size_t i = chain.size(); i > 0; i--) {
+        a = chain[i - 1];
+
+        if (check && (a->flags_ & GRIB_ACCESSOR_FLAG_READ_ONLY)) {
+            err = GRIB_READ_ONLY;
+            continue;
+        }
 
         if (err == GRIB_SUCCESS) {
             size_t len = buffer_len - *encoded_length;
@@ -1066,12 +1080,8 @@ static int _grib_set_long_array_internal(grib_handle* h, grib_accessor* a, const
                 err = GRIB_WRONG_ARRAY_SIZE;
             }
         }
-
-        return err;
     }
-    else {
-        return GRIB_SUCCESS;
-    }
+    return err;
 }
 
 static int _grib_set_long_array(grib_handle* h, const char* name, const long* val, size_t length, int check)
