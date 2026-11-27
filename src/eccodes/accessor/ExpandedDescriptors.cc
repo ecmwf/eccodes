@@ -767,8 +767,11 @@ int ExpandedDescriptors::value_count(long* rlen)
     if (err) {
         grib_context_log(context_, GRIB_LOG_ERROR, "%s unable to compute size", name_);
         grib_bufr_descriptors_array_delete(expanded_);
+        expanded_ = NULL;
         return err;
     }
+    if (!expanded_)
+        return GRIB_DECODING_ERROR;
     *rlen = BUFR_DESCRIPTORS_ARRAY_USED_SIZE(expanded_);
     return err;
 }
