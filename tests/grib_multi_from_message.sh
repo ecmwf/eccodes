@@ -27,3 +27,16 @@ do
 
   rm -f $out1 $out2
 done
+
+# An unreadable message must not be kept as the pending multi-field message
+# -------------------------------------------------------------------------
+# This file is 179 bytes long. We replace the final 7777 to create an invalid GRIB message
+input=$ECCODES_SAMPLES_PATH/GRIB2.tmpl
+badGrib=temp.$label.bad.grib
+head -c 175 $input > $badGrib
+printf '7776' >> $badGrib
+$EXEC ${test_dir}/grib_multi_from_message -m $badGrib $input > $out1  # Bad followed by good
+${tools_dir}/grib_get -p count,shortName,level $input > $out2
+diff $out1 $out2
+
+rm -f $badGrib $out1 $out2

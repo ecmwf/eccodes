@@ -748,6 +748,17 @@ grib_handle* grib_handle_new_from_file(grib_context* c, FILE* f, int* error)
     return eccodes::updateErrorAndReturnValue(result, error);
 }
 
+/* Multi-field mode: free the pending message so that the next call starts with a new one */
+static void grib_multi_support_drop_message(grib_context* c, grib_multi_support* gm)
+{
+    grib_context_free(c, gm->message);
+    gm->message = NULL;
+    gm->message_length = 0;
+    gm->section_number = 0;
+    for (int i = 0; i < 8; i++)
+        gm->sections[i] = NULL;
+}
+
 static grib_handle* grib_handle_new_multi(grib_context* c, unsigned char** data,
                                           size_t* buflen, int* error)
 {
@@ -769,14 +780,16 @@ static grib_handle* grib_handle_new_multi(grib_context* c, unsigned char** data,
 
     if (!gm->message) {
         *error = grib_read_any_from_memory_alloc(c, data, buflen, &message, &olen);
-        gm->message_length = olen;
-        gm->message = (unsigned char*)message;
         if (*error != GRIB_SUCCESS || !message) {
+            if (message)
+                grib_context_free(c, message);
+
             if (*error == GRIB_END_OF_FILE)
                 *error = GRIB_SUCCESS;
-            gm->message_length = 0;
             return NULL;
         }
+        gm->message_length = olen;
+        gm->message = (unsigned char*)message;
     }
     else {
         message = gm->message;
@@ -805,6 +818,7 @@ static grib_handle* grib_handle_new_multi(grib_context* c, unsigned char** data,
                     if (!gm->bitmap_section) {
                         grib_context_log(c, GRIB_LOG_ERROR,
                                          "%s: Cannot create handle, missing bitmap", __func__);
+                        grib_multi_support_drop_message(c, gm);
                         return NULL;
                     }
                     gm->sections[secnum] = gm->bitmap_section;
@@ -859,8 +873,14 @@ static grib_handle* grib_handle_new_multi(grib_context* c, unsigned char** data,
             *error = err;
             return NULL;
         }
+        if (message == gm->message) {
+            /* No section 7 found: the handle created below takes the pending message itself, not a copy */
+            gm->message = NULL;
+            grib_multi_support_drop_message(c, gm);
+        }
     }
     else if (edition == 3) {
+        grib_multi_support_drop_message(c, gm);
         *error = GRIB_UNSUPPORTED_EDITION;
         return NULL;
     }
@@ -873,6 +893,7 @@ static grib_handle* grib_handle_new_multi(grib_context* c, unsigned char** data,
     if (!gl) {
         *error = GRIB_DECODING_ERROR;
         grib_context_log(c, GRIB_LOG_ERROR, "%s: Cannot create handle", __func__);
+        grib_context_free(c, message);
         return NULL;
     }
 
@@ -973,7 +994,7 @@ static grib_handle* grib_handle_new_from_file_multi(grib_context* c, FILE* f, in
                 if (grib_decode_unsigned_byte_long(secbegin, 5, 1) == 254) {
                     if (!gm->bitmap_section) {
                         grib_context_log(c, GRIB_LOG_ERROR, "%s: Cannot create handle, missing bitmap", __func__);
-                        grib_context_free(c, data);
+                        grib_multi_support_drop_message(c, gm);
                         return NULL;
                     }
                     gm->sections[secnum] = gm->bitmap_section;
@@ -1028,6 +1049,11 @@ static grib_handle* grib_handle_new_from_file_multi(grib_context* c, FILE* f, in
             gm->message_length = 0;
             *error = err;
             return NULL;
+        }
+        if (data == gm->message) {
+            /* No section 7 found: the handle created below takes the pending message itself, not a copy */
+            gm->message = NULL;
+            grib_multi_support_drop_message(c, gm);
         }
     }
     else if (edition == 3) {
