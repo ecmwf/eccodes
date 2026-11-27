@@ -1306,8 +1306,11 @@ int encode_element(grib_context* c, BufrDataArray* self, int subsetIndex,
         /* grib_context_log(c, GRIB_LOG_DEBUG,"BUFR data encoding: \t %s = %s",
                  bd->shortName,csval); */
         if (self->compressedData_) {
-            idx = ((int)self->numericValues_->v[elementIndex]->v[0] / 1000 - 1) / self->numberOfSubsets_;
-            if (idx >= self->stringValues_->size) {  // ECC-2024: BUFR: Repeated subset extraction segfaults
+            // The string index was stored by decode_element using the number of subsets at decoding time (the size
+            // of this array). Do not use numberOfSubsets_ here as each subset extraction changes it
+            const int numberOfSubsetsDecoded = grib_darray_used_size(self->numericValues_->v[elementIndex]);
+            idx = numberOfSubsetsDecoded > 0 ? ((int)self->numericValues_->v[elementIndex]->v[0] / 1000 - 1) / numberOfSubsetsDecoded : -1;
+            if (idx < 0 || idx >= self->stringValues_->n) {  // ECC-2024: BUFR: Repeated subset extraction segfaults
                 grib_context_log(c, GRIB_LOG_ERROR, "encode_element '%s': Invalid index %d", bd->shortName, idx);
                 return GRIB_INTERNAL_ERROR;
             }

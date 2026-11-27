@@ -263,6 +263,58 @@ v3=$( ${tools_dir}/bufr_get -s unpack=1 -p synopticFeatureIdentifier $fBufrTmp3)
 ${tools_dir}/bufr_compare -b synopticFeatureIdentifier $fBufrTmp2 $fBufrTmp3
 
 
+# Repeated extraction and thinning: compressed data with several string elements
+# ------------------------------------------------------------------------------
+cat > $fRules <<EOF
+  set numberOfSubsets=4;
+  set compressedData=1;
+  set unexpandedDescriptors={1015,1019,1063,12001};
+  set stationOrSiteName={"A1","A2","A3","A4"};
+  set longStationName={"B1","B2","B3","B4"};
+  set icaoLocationIndicator={"C1","C2","C3","C4"};
+  set airTemperature={280,281,282,283};
+  set pack=1;
+  write;
+EOF
+${tools_dir}/codes_bufr_filter -o $fBufrTmp1 $fRules $ECCODES_SAMPLES_PATH/BUFR4.tmpl
+
+cat > $fRules <<EOF
+ set unpack=1;
+ set extractSubsetList={1,2};
+ set doExtractSubsets=1;
+ write "$fBufrTmp2";
+
+ set extractSubsetList={3,4};
+ set doExtractSubsets=1;
+ write "$fBufrTmp3";
+EOF
+${tools_dir}/codes_bufr_filter $fRules $fBufrTmp1
+
+cat > $fRules <<EOF
+ set unpack=1;
+ print "[numberOfSubsets] [stationOrSiteName] [longStationName] [icaoLocationIndicator] [airTemperature]";
+EOF
+v2=$( ${tools_dir}/codes_bufr_filter $fRules $fBufrTmp2 )
+v3=$( ${tools_dir}/codes_bufr_filter $fRules $fBufrTmp3 )
+[ "$v2" = "2 A1 A2 B1 B2 C1 C2 280 281" ]
+[ "$v3" = "2 A3 A4 B3 B4 C3 C4 282 283" ]
+
+# doSimpleThinning extracts twice
+cat > $fRules <<EOF
+ set simpleThinningSkip=1;
+ set doSimpleThinning=1;
+ write;
+EOF
+${tools_dir}/codes_bufr_filter -o $fBufrTmp2 $fRules $fBufrTmp1
+
+cat > $fRules <<EOF
+ set unpack=1;
+ print "[numberOfSubsets] [stationOrSiteName] [longStationName] [icaoLocationIndicator] [airTemperature]";
+EOF
+v2=$( ${tools_dir}/codes_bufr_filter $fRules $fBufrTmp2 )
+[ "$v2" = "2 A1 A3 B1 B3 C1 C3 280 282" ]
+
+
 # Clean up
 rm -f ${f}.log ${f}.log.ref
 rm -f $fBufrTmp1 $fBufrTmp2 $fBufrTmp3 $fLog $fRules
