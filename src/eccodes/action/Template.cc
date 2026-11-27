@@ -19,6 +19,11 @@ grib_action* grib_action_create_template(grib_context* context, int nofail, cons
 namespace eccodes::action
 {
 
+// The definition file of a template is chosen by the message, so a template can select
+// itself again (e.g. ECMWF local definition 192 inside 192). Each level is created
+// recursively, so limit the depth of nesting
+#define MAX_SECTION_NESTING_DEPTH 64
+
 Template::Template(grib_context* context, int nofail, const char* name, const char* arg1, int lineno)
 {
     class_name_ = "action_class_template";
@@ -82,6 +87,16 @@ int Template::create_accessor(grib_section* p, grib_loader* h)
 
     char fname[1024] = { 0 };
     char* fpath = 0;
+
+    int depth = 0;
+    for (const grib_section* s = p; s && s->owner; s = s->owner->parent_) {
+        if (++depth > MAX_SECTION_NESTING_DEPTH) {
+            grib_context_log(p->h->context, GRIB_LOG_ERROR,
+                             "Template %s: Sections are nested too deeply (max=%d)",
+                             name_, MAX_SECTION_NESTING_DEPTH);
+            return GRIB_DECODING_ERROR;
+        }
+    }
 
     as = grib_accessor_factory(p, this, 0, NULL);
 
