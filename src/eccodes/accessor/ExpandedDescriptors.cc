@@ -190,6 +190,17 @@ void ExpandedDescriptors::__expand(bufr_descriptors_array* unexpanded, bufr_desc
                     *err = GRIB_DECODING_ERROR;
                     return;
                 }
+                /* The descriptor straight after the delayed replication is decoded/encoded as the
+                 * number of repetitions, so it must be a replication factor i.e., class 31 */
+                u0 = grib_bufr_descriptors_array_get(unexpanded, 0);
+                if (u0->F != 0 || u0->X != 31) {
+                    grib_context_log(c, GRIB_LOG_ERROR,
+                                     "Delayed replication: %06ld: expected a replication factor (e.g. 31001) but found %06ld",
+                                     u->code, u0->code);
+                    grib_bufr_descriptors_array_delete(inner_unexpanded);
+                    *err = GRIB_DECODING_ERROR;
+                    goto cleanup;
+                }
                 for (j = 0; j < us->X + 1; j++) {
                     DESCRIPTORS_POP_FRONT_OR_RETURN(unexpanded, u0);
                     grib_bufr_descriptors_array_push(inner_unexpanded, u0);
