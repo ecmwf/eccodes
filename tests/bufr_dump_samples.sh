@@ -116,5 +116,23 @@ set -e
 [ $status -ne 0 ]
 grep -q "not implemented" $temp
 
+# Damaged message: section 1 length beyond the end of the message
+# ----------------------------------------------------------------
+# bufr_dump -p -f must report the bad message and go on with the next one
+sample=$ECCODES_SAMPLES_PATH/BUFR4.tmpl
+tempBad=${label}".bad.bufr"
+head -c 8 $sample > $tempBad
+printf '\000\377\377' >> $tempBad
+tail -c +12 $sample >> $tempBad
+cat $sample $tempBad $sample > $tempBufr
+set +e
+${tools_dir}/bufr_dump -p -f $tempBufr > $temp 2>&1
+status=$?
+set -e
+[ $status -ne 134 ]
+count=$(grep -c '^edition=' $temp)
+[ $count -ge 2 ]
+rm -f $tempBad
+
 # Clean up
 rm -f $temp $tempBufr
