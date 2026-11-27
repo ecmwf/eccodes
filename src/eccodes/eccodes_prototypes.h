@@ -498,7 +498,7 @@ int grib_type_to_int(char id);
 
 /* grib_query.cc */
 grib_accessors_list* grib_find_accessors_list(const grib_handle* h, const char* name);
-char* grib_split_name_attribute(grib_context* c, const char* name, char* attribute_name);
+char* grib_split_name_attribute(grib_context* c, const char* name, const char** attribute_name);
 grib_accessor* grib_find_accessor(const grib_handle* h, const char* name);
 grib_accessor* grib_find_accessor_fast(grib_handle* h, const char* name);
 
