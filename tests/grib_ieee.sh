@@ -183,6 +183,20 @@ cmp $temp $temp2
 rm -f $temp2
 rm -f $temp
 
+echo "Test Data Section shorter than numberOfValues..."
+# -----------------------------------------------------
+# Without repacking, the 64bit message has only half of its values in the Data Section
+infile=${data_dir}/grid_ieee.grib
+${tools_dir}/grib_set -s precision=2 $infile $temp
+grib_check_key_equals $temp 'precision,numberOfValues,section7Length' '2 11000 44005'
+set +e
+${tools_dir}/grib_get -p max $temp > $tempErr 2>&1
+status=$?
+set -e
+[ $status -ne 0 ]
+grep -q "Data section size mismatch" $tempErr
+rm -f $tempErr $temp
+
 ##################################
 # Disabled for now. Infinite loop
 #GRIB_IEEE_PACKING=32
