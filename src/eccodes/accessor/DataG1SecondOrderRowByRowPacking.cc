@@ -343,18 +343,12 @@ int DataG1SecondOrderRowByRowPacking::unpack_double(double* values, size_t* len)
     return unpack_real<double>(values, len);
 }
 
-int DataG1SecondOrderRowByRowPacking::pack_double(const double* cval, size_t* len)
+int DataG1SecondOrderRowByRowPacking::pack_double(const double* /*cval*/, size_t* /*len*/)
 {
-    int err = 0;
-    grib_handle* gh = get_enclosing_handle();
-    char type[] = "grid_second_order";
-    size_t size = strlen(type);
-
-    err = grib_set_string(gh, "packingType", type, &size);
-    if (err)
-        return err;
-
-    return grib_set_double_array(gh, "values", cval, *len);
+    // The conversion to grid_second_order is done before the values are set (see preprocess_values_change).
+    // It cannot be done here: changing the packingType deletes this accessor and the ones calling it
+    grib_context_log(context_, GRIB_LOG_ERROR, "%s: %s: Not implemented", accessor_type().c_str(), __func__);
+    return GRIB_NOT_IMPLEMENTED;
 }
 
 }  // namespace eccodes::accessor
