@@ -169,6 +169,17 @@ ${tools_dir}/grib_count $tempGrib
 count=`${tools_dir}/grib_count $tempGrib`
 [ $count -eq 76 ]
 
+echo "Test 'write' and 'append' to the same file"
+# -----------------------------------------------
+rm -f $tempGrib
+cat > $tempFilt <<EOF
+  write "$tempGrib";
+  append "$tempGrib";
+EOF
+${tools_dir}/grib_filter $tempFilt ${data_dir}/tigge_pf_ecmwf.grib2 # should end up with 38*2 msgs
+count=`${tools_dir}/grib_count $tempGrib`
+[ $count -eq 76 ]
+
 echo "Test ECC-1233"
 # ------------------
 sample1=$ECCODES_SAMPLES_PATH/sh_ml_grib1.tmpl
