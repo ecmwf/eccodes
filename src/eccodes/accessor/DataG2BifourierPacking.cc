@@ -49,7 +49,7 @@ static void ellipse(long ni, long nj, long itrunc[], long jtrunc[])
 {
     const double zeps = 1.E-10;
     const double zauxil = 0.;
-    int i, j;
+    long i, j; /* i * i does not fit in an int when a wavenumber is above 46340 */
     double zi, zj;
 
     /*
@@ -123,7 +123,10 @@ static void diamond(long ni, long nj, long itrunc[], long jtrunc[])
             jtrunc[i] = nj - (i * nj) / ni;
 }
 
-#define scals(i, j) pow((double)((i) * (i) + (j) * (j)), bt->laplacianOperator)
+/* i**2+j**2 does not fit in an int when a wavenumber is above 46340 */
+#define ij2(i, j) ((size_t)(i) * (size_t)(i) + (size_t)(j) * (size_t)(j))
+
+#define scals(i, j) pow((double)ij2(i, j), bt->laplacianOperator)
 
 #define for_ij()                     \
     for (j = 0; j <= bt->bif_j; j++) \
@@ -173,7 +176,7 @@ static size_t size_sub(bif_trunc_t* bt)
     return n_vals;
 }
 
-static double laplam(bif_trunc_t* bt, const double val[])
+static int laplam(bif_trunc_t* bt, const double val[], double* laplacianOperator)
 {
     /*
      * For bi-Fourier spectral fields, the Laplacian operator is a multiplication by (i*i+j*j)
@@ -181,16 +184,13 @@ static double laplam(bif_trunc_t* bt, const double val[])
 
     const double zeps = 1E-15;
     double *znorm = NULL, *zw = NULL;
-    int kmax = 1 + bt->bif_i * bt->bif_i + bt->bif_j * bt->bif_j, lmax;
-    int *itab1 = NULL, *itab2 = NULL;
-    int i, j, k, l, isp;
+    size_t* itab = NULL;
+    size_t nout = 0, lmax = 0, l = 0;
+    int i, j, isp;
     double zxmw, zymw, zwsum, zx, zy, zsum1, zsum2, zbeta1, zp;
 
-    itab1 = (int*)calloc(kmax, sizeof(int));
-    itab2 = (int*)malloc(sizeof(int) * ((1 + bt->bif_i) * (1 + bt->bif_j)));
-
     /*
-     * Keep record of the possible values of i**2+j**2 outside the non-packed truncation
+     * Count the coefficients outside the non-packed truncation
      */
     for_ij()
     {
@@ -198,37 +198,49 @@ static double laplam(bif_trunc_t* bt, const double val[])
 
         calc_insub();
 
-        if (!insub) {
-            const int kk = i * i + j * j;
-            itab1[kk] = 1;
-        }
+        if (!insub)
+            nout++;
     }
 
-    l = 0;
-    for (k = 0; k < kmax; k++) {
-        if (itab1[k]) {
-            itab2[l] = k;
-            itab1[k] = l;
-            l++;
-        }
+    if (nout == 0) { /* ECC-1207 */
+        *laplacianOperator = 0.;
+        return GRIB_SUCCESS;
     }
-    lmax = l;
-
-    if (lmax == 0) { /* ECC-1207 */
-        free(itab1);
-        free(itab2);
-        return 0.;
-    }
-    ECCODES_ASSERT(lmax > 0);
 
     /*
-     * Now, itab2 contains all possible values of i*i+j*j, and itab1 contains
-     * the rank of all i*i+j*j
+     * Keep record of the possible values of i**2+j**2 outside the non-packed truncation.
+     * They are gathered, sorted and made unique: a table indexed by i**2+j**2 would
+     * need 1+N*N+M*M entries, whatever the number of coefficients
+     */
+    itab = (size_t*)malloc(sizeof(size_t) * nout);
+    if (!itab)
+        return GRIB_OUT_OF_MEMORY;
+
+    for_ij()
+    {
+        int insub;
+
+        calc_insub();
+
+        if (!insub)
+            itab[l++] = ij2(i, j);
+    }
+
+    std::sort(itab, itab + nout);
+    lmax = std::unique(itab, itab + nout) - itab;
+
+    /*
+     * Now, itab contains all possible values of i*i+j*j in ascending order;
+     * the rank of i*i+j*j is its position in itab
      */
     znorm = (double*)calloc(lmax, sizeof(double));
     zw = (double*)malloc(sizeof(double) * lmax);
-    if (!zw || !znorm)
+    if (!zw || !znorm) {
+        free(itab);
+        free(znorm);
+        free(zw);
         return GRIB_OUT_OF_MEMORY;
+    }
 
     /*
      * Compute norms of input field, gathered by values of i**2+j**2; we have to
@@ -245,7 +257,8 @@ static double laplam(bif_trunc_t* bt, const double val[])
             isp += 4;
         }
         else {
-            int m, ll = itab1[i * i + j * j];
+            int m;
+            const size_t ll = std::lower_bound(itab, itab + lmax, ij2(i, j)) - itab;
             for (m = 0; m < 4; m++, isp++) {
                 DEBUG_ASSERT_ACCESS(znorm, (long)ll, (long)lmax);
                 DEBUG_ASSERT_ACCESS(val, (long)isp, (long)bt->n_vals_bif);
@@ -275,7 +288,7 @@ static double laplam(bif_trunc_t* bt, const double val[])
     zwsum = 0.;
 
     for (l = 0; l < lmax; l++) {
-        zx = log(itab2[l]);
+        zx = log((double)itab[l]);
         zy = log(znorm[l]);
         zxmw += zx * zw[l];
         zymw += zy * zw[l];
@@ -291,7 +304,7 @@ static double laplam(bif_trunc_t* bt, const double val[])
     zsum2 = 0.;
 
     for (l = 0; l < lmax; l++) {
-        zx = log(itab2[l]);
+        zx = log((double)itab[l]);
         zy = log(znorm[l]);
         zsum1 += zw[l] * (zy - zymw) * (zx - zxmw);
         zsum2 += zw[l] * (zx - zxmw) * (zx - zxmw);
@@ -301,15 +314,16 @@ static double laplam(bif_trunc_t* bt, const double val[])
     zp = -zbeta1;
     zp = std::max(-9.999, std::min(9.999, zp));
 
-    free(itab1);
-    free(itab2);
+    free(itab);
 
     free(znorm);
     free(zw);
 
     /*zp = ((long)(zp * 1000.)) / 1000.; FAPULA rounds Laplacian power to 1/1000th*/
 
-    return zp;
+    *laplacianOperator = zp;
+
+    return GRIB_SUCCESS;
 }
 
 static void free_bif_trunc(bif_trunc_t* bt, grib_accessor* a)
@@ -613,8 +627,10 @@ int DataG2BifourierPacking::pack_double(const double* val, size_t* len)
     if (!bt->laplacianOperatorIsSet) {
         // Some fields use a fixed laplacian operator instead of a fitted one
         // See definitions/grib2/templates/template.5.53.def
-        if (grib_get_double(gh, "fixedLaplacianOperator", &bt->laplacianOperator) != GRIB_SUCCESS)
-            bt->laplacianOperator = laplam(bt, val);
+        if (grib_get_double(gh, "fixedLaplacianOperator", &bt->laplacianOperator) != GRIB_SUCCESS) {
+            if ((ret = laplam(bt, val, &bt->laplacianOperator)) != GRIB_SUCCESS)
+                goto cleanup;
+        }
 
         if ((ret = grib_set_double_internal(gh, laplacianOperator_, bt->laplacianOperator)) != GRIB_SUCCESS)
             goto cleanup;
