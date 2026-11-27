@@ -160,6 +160,26 @@ set -e
 [ $status -ne 0 ]
 grep -q "Key 'radius' is missing" $temp
 
+# Repeated coordinates (zero increment): regular Gaussian, all longitudes equal
+sample2=$ECCODES_SAMPLES_PATH/regular_gg_sfc_grib2.tmpl
+${tools_dir}/grib_set -s longitudeOfFirstGridPoint=10000000,longitudeOfLastGridPoint=370000000,iScansNegatively=1 $sample2 $tempGrib
+set +e
+${tools_dir}/grib_ls -l 10,20 $tempGrib > $temp 2>&1
+status=$?
+set -e
+[ $status -ne 0 ]
+grep -q "Grid has 64 distinct latitudes and 1 distinct longitudes" $temp
+
+# Repeated coordinates (zero increment): regular lat/lon, all latitudes equal
+sample2=$ECCODES_SAMPLES_PATH/regular_ll_sfc_grib2.tmpl
+${tools_dir}/grib_set -s latitudeOfFirstGridPoint=10000000,latitudeOfLastGridPoint=10000000,jDirectionIncrement=0 $sample2 $tempGrib
+set +e
+${tools_dir}/grib_ls -l 10,20 $tempGrib > $temp 2>&1
+status=$?
+set -e
+[ $status -ne 0 ]
+grep -q "Grid has 1 distinct latitudes and 16 distinct longitudes" $temp
+
 
 # Clean up
 rm -f $temp $tempRef $tempGrib

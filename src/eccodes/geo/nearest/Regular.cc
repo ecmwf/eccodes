@@ -78,6 +78,10 @@ int Regular::find(grib_handle* h,
         int ilat = 0, ilon = 0;
         long n = 0;
 
+        /* The cached lat/lon tables are rebuilt below.
+         * If this fails they must not be reused by a later call with GRIB_NEAREST_SAME_GRID */
+        h_ = NULL;
+
         if (grib_is_missing(h, Ni_, &ret)) {
             grib_context_log(h->context, GRIB_LOG_DEBUG, "Key '%s' is missing", Ni_);
             return ret ? ret : GRIB_GEOCALCULUS_PROBLEM;
@@ -150,6 +154,15 @@ int Regular::find(grib_handle* h,
             }
         }
         grib_iterator_delete(iter);
+
+        /* Only a change of latitude/longitude is stored above, so a grid with repeated
+         * coordinates (e.g. a zero increment) leaves part of the tables unset */
+        if (ilat != lats_count_ || ilon != lons_count_) {
+            grib_context_log(h->context, GRIB_LOG_ERROR,
+                             "grib_nearest_regular: Grid has %d distinct latitudes and %d distinct longitudes (expected %s=%d and %s=%d)",
+                             ilat, ilon, Nj_, lats_count_, Ni_, lons_count_);
+            return GRIB_WRONG_GRID;
+        }
     }
     h_ = h;
 
