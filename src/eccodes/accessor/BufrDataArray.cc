@@ -2508,7 +2508,7 @@ int BufrDataArray::create_keys()
                 }
                 bitmapStart[bitmapIndex] = dataAccessors_->last();
                 bitmapSize[bitmapIndex] = 1;
-                if (expanded_->v[idx - 1]->code == 31002 || expanded_->v[idx - 1]->code == 31001)
+                if (idx > 0 && (expanded_->v[idx - 1]->code == 31002 || expanded_->v[idx - 1]->code == 31001))
                     extraElement += 1;
 
                 if (bitmapGroup[bitmapIndex]) {
@@ -2563,8 +2563,15 @@ int BufrDataArray::create_keys()
                 add_dump_flag = 1;
             }
             else if ((descriptor->X == 33 || bufr_descriptor_is_marker(descriptor)) && qualityPresent) {
-                if (!bitmap.referredElement)
+                if (!bitmap.referredElement) {
+                    /* No data present bitmap (031031) was defined, or it has no elements before it */
+                    if (bitmapIndex < 0 || !bitmapStart[bitmapIndex]) {
+                        grib_context_log(c, GRIB_LOG_ERROR, "%s: No data present bitmap defined for descriptor %6.6ld",
+                                         __func__, descriptor->code);
+                        return GRIB_DECODING_ERROR;
+                    }
                     bitmap_init(c, &bitmap, bitmapStart[bitmapIndex], bitmapSize[bitmapIndex]);
+                }
                 elementFromBitmap = get_element_from_bitmap(&bitmap);
                 add_dump_flag = 1;
                 /* } else if ( descriptor->Y==1 && IS_COORDINATE_DESCRIPTOR(self->expanded_ ->v[idx-1]->X)==0) { */
