@@ -30,6 +30,17 @@ stats=$(${tools_dir}/grib_get -F%.5f -p packingType,min,max,avg $input)
 grib_check_key_equals $input numberOfMissing 71493
 grib_check_key_equals $input missingValuesPresent 1
 
+# Invalid bitsPerValue
+for bpv in 0 31 72 255; do
+    ${tools_dir}/grib_set -s bitsPerValue=$bpv $input $tempGrib
+    set +e
+    ${tools_dir}/grib_get -p max $tempGrib > $tempLog 2>&1
+    status=$?
+    set -e
+    [ $status -ne 0 ]
+    grep -q "Invalid number of bits per value" $tempLog
+done
+
 # Encoding
 # -----------------
 export ECCODES_DEBUG=-1
