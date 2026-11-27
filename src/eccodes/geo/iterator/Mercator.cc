@@ -90,7 +90,8 @@ int Mercator::init_mercator(grib_handle* h,
                             double latFirstInRadians, double lonFirstInRadians,
                             double LaDInRadians, double orientationInRadians)
 {
-    int i, j, err = 0;
+    long i, j;
+    int err = 0;
     double x0, y0, x, y, latRad, lonRad, latDeg, lonDeg, sinphi, ts;
     double false_easting;  /* x offset in meters */
     double false_northing; /* y offset in meters */
@@ -134,7 +135,7 @@ int Mercator::init_mercator(grib_handle* h,
     for (j = 0; j < ny; j++) {
         y = j * DjInMetres;
         for (i = 0; i < nx; i++) {
-            const int index = i + j * nx;
+            const long index = i + j * nx;
             double _x, _y;
             x = i * DiInMetres;
             /* Inverse projection to convert from x,y to lat,lon */

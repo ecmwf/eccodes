@@ -221,7 +221,8 @@ int LambertConformal::init_oblate(const grib_handle* h,
                                   double LoVInRadians, double Latin1InRadians, double Latin2InRadians,
                                   double LaDInRadians)
 {
-    int i, j, err = 0;
+    long i, j;
+    int err = 0;
     double x0, y0, x, y, latRad, lonRad, latDeg, lonDeg, sinphi, ts, rh1, theta;
     double false_easting;   // x offset in meters
     double false_northing;  // y offset in meters
@@ -301,7 +302,7 @@ int LambertConformal::init_oblate(const grib_handle* h,
     for (j = 0; j < ny; j++) {
         y = j * Dy;
         for (i = 0; i < nx; i++) {
-            const int index = i + j * nx;
+            const long index = i + j * nx;
             double _x, _y;
             x = i * Dx;
             // Inverse projection to convert from x,y to lat,lon
