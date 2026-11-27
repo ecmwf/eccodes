@@ -32,6 +32,8 @@ public:
     int unpack_double_subarray(double* val, size_t start, size_t len) override;
 
 protected:
+    int check_data_bits(size_t first_bit, size_t nbits);
+    bool data_section_is_empty();
     int unpack_float_from_double(float* val, size_t* len);
     int unpack_double_element_set_from_array(const size_t* index_array, size_t len, double* val_array);
 

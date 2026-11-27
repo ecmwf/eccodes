@@ -71,4 +71,23 @@ printf 'GRIB\000\000\000\002\000\000\000\000\000\000\000\0247777' > $tempGrib
 ${tools_dir}/grib_ls $tempGrib > $tempLog 2>&1
 grep -q "Reading sectionNumber of lookup at offset 20-21 over message boundary" $tempLog
 
+
+# Simple packing: numberOfValues larger than the data section holds.
+# Neither the array nor a single element must be read beyond the data section
+cat > $tempOut <<EOF
+ set bitsPerValue=8;
+ set values={1,2,3,4,5,6,7,8};
+ write;
+EOF
+${tools_dir}/grib_filter -o $tempGrib $tempOut $ECCODES_SAMPLES_PATH/GRIB2.tmpl
+${tools_dir}/grib_set -s numberOfValues=496 $tempGrib $tempOut
+${tools_dir}/grib_ls -i 300 $tempOut > $tempLog 2>&1
+grep -q "Data section size mismatch" $tempLog
+set +e
+${tools_dir}/grib_get -p max $tempOut > $tempLog 2>&1
+status=$?
+set -e
+[ $status -ne 0 ]
+grep -q "Data section size mismatch" $tempLog
+
 rm -f $tempGrib $tempOut $tempLog

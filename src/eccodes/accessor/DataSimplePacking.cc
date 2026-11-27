@@ -72,6 +72,42 @@ int DataSimplePacking::value_count(long* number_of_values)
     return err;
 }
 
+// Check that 'nbits' bits starting at bit 'first_bit' of the message are inside the data of this accessor:
+// before offsetAfterData if it is known (ECC-941) and in any case before the end of the message.
+// The values are not read from the message otherwise
+int DataSimplePacking::check_data_bits(size_t first_bit, size_t nbits)
+{
+    grib_handle* gh = get_enclosing_handle();
+    const long offsetBeforeData = byte_offset();
+    const size_t end = (first_bit + nbits + 7) / 8; /* in bytes, rounded up */
+    size_t limit = gh->buffer->ulength;
+    long offsetAfterData = 0;
+
+    /* Must turn off the section check when the environment variable ECCODES_GRIB_IEEE_PACKING is on */
+    if (!context_->ieee_packing && grib_get_long(gh, "offsetAfterData", &offsetAfterData) == GRIB_SUCCESS &&
+        offsetAfterData > offsetBeforeData && (size_t)offsetAfterData < limit) {
+        limit = offsetAfterData;
+    }
+    if (offsetBeforeData < 0 || end > limit) {
+        grib_context_log(context_, GRIB_LOG_ERROR,
+                         "%s: Data section size mismatch: offset before data=%ld, data end=%zu, "
+                         "%zu bits needed from bit %zu",
+                         accessor_type().c_str(), offsetBeforeData, limit, nbits, first_bit);
+        return GRIB_DECODING_ERROR;
+    }
+    return GRIB_SUCCESS;
+}
+
+// A data section without any data although bitsPerValue > 0 (e.g., the GRIB2 sample).
+// Such a field is decoded as a constant field
+bool DataSimplePacking::data_section_is_empty()
+{
+    long offsetAfterData = 0;
+    return !context_->ieee_packing &&
+           grib_get_long(get_enclosing_handle(), "offsetAfterData", &offsetAfterData) == GRIB_SUCCESS &&
+           offsetAfterData == byte_offset();
+}
+
 int DataSimplePacking::unpack_double_element(size_t idx, double* val)
 {
     long n_vals = 0;
@@ -119,7 +155,18 @@ int DataSimplePacking::unpack_double_element(size_t idx, double* val)
         return GRIB_SUCCESS;
     }
 
-    ECCODES_ASSERT(idx < n_vals);
+    if (idx >= (size_t)n_vals) {
+        grib_context_log(context_, GRIB_LOG_ERROR, "%s: Index %zu out of range (number of values=%ld)",
+                         accessor_type().c_str(), idx, n_vals);
+        return GRIB_INVALID_ARGUMENT;
+    }
+    if (data_section_is_empty()) {
+        *val = reference_value;
+        return GRIB_SUCCESS;
+    }
+    if ((err = check_data_bits((size_t)byte_offset() * 8 + idx * bits_per_value, bits_per_value)) != GRIB_SUCCESS)
+        return err;
+
     s = codes_power<double>(binary_scale_factor, 2);
     d = codes_power<double>(-decimal_scale_factor, 10);
 
@@ -301,29 +348,15 @@ int DataSimplePacking::unpack(T* val, size_t* len)
 
     /*ECCODES_ASSERT(((bits_per_value*n_vals)/8) < (1<<29));*/ /* See GRIB-787 */
 
-    /* ECC-941 */
-    if (!context_->ieee_packing) {
-        /* Must turn off this check when the environment variable ECCODES_GRIB_IEEE_PACKING is on */
-        long offsetAfterData = 0;
-        err = grib_get_long(gh, "offsetAfterData", &offsetAfterData);
-        if (!err && offsetAfterData > offsetBeforeData) {
-            const long valuesSize = (bits_per_value * n_vals) / 8; /*in bytes*/
-            if (offsetBeforeData + valuesSize > offsetAfterData) {
-                grib_context_log(context_, GRIB_LOG_ERROR,
-                                 "%s: Data section size mismatch: "
-                                 "offset before data=%ld, offset after data=%ld (num values=%zu, bits per value=%ld)",
-                                 accessor_type().c_str(), offsetBeforeData, offsetAfterData, n_vals, bits_per_value);
-                return GRIB_DECODING_ERROR;
-            }
-        }
-        //         if (offsetBeforeData == offsetAfterData) {
-        //             // Crazy case: Constant field with bitsPerValue > 0
-        //             for (i = 0; i < n_vals; i++)
-        //                 val[i] = reference_value;
-        //             *len = n_vals;
-        //             return GRIB_SUCCESS;
-        //         }
+    if (data_section_is_empty()) {
+        for (size_t j = 0; j < n_vals; j++)
+            val[j] = reference_value;
+        *len = n_vals;
+        return GRIB_SUCCESS;
     }
+    /* ECC-941 */
+    if ((err = check_data_bits((size_t)offsetBeforeData * 8, n_vals * bits_per_value)) != GRIB_SUCCESS)
+        return err;
 
     grib_context_log(context_, GRIB_LOG_DEBUG,
                      "%s %s: calling outline function: bpv: %ld, rv: %g, bsf: %ld, dsf: %ld",
@@ -479,29 +512,15 @@ int DataSimplePacking::_unpack_double(double* val, size_t* len, unsigned char* b
 
     /*ECCODES_ASSERT(((bits_per_value*n_vals)/8) < (1<<29));*/ /* See GRIB-787 */
 
-    /* ECC-941 */
-    if (!context_->ieee_packing) {
-        /* Must turn off this check when the environment variable ECCODES_GRIB_IEEE_PACKING is on */
-        long offsetAfterData = 0;
-        err = grib_get_long(gh, "offsetAfterData", &offsetAfterData);
-        if (!err && offsetAfterData > offsetBeforeData) {
-            const long valuesSize = (bits_per_value * n_vals) / 8; /*in bytes*/
-            if (offsetBeforeData + valuesSize > offsetAfterData) {
-                grib_context_log(context_, GRIB_LOG_ERROR,
-                                 "Data section size mismatch: offset before data=%ld, offset after data=%ld (num values=%ld, bits per value=%ld)",
-                                 offsetBeforeData, offsetAfterData, n_vals, bits_per_value);
-                return GRIB_DECODING_ERROR;
-            }
-        }
-
-        //         if (offsetBeforeData == offsetAfterData) {
-        //             // Crazy case: Constant field with bitsPerValue > 0
-        //             for (i = 0; i < n_vals; i++)
-        //                 val[i] = reference_value;
-        //             *len = n_vals;
-        //             return GRIB_SUCCESS;
-        //         }
+    if (data_section_is_empty()) {
+        for (i = 0; i < n_vals; i++)
+            val[i] = reference_value;
+        *len = n_vals;
+        return GRIB_SUCCESS;
     }
+    /* ECC-941 */
+    if ((err = check_data_bits((size_t)(buf - gh->buffer->data) * 8 + pos, n_vals * bits_per_value)) != GRIB_SUCCESS)
+        return err;
 
     grib_context_log(context_, GRIB_LOG_DEBUG,
                      "unpack_double: calling outline function : bpv %d, rv : %g, sf : %d, dsf : %d ",
