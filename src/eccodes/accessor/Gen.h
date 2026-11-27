@@ -87,7 +87,7 @@ private:
     std::bitset<8> is_overridden_ = 0b11111111;
 
     template <typename T>
-    int unpack_helper(grib_accessor* a, T* v);
+    int unpack_helper(grib_accessor* a, T* v, size_t* len);
 
 public:
     static constexpr AccessorType accessor_type_{ "gen" };
@@ -95,10 +95,16 @@ public:
 
 
 template <typename T>
-int Gen::unpack_helper(grib_accessor* a, T* v)
+int Gen::unpack_helper(grib_accessor* a, T* v, size_t* len)
 {
     static_assert(std::is_floating_point<T>::value, "Requires floating point numbers");
+
+    // This fallback converts exactly one value
+    if (*len < 1)
+        return GRIB_ARRAY_TOO_SMALL;
+
     int type = GRIB_TYPE_UNDEFINED;
+    int err = 0;
     const char* Tname = type_to_string<T>(*v);
 
     if constexpr (std::is_same_v<T, float>) {
@@ -111,9 +117,12 @@ int Gen::unpack_helper(grib_accessor* a, T* v)
     if (is_overridden_[UNPACK_LONG]) {
         long val = 0;
         size_t l = 1;
-        a->unpack_long(&val, &l);
+        err = a->unpack_long(&val, &l);
         if (is_overridden_[UNPACK_LONG]) {
+            if (err)
+                return err;
             *v = val;
+            *len = 1;
             grib_context_log(a->context_, GRIB_LOG_DEBUG, "Casting long %s to %s", a->name_, Tname);
             return GRIB_SUCCESS;
         }
@@ -123,10 +132,13 @@ int Gen::unpack_helper(grib_accessor* a, T* v)
         char val[1024];
         size_t l = sizeof(val);
         char* last = NULL;
-        a->unpack_string(val, &l);
+        err = a->unpack_string(val, &l);
         if (is_overridden_[UNPACK_STRING]) {
+            if (err)
+                return err;
             *v = strtod(val, &last);
             if (*last == 0) { /* conversion of string to double worked */
+                *len = 1;
                 grib_context_log(a->context_, GRIB_LOG_DEBUG, "Casting string %s to %s", a->name_, Tname);
                 return GRIB_SUCCESS;
             }

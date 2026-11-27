@@ -184,14 +184,20 @@ int Gen::clear()
     return GRIB_SUCCESS;
 }
 
-int Gen::unpack_long(long* v, size_t* /*len*/)
+int Gen::unpack_long(long* v, size_t* len)
 {
     is_overridden_[UNPACK_LONG] = 0;
     int type = GRIB_TYPE_UNDEFINED;
+    int err = 0;
+
+    // This fallback converts exactly one value
+    if (*len < 1)
+        return GRIB_ARRAY_TOO_SMALL;
+
     if (is_overridden_[UNPACK_DOUBLE] == 1) {
         double val = 0.0;
         size_t l = 1;
-        int err = unpack_double(&val, &l);
+        err = unpack_double(&val, &l);
         if (is_overridden_[UNPACK_DOUBLE] == 1) {
             if (err)
                 return err;
@@ -199,6 +205,7 @@ int Gen::unpack_long(long* v, size_t* /*len*/)
                 *v = GRIB_MISSING_LONG;
             else
                 *v = (long)val;
+            *len = 1;
             grib_context_log(
                 context_, GRIB_LOG_DEBUG, "Casting double %s to long", name_);
             return GRIB_SUCCESS;
@@ -209,12 +216,15 @@ int Gen::unpack_long(long* v, size_t* /*len*/)
         char val[1024];
         size_t l = sizeof(val);
         char* last = NULL;
-        unpack_string(val, &l);
+        err = unpack_string(val, &l);
 
         if (is_overridden_[UNPACK_STRING] == 1) {
+            if (err)
+                return err;
             *v = strtol(val, &last, 10);
 
             if (*last == 0) {
+                *len = 1;
                 grib_context_log(
                     context_, GRIB_LOG_DEBUG, "Casting string %s to long", name_);
                 return GRIB_SUCCESS;
@@ -234,14 +244,14 @@ int Gen::unpack_long(long* v, size_t* /*len*/)
     return GRIB_NOT_IMPLEMENTED;
 }
 
-int Gen::unpack_double(double* v, size_t* /*len*/)
+int Gen::unpack_double(double* v, size_t* len)
 {
-    return unpack_helper<double>(this, v);
+    return unpack_helper<double>(this, v, len);
 }
 
-int Gen::unpack_float(float* v, size_t* /*len*/)
+int Gen::unpack_float(float* v, size_t* len)
 {
-    return unpack_helper<float>(this, v);
+    return unpack_helper<float>(this, v, len);
 }
 
 int Gen::unpack_string(char* v, size_t* len)
@@ -285,6 +295,9 @@ int Gen::unpack_string(char* v, size_t* len)
 int Gen::unpack_string_array(char** v, size_t* len)
 {
     size_t length = 0;
+
+    if (*len < 1)
+        return GRIB_ARRAY_TOO_SMALL;
 
     int err = grib_get_string_length_acc(this, &length);
     if (err)
