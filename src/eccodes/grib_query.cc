@@ -231,13 +231,8 @@ static grib_accessor* search_by_rank(grib_handle* h, const char* name, int rank,
     if (data) {
         return _search_by_rank(data, name, rank);
     }
-    else {
-        int rank2;
-        char* str = get_rank(h->context, name, &rank2);
-        grib_accessor* ret = _search_and_cache(h, str, the_namespace);
-        grib_context_free(h->context, str);
-        return ret;
-    }
+    // No BUFR data section (e.g., not BUFR or section 4 could not be created), so no ranked keys
+    return NULL;
 }
 
 static int get_single_long_val(grib_accessor* a, long* result)
