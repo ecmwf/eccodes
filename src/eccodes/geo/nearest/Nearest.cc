@@ -13,6 +13,8 @@
 #include "accessor/Nearest.h"
 #include "ExceptionHandler.h"
 
+#include <cmath>
+
 struct PointStore
 {
     double m_lat;
@@ -155,6 +157,14 @@ int Nearest::grib_nearest_find_generic(
         /* First pass: collect all latitudes and longitudes */
         while (grib_iterator_next(iter, &lat, &lon, &the_value)) {
             ++the_index;
+            if (!std::isfinite(lat) || !std::isfinite(lon)) {
+                /* e.g., grid point outside the domain of the projection. NaNs cannot be sorted or compared */
+                grib_context_log(h->context, GRIB_LOG_ERROR,
+                                 "Nearest: Invalid grid point coordinates (lat=%g, lon=%g)", lat, lon);
+                grib_iterator_delete(iter);
+                free(neighbours);
+                return GRIB_GEOCALCULUS_PROBLEM;
+            }
             ECCODES_ASSERT(ilat < *out_lats_count);
             ECCODES_ASSERT(ilon < *out_lons_count);
             (*out_lats)[ilat++] = lat;

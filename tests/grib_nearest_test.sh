@@ -213,6 +213,20 @@ for keys in numberOfValues=16 numberOfValues=400000; do
     [ $status -ne 0 ]
     grep -q "Grid description is wrong or inconsistent" $temp
 done
+# Grid points outside the projection (their lat/lon are NaN)
+# Only the first point lies inside the Lambert azimuthal disc of radius 2R
+sample2=$ECCODES_SAMPLES_PATH/GRIB2.tmpl
+${tools_dir}/grib_set -s gridType=lambert_azimuthal_equal_area,Nx=4,Ny=1,numberOfDataPoints=4,numberOfValues=4,\
+latitudeOfFirstGridPointInDegrees=0,longitudeOfFirstGridPointInDegrees=150,\
+standardParallelInDegrees=0,centralLongitudeInDegrees=0,\
+xDirectionGridLengthInMetres=4000000,yDirectionGridLengthInMetres=4000000 $sample2 $tempGrib
+set +e
+${tools_dir}/grib_ls -l 50,10 $tempGrib > $temp 2>&1
+status=$?
+set -e
+[ $status -ne 0 ]
+grep -q "Invalid grid point coordinates" $temp
+
 
 # Clean up
 rm -f $temp $tempRef $tempGrib
