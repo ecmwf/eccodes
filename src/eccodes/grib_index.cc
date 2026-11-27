@@ -1826,6 +1826,8 @@ static int grib_index_execute(grib_index* index)
                 fields = fields->next_level;
             }
             else {
+                if (!fields->field)
+                    return GRIB_END_OF_INDEX; /* leaf without a field: nothing to select */
                 index->current = index->fieldset;
                 while (index->current->next)
                     index->current = index->current->next;
@@ -1837,7 +1839,9 @@ static int grib_index_execute(grib_index* index)
             return GRIB_END_OF_INDEX;
     }
 
-    return 0;
+    /* Ran out of keys before reaching a leaf (e.g. an index file whose */
+    /* field tree is deeper than its list of keys): no field was selected */
+    return GRIB_END_OF_INDEX;
 }
 
 static void grib_dump_key_values(FILE* fout, grib_string_list* values)
