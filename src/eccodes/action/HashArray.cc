@@ -105,27 +105,29 @@ grib_hash_array_value* HashArray::get_hash_array_impl(grib_handle* h)
         return hash_array_;
 
     ECCODES_ASSERT(masterDir_);
-    grib_get_string(h, masterDir_, masterDir, &lenMasterDir);
-
-    snprintf(buf, 4096, "%s/%s", masterDir, basename_);
-
-    int err = grib_recompose_name(h, NULL, buf, master, sizeof(master), 1);
+    // Without its directory the name would be "/basename" i.e., an absolute path
+    int err = grib_get_string(h, masterDir_, masterDir, &lenMasterDir);
+    if (!err) {
+        snprintf(buf, 4096, "%s/%s", masterDir, basename_);
+        err = grib_recompose_name(h, NULL, buf, master, sizeof(master), 1);
+    }
     if (err) {
         grib_context_log(context, GRIB_LOG_ERROR,
                          "unable to build name of directory %s", masterDir_);
         return NULL;
     }
 
-    if (localDir_) {
-        grib_get_string(h, localDir_, localDir, &lenLocalDir);
+    // The local files are optional: leave them out if their names cannot be built
+    if (localDir_ && grib_get_string(h, localDir_, localDir, &lenLocalDir) == GRIB_SUCCESS) {
         snprintf(buf, 4096, "%s/%s", localDir, basename_);
-        grib_recompose_name(h, NULL, buf, local, sizeof(local), 1);
+        if (grib_recompose_name(h, NULL, buf, local, sizeof(local), 1) != GRIB_SUCCESS)
+            local[0] = '\0';
     }
 
-    if (ecmfDir_) {
-        grib_get_string(h, ecmfDir_, ecmfDir, &lenEcmfDir);
+    if (ecmfDir_ && grib_get_string(h, ecmfDir_, ecmfDir, &lenEcmfDir) == GRIB_SUCCESS) {
         snprintf(buf, 4096, "%s/%s", ecmfDir, basename_);
-        grib_recompose_name(h, NULL, buf, ecmf, sizeof(ecmf), 1);
+        if (grib_recompose_name(h, NULL, buf, ecmf, sizeof(ecmf), 1) != GRIB_SUCCESS)
+            ecmf[0] = '\0';
     }
 
     // Only the files which exist may identify an entry in the cache of hash arrays.

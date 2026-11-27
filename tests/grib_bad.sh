@@ -104,3 +104,17 @@ printf '7777' >> $tempGrib
 ${tools_dir}/grib_ls -M $tempGrib > $REDIRECT 2> $tempText
 grep -q "Unable to find template gridDefinitionSection" $tempText
 rm -f $tempGrib $tempText
+
+# GRIB2 message without Section 1: the MTG2Switch concepts cannot build the names of
+# their files. This must not break the parsing of definition files for later messages
+tempGrib=temp.grib_bad.mtg2.grib
+tempText=temp.grib_bad.mtg2.txt
+printf 'GRIB\000\000\000\002\000\000\000\000\000\000\000\042' > $tempGrib
+printf '\000\000\000\011\004\000\000\000\000' >> $tempGrib
+printf '\000\000\000\005\007' >> $tempGrib
+printf '7777' >> $tempGrib
+set +e
+${tools_dir}/grib_ls -j -p centre,MTG2Switch $tempGrib $ECCODES_SAMPLES_PATH/GRIB2.tmpl > $tempText 2>&1
+set -e
+grep -q '"centre": "ecmf"' $tempText
+rm -f $tempGrib $tempText

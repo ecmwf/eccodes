@@ -768,6 +768,7 @@ static int parse(grib_context* gc, const char* filename)
     gc = gc ? gc : grib_context_get_default();
 
     grib_yyin = NULL;
+    error = 0; /* A failure to parse one file must not make the parsing of all later files fail */
     top = 0;
     parse_file = 0;
     grib_parser_include(filename);
