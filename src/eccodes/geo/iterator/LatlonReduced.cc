@@ -77,7 +77,12 @@ int LatlonReduced::init(grib_handle* h, grib_arguments* args)
 
     plsize = nlats;
     pl = (long*)grib_context_malloc(h->context, plsize * sizeof(long));
-    grib_get_long_array_internal(h, plac, pl, &plsize);
+    if (!pl)
+        return GRIB_OUT_OF_MEMORY;
+    if ((ret = grib_get_long_array_internal(h, plac, pl, &plsize)) != GRIB_SUCCESS) {
+        grib_context_free(h->context, pl);
+        return ret;
+    }
 
     lats_ = (double*)grib_context_malloc(h->context, nv_ * sizeof(double));
     lons_ = (double*)grib_context_malloc(h->context, nv_ * sizeof(double));

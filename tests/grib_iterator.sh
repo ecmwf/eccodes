@@ -101,6 +101,30 @@ else
     exit 42
 fi
 
+# Reduced lat/lon grid: PLPresent is 1 but the pl array is not there
+# ------------------------------------------------------------------
+# GRIB1: section 2 is long enough for pl but the message ends where pl should start
+input=$samp_dir/reduced_ll_sfc_grib1.tmpl
+{ printf 'GRIB\000\000\140'; head -c 92 $input | tail -c 85; printf '7777'; } > $tempGrib
+grib_check_key_equals $tempGrib PLPresent,Nj '1 501' 2>/dev/null
+set +e
+${tools_dir}/grib_get -p numberOfPoints $tempGrib > $tempText 2>&1
+status=$?
+set -e
+[ $status -ne 0 ]
+grep -q "Unable to get pl as long array" $tempText
+
+# GRIB2: an octet count for which no pl array is defined
+input=$samp_dir/reduced_ll_sfc_grib2.tmpl
+${tools_dir}/grib_set -s numberOfOctectsForNumberOfPoints=4 $input $tempGrib
+grib_check_key_equals $tempGrib PLPresent 1
+set +e
+${tools_dir}/grib_get_data $tempGrib > $tempText 2>&1
+status=$?
+set -e
+[ $status -ne 0 ]
+grep -q "Error instantiating iterator latlon_reduced" $tempText
+
 
 # Clean up
 rm -f $tempText $tempGrib
