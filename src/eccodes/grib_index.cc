@@ -943,10 +943,11 @@ static grib_index* grib_index_read_(grib_context* c, const char* filename, int* 
     grib_context_free(c, identifier);
 
     *err = grib_read_uchar(fh, &marker);
-    if (marker == NULL_MARKER) {
+    if (*err) {
         fclose(fh);
         return NULL;
     }
+    /* An index is never written with a null marker: do not return NULL without an error */
     if (marker != NOT_NULL_MARKER) {
         *err = GRIB_CORRUPTED_INDEX;
         fclose(fh);

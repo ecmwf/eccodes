@@ -256,6 +256,15 @@ set -e
 [ $status -ne 0 ]
 grep -q "Index is corrupted" $tempOut
 
+# Index file with a null marker after the identifier
+printf '\007GRBIDX1\000\000' > $tempIndex1
+set +e
+${tools_dir}/grib_dump $tempIndex1 > $tempOut 2>&1
+status=$?
+set -e
+[ $status -eq 1 ]
+grep -q "Index is corrupted" $tempOut
+
 
 # Clean up
 rm -f $temp $tempOut $tempRef
