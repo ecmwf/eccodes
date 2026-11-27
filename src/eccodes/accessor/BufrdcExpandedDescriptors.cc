@@ -33,6 +33,7 @@ grib_accessor* BufrdcExpandedDescriptors::get_accessor()
 
 int BufrdcExpandedDescriptors::unpack_long(long* val, size_t* len)
 {
+    int err = 0;
     grib_accessor* descriptors = 0;
     size_t rlen = 0, l;
     long lenall = 0;
@@ -43,15 +44,29 @@ int BufrdcExpandedDescriptors::unpack_long(long* val, size_t* len)
     descriptors = get_accessor();
     if (!descriptors) return GRIB_NOT_FOUND;
 
-    value_count(&lenall);
+    err = value_count(&lenall);
+    if (err) return err;
     v = (long*)grib_context_malloc_clear(c, sizeof(long) * lenall);
     l = lenall;
-    descriptors->unpack_long(v, &l);
+    err = descriptors->unpack_long(v, &l);
+    if (err) {
+        grib_context_free(c, v);
+        return err;
+    }
     rlen = 0;
     for (i = 0; i < l; i++) {
         if ((v[i] < 100000 || v[i] > 221999))
-            val[rlen++] = v[i];
+            v[rlen++] = v[i];
     }
+    if (*len < rlen) {
+        grib_context_log(c, GRIB_LOG_ERROR,
+                         "Wrong size (%zu) for %s, it contains %zu values", *len, name_, rlen);
+        grib_context_free(c, v);
+        *len = 0;
+        return GRIB_ARRAY_TOO_SMALL;
+    }
+    for (i = 0; i < rlen; i++)
+        val[i] = v[i];
     *len = rlen;
     grib_context_free(c, v);
 
