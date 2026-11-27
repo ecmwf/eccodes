@@ -527,7 +527,8 @@ static int read_HDF5(reader* r)
     /*
      * See: http://www.hdfgroup.org/HDF5/doc/H5.format.html#Superblock
      */
-    unsigned char tmp[49]; /* Should be enough */
+    /* Largest case is version 1 of the superblock: 28 bytes followed by 3 offsets of at most 8 bytes each */
+    unsigned char tmp[52];
     unsigned char buf[4];
 
     unsigned char version_of_superblock, size_of_offsets, size_of_lengths, consistency_flags;
