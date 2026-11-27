@@ -2868,6 +2868,13 @@ static int put_data(hypercube* h, int ncid, const char* name, dataset_t* subset)
                 exit(1);
             }
 
+            /* The hyperslab written below has Nj*Ni elements, so the field must provide exactly that many */
+            /* (checked by division as the product Ni*Nj could overflow) */
+            if (ni <= 0 || nj <= 0 || len / ni != (size_t)nj || len % ni != 0) {
+                grib_context_log(ctx, GRIB_LOG_ERROR, "GRIB message %d: number of values (%zu) is not Ni*Nj (%ld*%ld)", i + 1, len, ni, nj);
+                exit(1);
+            }
+
             cube_indexes(h, r, times_array, times_array_size, idx, idxsize);
             for (j = 0; j < naxis; ++j)
                 start[naxis - j - 1] = idx[j];
