@@ -57,5 +57,14 @@ ${tools_dir}/grib_get -TF -p identifier $tempTaf
 ${tools_dir}/grib_copy -TF $tempTaf $tempOut
 cmp $tempTaf $tempOut
 
+# Reading theMessage must not modify the message either
+printf 'TAF EGLL 291100Z NIL RMK a\351=' > $tempTaf
+cat > $tempFilt <<EOF
+  print "[theMessage]";
+  write;
+EOF
+${tools_dir}/grib_filter -TF -o $tempOut $tempFilt $tempTaf
+cmp $tempTaf $tempOut
+
 # Clean up
 rm -f $tempTaf $tempOut $tempRef $tempTxt $tempFilt

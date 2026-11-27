@@ -34,7 +34,7 @@ int MessageCopy::unpack_string(char* val, size_t* len)
 {
     size_t slen = get_enclosing_handle()->buffer->ulength;
     size_t i;
-    unsigned char* v = 0;
+    const unsigned char* v = 0;
 
     /* The copy is null-terminated so needs one more byte than the message */
     if (*len < slen + 1) {
@@ -45,11 +45,10 @@ int MessageCopy::unpack_string(char* val, size_t* len)
         return GRIB_BUFFER_TOO_SMALL;
     }
     v = get_enclosing_handle()->buffer->data;
-    /* replace unprintable characters with space */
+    /* Replace unprintable characters with space in the returned string only:
+     * the message buffer may belong to the user and must not be modified */
     for (i = 0; i < slen; i++)
-        if (v[i] > 126)
-            v[i] = 32;
-    memcpy(val, get_enclosing_handle()->buffer->data, slen);
+        val[i] = (v[i] > 126) ? 32 : v[i];
     val[i] = 0;
 
     *len = slen;
