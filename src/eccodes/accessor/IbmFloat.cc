@@ -139,7 +139,15 @@ int IbmFloat::value_count(long* len)
         *len = 1;
         return 0;
     }
-    return grib_get_long_internal(get_enclosing_handle(), arg_->get_name(0), len);
+    int err = grib_get_long_internal(get_enclosing_handle(), arg_->get_name(0), len);
+    if (err == GRIB_SUCCESS && *len < 0) {
+        // The number of elements is read from the message and its key can be signed e.g., Nj in GRIB1
+        grib_context_log(context_, GRIB_LOG_ERROR, "%s: Invalid number of elements %ld (%s)",
+                         name_, *len, arg_->get_name(0));
+        *len = 0;
+        return GRIB_DECODING_ERROR;
+    }
+    return err;
 }
 
 long IbmFloat::byte_offset()

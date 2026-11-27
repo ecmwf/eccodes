@@ -86,5 +86,18 @@ if [ $HAVE_GEOGRAPHY -eq 1 ]; then
     grep -q "Invalid pl array: entry at index=3 is zero" $tempText
 fi
 
+# Invalid size of the pl array: Nj is a signed key in GRIB1
+# -----------------------------------------------
+${tools_dir}/grib_set -s Nj=-1 $sample1 $tempGrib
+for key in numberOfDataPoints global isOctahedral; do
+    set +e
+    ${tools_dir}/grib_get -p $key $tempGrib > $tempText 2>&1
+    status=$?
+    set -e
+    [ $status -ne 0 ]
+    grep -q "pl: Invalid number of elements -1" $tempText
+done
+${tools_dir}/grib_dump $tempGrib > $tempText 2>&1
+
 # Clean up
 rm -f $tempGrib $tempText $tempFilt
