@@ -844,6 +844,18 @@ static grib_handle* grib_handle_new_multi(grib_context* c, unsigned char** data,
                 break;
             }
         }
+        // A section which does not fit in the message: discard the whole message
+        if (err == GRIB_WRONG_LENGTH) {
+            grib_context_log(c, GRIB_LOG_ERROR, "%s: Failed to get section info (%s)", __func__, grib_get_error_message(err));
+            grib_context_free(c, gm->message);
+            gm->message = NULL;
+            for (i = 0; i < 8; i++)
+                gm->sections[i] = NULL;
+            gm->section_number = 0;
+            gm->message_length = 0;
+            *error = err;
+            return NULL;
+        }
         // ECC-782
         if (err == GRIB_INVALID_SECTION_NUMBER) {
             grib_context_log(c, GRIB_LOG_ERROR, "%s: Failed to get section info (%s)", __func__, grib_get_error_message(err));
@@ -1002,6 +1014,19 @@ static grib_handle* grib_handle_new_from_file_multi(grib_context* c, FILE* f, in
                 }
                 break;
             }
+        }
+        // A section which does not fit in the message: discard the whole message
+        if (err == GRIB_WRONG_LENGTH) {
+            grib_context_log(c, GRIB_LOG_ERROR, "%s: Failed to get section info (%s)", __func__, grib_get_error_message(err));
+            grib_context_free(c, save_gts_header);
+            grib_context_free(c, gm->message);
+            gm->message = NULL;
+            for (i = 0; i < 8; i++)
+                gm->sections[i] = NULL;
+            gm->section_number = 0;
+            gm->message_length = 0;
+            *error = err;
+            return NULL;
         }
         // ECC-782
         if (err == GRIB_INVALID_SECTION_NUMBER) {
@@ -1798,6 +1823,11 @@ static bool grib2_get_next_section(unsigned char* msgbegin, size_t msglen, unsig
         *err = GRIB_INVALID_SECTION_NUMBER;
         return false;
     }
+    // A section has at least 5 octets (its length and number) and must not go beyond the message
+    if (*seclen < 5 || *seclen > (size_t)((msgbegin + msglen) - *secbegin)) {
+        *err = GRIB_WRONG_LENGTH;
+        return false;
+    }
     return true;
 }
 
@@ -1833,11 +1863,13 @@ static void grib2_build_message(grib_context* context, unsigned char* sections[]
         return;
     }
 
-    for (i = 0; i < 8; i++)
-        msglen += sections_len[i];
+    // Only the sections which are copied below. An inherited bitmap (section 6)
+    // can make the field longer than the message it was read from
+    for (i = 0; i < 8; i++) {
+        if (sections[i])
+            msglen += sections_len[i];
+    }
     msglen += 4;
-    if (*len < msglen)
-        msglen = *len;
 
     *data = (unsigned char*)grib_context_malloc(context, msglen);
     p = (unsigned char*)*data;
