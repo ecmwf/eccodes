@@ -143,7 +143,7 @@ cleanup:
 int grib_openjpeg_decode(grib_context* c, unsigned char* buf, const size_t* buflen, double* val, const size_t* n_vals)
 {
     int err = GRIB_SUCCESS;
-    int i;
+    size_t i;
     unsigned long mask;
     int* data;
     size_t count;
@@ -185,7 +185,11 @@ int grib_openjpeg_decode(grib_context* c, unsigned char* buf, const size_t* bufl
         goto cleanup;
     }
 
-    if (!(*n_vals <= image->comps[0].w * image->comps[0].h)) {
+    /* The output array has room for exactly *n_vals values */
+    count = (size_t)image->comps[0].w * image->comps[0].h;
+    if (count != *n_vals) {
+        grib_context_log(c, GRIB_LOG_ERROR, "openjpeg: image size (%zu) does not match the number of values (%zu)",
+                         count, *n_vals);
         err = GRIB_DECODING_ERROR;
         goto cleanup;
     }
@@ -202,8 +206,6 @@ int grib_openjpeg_decode(grib_context* c, unsigned char* buf, const size_t* bufl
 
     data = image->comps[0].data;
     mask = (1UL << image->comps[0].prec) - 1;
-
-    count = image->comps[0].w * image->comps[0].h;
 
     for (i = 0; i < count; i++)
         val[i] = data[i] & mask;
@@ -457,7 +459,7 @@ cleanup:
 int grib_openjpeg_decode(grib_context* c, unsigned char* buf, const size_t* buflen, double* val, const size_t* n_vals)
 {
     int err = GRIB_SUCCESS;
-    int i;
+    size_t i;
     unsigned long mask;
     int* data;
     size_t count;
@@ -508,7 +510,11 @@ int grib_openjpeg_decode(grib_context* c, unsigned char* buf, const size_t* bufl
         goto cleanup;
     }
 
-    if (!(*n_vals <= image->comps[0].w * image->comps[0].h)) {
+    /* The output array has room for exactly *n_vals values */
+    count = (size_t)image->comps[0].w * image->comps[0].h;
+    if (count != *n_vals) {
+        grib_context_log(c, GRIB_LOG_ERROR, "openjpeg: image size (%zu) does not match the number of values (%zu)",
+                         count, *n_vals);
         err = GRIB_DECODING_ERROR;
         goto cleanup;
     }
@@ -524,8 +530,6 @@ int grib_openjpeg_decode(grib_context* c, unsigned char* buf, const size_t* bufl
 
     data = image->comps[0].data;
     mask = (1UL << image->comps[0].prec) - 1;
-
-    count = image->comps[0].w * image->comps[0].h;
 
     for (i = 0; i < count; i++)
         val[i] = data[i] & mask;
