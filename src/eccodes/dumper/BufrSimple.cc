@@ -643,7 +643,10 @@ void BufrSimple::dump_section(grib_accessor* a, grib_block_of_accessors* block)
         empty_ = 1;
 
         err = grib_get_long(h, "numberOfSubsets", &(numberOfSubsets_));
-        ECCODES_ASSERT(!err);
+        if (err) {
+            /* The key is absent when section 3 could not be created (e.g. damaged message) */
+            numberOfSubsets_ = 0;
+        }
         _dump_long_array(h, out_, "dataPresentIndicator");
         _dump_long_array(h, out_, "delayedDescriptorReplicationFactor");
         _dump_long_array(h, out_, "shortDelayedDescriptorReplicationFactor");
