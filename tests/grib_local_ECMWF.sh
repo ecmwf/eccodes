@@ -256,6 +256,26 @@ infile=$ECCODES_SAMPLES_PATH/reduced_gg_pl_32_grib2.tmpl
 ${tools_dir}/grib_set -s localDefinitionNumber=0 $infile $temp
 cmp $infile $temp
 
+# Local Definitions 33 and 35 for GRIB1 (list of signed integers)
+# ---------------------------------------------------------------
+${tools_dir}/grib_filter -o $temp - $sample_g1 << EOF
+ set localDefinitionNumber=33;
+ set numberOfAnalysis=3;
+ set analysisOffsets={7,-8,9};
+ write;
+EOF
+result=`echo 'print "[analysisOffsets]";' | ${tools_dir}/grib_filter - $temp`
+[ "$result" = "7 -8 9" ]
+# Re-encode the existing array and copy it into another local definition
+echo 'set analysisOffsets={-1,2,-3}; write;' | ${tools_dir}/grib_filter -o $temp.1 - $temp
+grib_check_key_equals $temp.1 'numberOfAnalysis,section1Length' '3 66'
+result=`echo 'print "[analysisOffsets]";' | ${tools_dir}/grib_filter - $temp.1`
+[ "$result" = "-1 2 -3" ]
+${tools_dir}/grib_set -s localDefinitionNumber=35 $temp.1 $temp.2
+grib_check_key_equals $temp.2 'localDefinitionNumber,numberOfAnalysis' '35 3'
+result=`echo 'print "[analysisOffsets]";' | ${tools_dir}/grib_filter - $temp.2`
+[ "$result" = "-1 2 -3" ]
+
 
 # Clean up
 rm -f $temp $temp.1 $temp.2 $temp.3
