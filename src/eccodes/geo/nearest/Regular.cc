@@ -195,7 +195,13 @@ int Regular::find(grib_handle* h,
                 return GRIB_OUT_OF_AREA;
         }
 
-        if (lons_[lons_count_ - 1] > lons_[0]) {
+        if (lons_count_ == 1) {
+            /* A single column: it is the only candidate, and there is no
+             * longitude increment (lons_[1]) for the global field test below */
+            i_[0] = i_[1] = 0;
+            nearest_lons_found = 1;
+        }
+        else if (lons_[lons_count_ - 1] > lons_[0]) {
             if (inlon < lons_[0] || inlon > lons_[lons_count_ - 1]) {
                 /* try to scale*/
                 if (inlon > 0)

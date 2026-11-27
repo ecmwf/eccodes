@@ -303,7 +303,13 @@ int Reduced::find_global(grib_handle* h,
          * generates +ve values which break this test:
          *    lons[nplm1]>lons[0]
          */
-        if (lons[nplm1] > lons[0]) {
+        if (nplm1 == 0) {
+            /* A single point on this parallel: it is the only candidate, and there is no
+             * longitude increment (lons[1]) for the global field test below */
+            k_[0] = k_[1] = 0;
+            nearest_lons_found = 1;
+        }
+        else if (lons[nplm1] > lons[0]) {
             if (inlon < lons[0] || inlon > lons[nplm1]) {
                 if (lons[nplm1] - lons[0] - 360 <= lons[nplm1] - lons[nplm1 - 1]) {
                     k_[0] = 0;
@@ -360,7 +366,13 @@ int Reduced::find_global(grib_handle* h,
         lons = lons_ + nlon;
 
         nearest_lons_found = 0;
-        if (lons[nplm1] > lons[0]) {
+        if (nplm1 == 0) {
+            /* A single point on this parallel: it is the only candidate, and there is no
+             * longitude increment (lons[1]) for the global field test below */
+            k_[2] = k_[3] = 0;
+            nearest_lons_found = 1;
+        }
+        else if (lons[nplm1] > lons[0]) {
             if (inlon < lons[0] || inlon > lons[nplm1]) {
                 if (lons[nplm1] - lons[0] - 360 <=
                     lons[nplm1] - lons[nplm1 - 1]) {
