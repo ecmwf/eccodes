@@ -2004,8 +2004,11 @@ int grib_f_get_int_array_(int* gid, char* key, int* val, int* size, int len)
 
     err = grib_get_long_array(h, cast_char(buf, key, len), long_val, &lsize);
 
-    for (size_t i = 0; i < lsize; ++i) {
-        val[i] = long_val[i];
+    /* On error lsize is not the number of decoded values (e.g. it can be the required size) */
+    if (err == GRIB_SUCCESS) {
+        for (size_t i = 0; i < lsize; ++i) {
+            val[i] = long_val[i];
+        }
     }
     *size = lsize;
 
@@ -2111,8 +2114,10 @@ int grib_f_index_get_int_(int* index_id, char* key, int* val, int* size, int len
     if (!lval) return GRIB_OUT_OF_MEMORY;
 
     int err = grib_index_get_long(h, cast_char(buf, key, len), lval, &lsize);
-    for (i = 0; i < lsize; i++)
-        val[i] = lval[i];
+    if (err == GRIB_SUCCESS) {
+        for (i = 0; i < lsize; i++)
+            val[i] = lval[i];
+    }
 
     *size = lsize;
     grib_context_free(h->context, lval);
