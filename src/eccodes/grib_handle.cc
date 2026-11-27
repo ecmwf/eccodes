@@ -13,6 +13,7 @@
  ***************************************************************************/
 #include "grib_api_internal.h"
 #include "ExceptionHandler.h"
+#include "sync/Mutex.h"
 
 /* Keep the C and C++ views of grib_handle::accessor_store in sync. */
 static_assert(sizeof(eccodes::AccessorStore::Slot) == 16,
@@ -26,6 +27,10 @@ static bool grib2_get_next_section(unsigned char* msgbegin, size_t msglen, unsig
 static bool grib2_has_next_section(unsigned char* msgbegin, size_t msglen, unsigned char* secbegin, size_t seclen, int* err);
 static void grib2_build_message(grib_context* context, unsigned char* sections[], size_t sections_len[], void** data, size_t* msglen);
 static grib_multi_support* grib_get_multi_support(grib_context* c, FILE* f);
+static grib_multi_support* grib_get_multi_support_memory(grib_context* c, const unsigned char* key);
+
+// The multi-field states of a context are shared by all threads
+static eccodes::sync::Mutex multi_support_mutex;
 static grib_multi_support* grib_multi_support_new(grib_context* c);
 static grib_handle* grib_handle_new_multi(grib_context* c, unsigned char** idata, size_t* buflen, int* error);
 
@@ -789,7 +794,10 @@ static grib_handle* grib_handle_new_multi(grib_context* c, unsigned char** data,
     if (c == NULL)
         c = grib_context_get_default();
 
-    gm = grib_get_multi_support(c, 0);
+    eccodes::sync::LockGuard<eccodes::sync::Mutex> lock(multi_support_mutex);
+
+    // The state belongs to the caller's buffer, identified by the current position in it
+    gm = grib_get_multi_support_memory(c, *data);
 
     if (!gm->message) {
         *error = grib_read_any_from_memory_alloc(c, data, buflen, &message, &olen);
@@ -803,6 +811,7 @@ static grib_handle* grib_handle_new_multi(grib_context* c, unsigned char** data,
         }
         gm->message_length = olen;
         gm->message = (unsigned char*)message;
+        gm->mem_key = *data;
     }
     else {
         message = gm->message;
@@ -942,6 +951,7 @@ static grib_handle* grib_handle_new_from_file_multi(grib_context* c, FILE* f, in
     if (c == NULL)
         c = grib_context_get_default();
 
+    eccodes::sync::LockGuard<eccodes::sync::Mutex> lock(multi_support_mutex);
     gm = grib_get_multi_support(c, f);
 
     if (!gm->message) {
@@ -1979,6 +1989,7 @@ static void grib2_build_message(grib_context* context, unsigned char* sections[]
 void grib_multi_support_reset_file(grib_context* c, FILE* f)
 {
     if (!c) c = grib_context_get_default();
+    eccodes::sync::LockGuard<eccodes::sync::Mutex> lock(multi_support_mutex);
     grib_multi_support* gm = c->multi_support;
     while (gm) {
         if (gm->file == f) {
@@ -2026,11 +2037,51 @@ static grib_multi_support* grib_get_multi_support(grib_context* c, FILE* f)
     return gm;
 }
 
+// In-memory reader: the state whose pending message was read from the caller's buffer up to 'key'.
+// Otherwise a state which is not in use, or a new one. Called with multi_support_mutex locked
+static grib_multi_support* grib_get_multi_support_memory(grib_context* c, const unsigned char* key)
+{
+    grib_multi_support* gm = c->multi_support;
+    grib_multi_support* unused = NULL;
+    grib_multi_support* last = NULL;
+
+    while (gm) {
+        if (!gm->file && gm->mem_key && gm->mem_key == key)
+            return gm;
+        if (!gm->file && !gm->message && !unused)
+            unused = gm;
+        last = gm;
+        gm = gm->next;
+    }
+
+    gm = unused;
+    if (!gm) {
+        gm = grib_multi_support_new(c);
+        if (last)
+            last->next = gm;
+        else
+            c->multi_support = gm;
+    }
+    // A bitmap is only inherited from a message of the same buffer
+    if (gm->bitmap_section)
+        grib_context_free(c, gm->bitmap_section);
+    gm->bitmap_section = NULL;
+    gm->bitmap_section_length = 0;
+    gm->section_number = 0;
+    gm->sections_length[0] = 16;
+    for (int i = 1; i < 8; i++)
+        gm->sections_length[i] = 0;
+    gm->sections_length[8] = 4;
+    gm->mem_key = key;
+    return gm;
+}
+
 void grib_multi_support_reset(grib_context* c)
 {
     if (!c) c = grib_context_get_default();
     const int GRIB2_END_SECTION = 8;
 
+    eccodes::sync::LockGuard<eccodes::sync::Mutex> lock(multi_support_mutex);
     grib_multi_support* gm = c->multi_support;
     while (gm) {
         if (gm->file)

@@ -586,6 +586,7 @@ typedef struct grib_multi_support grib_multi_support;
 struct grib_multi_support
 {
     FILE* file;
+    const unsigned char* mem_key; /* In-memory reader: position in the caller's buffer after the message */
     size_t offset;
     unsigned char* message;
     size_t message_length;

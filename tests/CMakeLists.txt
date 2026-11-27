@@ -598,7 +598,7 @@ if( HAVE_BUILD_TOOLS )
                           TYPE SCRIPT
                           COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/grib_threads_gh-643-index.sh )
 
-        foreach( test grib_encode_threads2 grib_threads_ecc-604-encode bufr_encode_threads )
+        foreach( test grib_encode_threads2 grib_threads_ecc-604-encode bufr_encode_threads grib_multi_from_message_threads )
             ecbuild_add_executable( TARGET    ${test}
                                     NOINSTALL
                                     SOURCES   ${test}.cc
@@ -620,6 +620,11 @@ if( HAVE_BUILD_TOOLS )
         ecbuild_add_test( TARGET eccodes_t_grib_threads_ecc-899-index
                           TYPE SCRIPT
                           COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/grib_threads_ecc-899-index.sh )
+
+        ecbuild_add_test( TARGET eccodes_t_grib_multi_from_message_threads
+                          TYPE SCRIPT
+                          TEST_DEPENDS eccodes_download_gribs
+                          COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/grib_multi_from_message_threads.sh )
     endif()
 
     if( NOT ECCODES_ON_WINDOWS )
