@@ -149,6 +149,13 @@ grep -q "299.632" $temp
 ${tools_dir}/grib_ls -l 11.91,366.3,1 $input_grb > $temp
 grep -q "Grid Point chosen #1 index=43089 " $temp
 
+# Subarea after a global field in the same file: it must not be searched as if it were global
+cat ${data_dir}/reduced_gaussian_pressure_level.grib1 $input_grb > $tempGrib
+${tools_dir}/grib_get -F%3.6g -l 11.91,366.3,1 $tempGrib > $temp
+grep -q "299.632" $temp
+${tools_dir}/grib_ls -l 11.91,366.3,1 $tempGrib > $temp
+grep -q "Grid Point chosen #1 index=43089 " $temp
+
 
 # Radius missing
 sample2=$ECCODES_SAMPLES_PATH/GRIB2.tmpl

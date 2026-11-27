@@ -79,6 +79,9 @@ int Reduced::find(grib_handle* h,
     if (rotated_ == -1 || (flags & GRIB_NEAREST_SAME_GRID) == 0) {
         err = is_rotated(h, &(rotated_));
         if (err) return err;
+        /* The handle can have a different grid from the one passed to init, e.g. a subarea after a global field */
+        global_ = 0;
+        grib_get_long(h, "global", &global_);
     }
 
     if (global_ && rotated_ == 0) {
