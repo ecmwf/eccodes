@@ -68,6 +68,7 @@ int DataG1SecondOrderGeneralPacking::unpack_real(T* values, size_t* len)
     size_t groupWidthsSize;
     // The packed data must lie within this accessor, i.e. before the end of section 4
     const long availableBits = 8 * byte_count();
+    const long maxWidth = sizeof(long) * 8;
 
     buf += byte_offset();
     if ((ret = grib_get_long_internal(get_enclosing_handle(), numberOfGroups_, &numberOfGroups)) != GRIB_SUCCESS)
@@ -96,6 +97,20 @@ int DataG1SecondOrderGeneralPacking::unpack_real(T* values, size_t* len)
     groupWidthsSize = numberOfGroups;
     if ((ret = grib_get_long_array_internal(get_enclosing_handle(), groupWidths_, groupWidths, &groupWidthsSize)) != GRIB_SUCCESS)
         return ret;
+
+    // The widths come from the message: check we don't decode more bits than
+    // fit in a long as it is not supported by the algorithm
+    ret = widthOfFirstOrderValues > maxWidth ? GRIB_INVALID_BPV : GRIB_SUCCESS;
+    for (i = 0; i < numberOfGroups && ret == GRIB_SUCCESS; i++) {
+        if (groupWidths[i] > maxWidth)
+            ret = GRIB_INVALID_BPV;
+    }
+    if (ret != GRIB_SUCCESS) {
+        grib_context_log(context_, GRIB_LOG_ERROR, "%s: Invalid width of first order values or group width (max=%ld)",
+                         accessor_type().c_str(), maxWidth);
+        grib_context_free(context_, groupWidths);
+        return ret;
+    }
 
     if (numberOfSecondOrderPackedValues > availableBits) {
         ret = GRIB_DECODING_ERROR;
