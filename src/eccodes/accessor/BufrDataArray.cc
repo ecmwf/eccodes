@@ -1511,9 +1511,17 @@ int BufrDataArray::consume_bitmap(int iBitmapOperator)
         iDelayedReplication = iBitmapOperator + 2;
         switch (descriptors[iDelayedReplication]->code) {
             case 31001:
+                if (!inputReplications_ || iInputReplications_ >= nInputReplications_) {
+                    grib_context_log(context_, GRIB_LOG_ERROR, "consume_bitmap: No inputReplications");
+                    return GRIB_ENCODING_ERROR;
+                }
                 bitmapSize = inputReplications_[iInputReplications_];
                 break;
             case 31002:
+                if (!inputExtendedReplications_ || iInputExtendedReplications_ >= nInputExtendedReplications_) {
+                    grib_context_log(context_, GRIB_LOG_ERROR, "consume_bitmap: No inputExtendedReplications");
+                    return GRIB_ENCODING_ERROR;
+                }
                 bitmapSize = inputExtendedReplications_[iInputExtendedReplications_];
                 break;
             default:
@@ -1575,14 +1583,14 @@ int BufrDataArray::build_bitmap_new_data(int iel, grib_iarray* elementsDescripto
                 iDelayedReplication = iBitmapOperator + 2;
                 switch (descriptors[iDelayedReplication]->code) {
                     case 31001:
-                        if (!inputReplications_) {
+                        if (!inputReplications_ || iInputReplications_ >= nInputReplications_) {
                             grib_context_log(context_, GRIB_LOG_ERROR, "build_bitmap_new_data: No inputReplications");
                             return GRIB_ENCODING_ERROR;
                         }
                         bitmapSize = inputReplications_[iInputReplications_];
                         break;
                     case 31002:
-                        if (!inputExtendedReplications_) {
+                        if (!inputExtendedReplications_ || iInputExtendedReplications_ >= nInputExtendedReplications_) {
                             grib_context_log(context_, GRIB_LOG_ERROR, "build_bitmap_new_data: No inputExtendedReplications");
                             return GRIB_ENCODING_ERROR;
                         }

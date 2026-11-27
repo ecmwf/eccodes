@@ -160,5 +160,18 @@ grep -q "unreadable message" $tempErr
 rm -f $outfile
 
 
+# ---------------------------------------------------------------------
+# Bitmap with a delayed replication but no input replication factors
+# ---------------------------------------------------------------------
+cat > $fRules <<EOF
+ set unexpandedDescriptors = { 1001, 222000, 101000, 31001, 31031, 33007 };
+EOF
+set +e
+${tools_dir}/codes_bufr_filter $fRules $ECCODES_SAMPLES_PATH/BUFR4.tmpl > $tempErr 2>&1
+status=$?
+set -e
+[ $status -ne 0 ]
+grep -q "No inputReplications" $tempErr
+
 # Clean up
 rm -f $fLog $fRules $tempErr
