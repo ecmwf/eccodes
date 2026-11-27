@@ -709,6 +709,18 @@ static int grib_fieldset_add_(grib_fieldset* set, const char* filename)
             set->order->el[set->size] = set->size;
             set->size = set->columns[0].size;
         }
+        else {
+            /* The message is not added to the fieldset: discard the values just
+             * appended to the columns so they stay aligned with the fields */
+            for (i = 0; i < set->columns_size; i++) {
+                grib_column* column = &set->columns[i];
+                if (column->size > set->size) {
+                    column->size--;
+                    if (column->type == GRIB_TYPE_STRING)
+                        grib_context_free(c, column->string_values[column->size]);
+                }
+            }
+        }
         grib_handle_delete(h);
     }
     if (h)
