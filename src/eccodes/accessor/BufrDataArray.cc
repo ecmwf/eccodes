@@ -1388,6 +1388,7 @@ int BufrDataArray::build_bitmap(unsigned char* data, long* pos,
     int i, localReference, width, bitmapEndElementsDescriptorsIndex;
     long ppos, n;
     bufr_descriptor** descriptors = expanded_->v;
+    const long numberOfDescriptors = grib_bufr_descriptors_array_used_size(expanded_);
     const long* edi = elementsDescriptorsIndex->v;
     /* int iel=grib_iarray_used_size(elementsDescriptorsIndex)-1; */
     int err = 0;
@@ -1421,11 +1422,16 @@ int BufrDataArray::build_bitmap(unsigned char* data, long* pos,
                 }
             }
 
+            /* The bitmap operator can be the last descriptor: do not look past the end */
             i = iBitmapOperator + 1;
-            if (descriptors[i]->code == 101000) {
+            if (i + 1 < numberOfDescriptors && descriptors[i]->code == 101000) {
                 iDelayedReplication = iBitmapOperator + 2;
-                ECCODES_ASSERT(descriptors[iDelayedReplication]->code == 31001 ||
-                               descriptors[iDelayedReplication]->code == 31002);
+                if (descriptors[iDelayedReplication]->code != 31001 &&
+                    descriptors[iDelayedReplication]->code != 31002) {
+                    grib_context_log(context_, GRIB_LOG_ERROR, "build_bitmap: unsupported delayed replication factor %6.6ld",
+                                     descriptors[iDelayedReplication]->code);
+                    return GRIB_DECODING_ERROR;
+                }
                 i = iDelayedReplication;
                 /* The replication factor is only read ahead here (decode_replication consumes it later),
                  * so check it lies inside the data section without updating bitsToEndData_ */
@@ -1461,9 +1467,9 @@ int BufrDataArray::build_bitmap(unsigned char* data, long* pos,
                     *pos = ppos;
                 }
             }
-            else if (descriptors[i]->code == 31031) {
+            else if (i < numberOfDescriptors && descriptors[i]->code == 31031) {
                 bitmapSize = 0;
-                while (descriptors[i]->code == 31031) {
+                while (i < numberOfDescriptors && descriptors[i]->code == 31031) {
                     bitmapSize++;
                     i++;
                 }
@@ -1491,9 +1497,10 @@ int BufrDataArray::consume_bitmap(int iBitmapOperator)
     int bitmapSize = 0, iDelayedReplication;
     int i;
     bufr_descriptor** descriptors = expanded_->v;
+    const long numberOfDescriptors = grib_bufr_descriptors_array_used_size(expanded_);
 
     i = iBitmapOperator + 1;
-    if (descriptors[i]->code == 101000) {
+    if (i + 1 < numberOfDescriptors && descriptors[i]->code == 101000) {
         iDelayedReplication = iBitmapOperator + 2;
         switch (descriptors[iDelayedReplication]->code) {
             case 31001:
@@ -1503,12 +1510,14 @@ int BufrDataArray::consume_bitmap(int iBitmapOperator)
                 bitmapSize = inputExtendedReplications_[iInputExtendedReplications_];
                 break;
             default:
-                ECCODES_ASSERT(0);
+                grib_context_log(context_, GRIB_LOG_ERROR, "consume_bitmap: unsupported delayed replication factor %6.6ld",
+                                 descriptors[iDelayedReplication]->code);
+                return GRIB_ENCODING_ERROR;
         }
     }
-    else if (descriptors[i]->code == 31031) {
+    else if (i < numberOfDescriptors && descriptors[i]->code == 31031) {
         bitmapSize = 0;
-        while (descriptors[i]->code == 31031) {
+        while (i < numberOfDescriptors && descriptors[i]->code == 31031) {
             bitmapSize++;
             i++;
         }
@@ -1523,6 +1532,7 @@ int BufrDataArray::build_bitmap_new_data(int iel, grib_iarray* elementsDescripto
     int i, bitmapEndElementsDescriptorsIndex;
     long n;
     bufr_descriptor** descriptors = expanded_->v;
+    const long numberOfDescriptors = grib_bufr_descriptors_array_used_size(expanded_);
     const long* edi = elementsDescriptorsIndex->v;
 
     switch (descriptors[iBitmapOperator]->code) {
@@ -1554,7 +1564,7 @@ int BufrDataArray::build_bitmap_new_data(int iel, grib_iarray* elementsDescripto
             }
 
             i = iBitmapOperator + 1;
-            if (descriptors[i]->code == 101000) {
+            if (i + 1 < numberOfDescriptors && descriptors[i]->code == 101000) {
                 iDelayedReplication = iBitmapOperator + 2;
                 switch (descriptors[iDelayedReplication]->code) {
                     case 31001:
@@ -1572,12 +1582,14 @@ int BufrDataArray::build_bitmap_new_data(int iel, grib_iarray* elementsDescripto
                         bitmapSize = inputExtendedReplications_[iInputExtendedReplications_];
                         break;
                     default:
-                        ECCODES_ASSERT(0);
+                        grib_context_log(context_, GRIB_LOG_ERROR, "build_bitmap_new_data: unsupported delayed replication factor %6.6ld",
+                                         descriptors[iDelayedReplication]->code);
+                        return GRIB_ENCODING_ERROR;
                 }
             }
-            else if (descriptors[i]->code == 31031) {
+            else if (i < numberOfDescriptors && descriptors[i]->code == 31031) {
                 bitmapSize = 0;
-                while (descriptors[i]->code == 31031) {
+                while (i < numberOfDescriptors && descriptors[i]->code == 31031) {
                     bitmapSize++;
                     i++;
                 }
@@ -3093,13 +3105,15 @@ int BufrDataArray::process_elements_helper(int flag, long onlySubset, long start
                                     push_zero_element(dval);
                                 }
                                 else if (flag == PROCESS_ENCODE) {
-                                    if (descriptors[i + 1] && descriptors[i + 1]->code != 236000 && descriptors[i + 1]->code != 237000)
+                                    if (i + 1 < numberOfDescriptors && descriptors[i + 1]->code != 236000 && descriptors[i + 1]->code != 237000)
                                         restart_bitmap();
                                 }
                                 else if (flag == PROCESS_NEW_DATA) {
                                     grib_iarray_push(elementsDescriptorsIndex, i);
-                                    if (descriptors[i + 1] && descriptors[i + 1]->code != 236000 && descriptors[i + 1]->code != 237000)
-                                        consume_bitmap(i);
+                                    if (i + 1 < numberOfDescriptors && descriptors[i + 1]->code != 236000 && descriptors[i + 1]->code != 237000) {
+                                        err = consume_bitmap(i);
+                                        if (err) return err;
+                                    }
                                 }
                                 elementIndex++;
                             }
@@ -3168,18 +3182,18 @@ int BufrDataArray::process_elements_helper(int flag, long onlySubset, long start
                                 if (flag == PROCESS_DECODE) {
                                     grib_iarray_push(elementsDescriptorsIndex, i);
                                     push_zero_element(dval);
-                                    if (descriptors[i + 1] && descriptors[i + 1]->code != 236000 && descriptors[i + 1]->code != 237000) {
+                                    if (i + 1 < numberOfDescriptors && descriptors[i + 1]->code != 236000 && descriptors[i + 1]->code != 237000) {
                                         err = build_bitmap(data, &pos, elementIndex, elementsDescriptorsIndex, i);
                                         if (err) return err;
                                     }
                                 }
                                 else if (flag == PROCESS_ENCODE) {
-                                    if (descriptors[i + 1] && descriptors[i + 1]->code != 236000 && descriptors[i + 1]->code != 237000)
+                                    if (i + 1 < numberOfDescriptors && descriptors[i + 1]->code != 236000 && descriptors[i + 1]->code != 237000)
                                         restart_bitmap();
                                 }
                                 else if (flag == PROCESS_NEW_DATA) {
                                     grib_iarray_push(elementsDescriptorsIndex, i);
-                                    if (descriptors[i + 1] && descriptors[i + 1]->code != 236000 && descriptors[i + 1]->code != 237000) {
+                                    if (i + 1 < numberOfDescriptors && descriptors[i + 1]->code != 236000 && descriptors[i + 1]->code != 237000) {
                                         err = build_bitmap_new_data(elementIndex, elementsDescriptorsIndex, i);
                                         if (err) return err;
                                     }
