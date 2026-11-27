@@ -200,6 +200,7 @@ int DataG1SecondOrderGeneralExtendedPacking::unpack(double* dvalues, float* fval
     long bias = 0;
     long y = 0, z = 0, w = 0;
     size_t k, ngroups;
+    const long maxWidth = sizeof(long) * 8;
     ECCODES_ASSERT(!(dvalues && fvalues));
 
     if (dvalues) {
@@ -246,6 +247,18 @@ int DataG1SecondOrderGeneralExtendedPacking::unpack(double* dvalues, float* fval
     ret = grib_get_long_array(handle, groupWidths_, groupWidths, &ngroups);
     if (ret != GRIB_SUCCESS)
         return ret;
+
+    // The widths come from the message: check we don't decode more bits than
+    // fit in a long as it is not supported by the algorithm
+    for (i = 0; i < numberOfGroups; i++) {
+        if (groupWidths[i] > maxWidth) {
+            grib_context_log(context_, GRIB_LOG_ERROR, "%s: Invalid group width %ld (max=%ld)",
+                             accessor_type().c_str(), groupWidths[i], maxWidth);
+            grib_context_free(context_, groupWidths);
+            double_dirty_ = float_dirty_ = 1;  // nothing decoded, so nothing cached
+            return GRIB_INVALID_BPV;
+        }
+    }
 
     groupLengths = (long*)grib_context_malloc_clear(context_, sizeof(long) * numberOfGroups);
     ret = grib_get_long_array(handle, groupLengths_, groupLengths, &ngroups);

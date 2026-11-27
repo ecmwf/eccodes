@@ -157,6 +157,7 @@ int DataG1SecondOrderRowByRowPacking::unpack_real(T* values, size_t* len)
     int bitmapPresent = 0;
     size_t plSize = 0;
     long* pl = 0;
+    const long maxWidth = sizeof(long) * 8;
 
     buf += byte_offset();
     if ((ret = grib_get_long_internal(gh, numberOfGroups_, &numberOfGroups)) != GRIB_SUCCESS)
@@ -283,6 +284,22 @@ int DataG1SecondOrderRowByRowPacking::unpack_real(T* values, size_t* len)
     if ((ret = grib_get_long_array_internal(gh, groupWidths_, groupWidths, &groupWidthsSize)) != GRIB_SUCCESS)
         return ret;
 
+    // The widths come from the message: check we don't decode more bits than
+    // fit in a long as it is not supported by the algorithm
+    ret = widthOfFirstOrderValues > maxWidth ? GRIB_INVALID_BPV : GRIB_SUCCESS;
+    for (i = 0; i < numberOfGroups && ret == GRIB_SUCCESS; i++) {
+        if (groupWidths[i] > maxWidth)
+            ret = GRIB_INVALID_BPV;
+    }
+    if (ret != GRIB_SUCCESS) {
+        grib_context_log(context_, GRIB_LOG_ERROR, "%s: Invalid width of first order values or group width (max=%ld)",
+                         accessor_type().c_str(), maxWidth);
+        grib_context_free(context_, groupWidths);
+        if (plSize)
+            grib_context_free(context_, pl);
+        grib_context_free(context_, numbersPerRow);
+        return ret;
+    }
     // Each group is a row. The first-order values and the second-order values of
     // all the rows must fit in the data section, otherwise we read beyond the message
     if (numberOfGroups > numberOfRows) {

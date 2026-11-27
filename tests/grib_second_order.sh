@@ -336,7 +336,7 @@ if [ $HAVE_GEOGRAPHY -eq 1 ]; then
 fi
 
 # Counts and widths which do not fit in the data section
-${tools_dir}/grib_set -s numberOfSecondOrderPackedValues=65535,groupWidth=255 $temp1 $temp2
+${tools_dir}/grib_set -s numberOfSecondOrderPackedValues=65535,groupWidth=60 $temp1 $temp2
 set +e
 ${tools_dir}/grib_get -p max $temp2 > $tempText 2>&1
 status=$?
@@ -396,6 +396,27 @@ ${tools_dir}/grib_filter $tempFilt $temp1 > $tempText
 ${tools_dir}/grib_filter $tempFilt $temp2 > $tempText.2
 diff $tempText $tempText.2
 rm -f $tempText.2
+
+# Invalid widths (more bits than fit in a long)
+# ---------------------------------------------
+${tools_dir}/grib_set -s Ni=2,Nj=74,secondOrderOfDifferentWidth=0,secondaryBitmapPresent=1 second_ord_rbr.grib1 $temp1
+${tools_dir}/grib_set -s groupWidth=65 $temp1 $temp2
+set +e
+${tools_dir}/grib_get -p max $temp2 > $tempText 2>&1
+status=$?
+set -e
+[ $status -ne 0 ]
+grep -q "Invalid number of bits per value" $tempText
+
+for f in gen.grib row.grib; do
+    ${tools_dir}/grib_set -s widthOfFirstOrderValues=65 $f $temp2
+    set +e
+    ${tools_dir}/grib_get -p max $temp2 > $tempText 2>&1
+    status=$?
+    set -e
+    [ $status -ne 0 ]
+    grep -q "Invalid number of bits per value" $tempText
+done
 
 # Encoding
 input=second_ord_rbr.grib1

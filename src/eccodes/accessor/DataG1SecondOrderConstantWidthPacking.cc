@@ -72,6 +72,7 @@ int DataG1SecondOrderConstantWidthPacking::unpack_double(double* values, size_t*
     double s, d;
     long* secondaryBitmap;
     grib_handle* hand = get_enclosing_handle();
+    const long maxWidth = sizeof(long) * 8;
 
     buf += byte_offset();
     if ((ret = grib_get_long_internal(hand, numberOfGroups_, &numberOfGroups)) != GRIB_SUCCESS)
@@ -111,6 +112,13 @@ int DataG1SecondOrderConstantWidthPacking::unpack_double(double* values, size_t*
     if ((ret = grib_get_long_internal(hand, groupWidth_, &groupWidth)) != GRIB_SUCCESS)
         return ret;
 
+    // The widths come from the message: check we don't decode more bits than
+    // fit in a long as it is not supported by the algorithm
+    if (widthOfFirstOrderValues > maxWidth || groupWidth > maxWidth) {
+        grib_context_log(context_, GRIB_LOG_ERROR, "%s: Invalid width of first order values or group width (max=%ld)",
+                         accessor_type().c_str(), maxWidth);
+        return GRIB_INVALID_BPV;
+    }
     // The secondary bitmap and the first order values (each padded to a whole octet) and
     // the second order values must all be inside the data section
     const long dataSize = byte_count();
