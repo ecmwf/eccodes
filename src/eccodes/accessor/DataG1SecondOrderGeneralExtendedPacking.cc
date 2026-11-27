@@ -10,6 +10,7 @@
 
 #include "DataG1SecondOrderGeneralExtendedPacking.h"
 #include "grib_scaling.h"
+#include <cmath>
 
 namespace eccodes::accessor
 {
@@ -36,21 +37,22 @@ static const unsigned long nbits[64] = {
     0x1000000000000000, 0x2000000000000000, 0x4000000000000000, 0x8000000000000000
 };
 
-long number_of_bits(grib_handle* h, unsigned long x)
+static int number_of_bits(grib_handle* h, unsigned long x, long* result)
 {
     const unsigned long* n = nbits;
     const int count = sizeof(nbits) / sizeof(nbits[0]);
-    long i = 0;
+    *result = 0;
     while (x >= *n) {
         n++;
-        i++;
-        if (i >= count) {
+        (*result)++;
+        if (*result >= count) {
             /*h->dump_content(stdout,"debug", ~0, NULL);*/
-            grib_context_log(h->context, GRIB_LOG_FATAL,
+            grib_context_log(h->context, GRIB_LOG_ERROR,
                              "grib_accessor_data_g1second_order_general_extended_packing: Number out of range: %ld", x);
+            return GRIB_ENCODING_ERROR;
         }
     }
-    return i;
+    return GRIB_SUCCESS;
 }
 
 void DataG1SecondOrderGeneralExtendedPacking::init(const long v, grib_arguments* args)
@@ -449,10 +451,10 @@ int DataG1SecondOrderGeneralExtendedPacking::unpack_double(double* values, size_
     return unpack(values, NULL, len);
 }
 
-static void grib_split_long_groups(grib_handle* hand, grib_context* c, long* numberOfGroups, long* lengthOfSecondOrderValues,
-                                   long* groupLengths, long* widthOfLengths,
-                                   long* groupWidths, long widthOfWidths,
-                                   long* firstOrderValues, long widthOfFirstOrderValues)
+static int grib_split_long_groups(grib_handle* hand, grib_context* c, long* numberOfGroups, long* lengthOfSecondOrderValues,
+                                  long* groupLengths, long* widthOfLengths,
+                                  long* groupWidths, long widthOfWidths,
+                                  long* firstOrderValues, long widthOfFirstOrderValues)
 {
     long i, j;
     long newWidth, delta;
@@ -462,6 +464,7 @@ static void grib_split_long_groups(grib_handle* hand, grib_context* c, long* num
     long* localWidths;
     long* localFirstOrderValues;
     int maxNumberOfGroups = *numberOfGroups * 2;
+    int err = GRIB_SUCCESS;
 
     /* the widthOfLengths is the same for all the groupLengths and therefore if
         few big groups are present all the groups have to be coded with a large number
@@ -473,7 +476,10 @@ static void grib_split_long_groups(grib_handle* hand, grib_context* c, long* num
     j = 0;
     /* compute the widthOfLengths and the number of big groups */
     for (i = 0; i < *numberOfGroups; i++) {
-        widthsOfLengths[i] = number_of_bits(hand, groupLengths[i]);
+        if ((err = number_of_bits(hand, groupLengths[i], &widthsOfLengths[i])) != GRIB_SUCCESS) {
+            grib_context_free(c, widthsOfLengths);
+            return err;
+        }
         if (*widthOfLengths == widthsOfLengths[i]) {
             j++;
         }
@@ -486,7 +492,7 @@ static void grib_split_long_groups(grib_handle* hand, grib_context* c, long* num
 
     if (delta >= 0) {
         grib_context_free(c, widthsOfLengths);
-        return;
+        return GRIB_SUCCESS;
     }
 
     /* A pass of the loop below is abandoned as soon as it has produced more than maxNumberOfGroups groups.
@@ -503,12 +509,14 @@ static void grib_split_long_groups(grib_handle* hand, grib_context* c, long* num
         for (i = 0; i < *numberOfGroups && j <= maxNumberOfGroups; i++) {
             if (newWidth < widthsOfLengths[i]) {
                 localLengths[j] = groupLengths[i] / 2;
-                localWidthsOfLengths[j] = number_of_bits(hand, localLengths[j]);
+                if ((err = number_of_bits(hand, localLengths[j], &localWidthsOfLengths[j])) != GRIB_SUCCESS)
+                    goto cleanup;
                 localWidths[j] = groupWidths[i];
                 localFirstOrderValues[j] = firstOrderValues[i];
                 j++;
                 localLengths[j] = groupLengths[i] - localLengths[j - 1];
-                localWidthsOfLengths[j] = number_of_bits(hand, localLengths[j]);
+                if ((err = number_of_bits(hand, localLengths[j], &localWidthsOfLengths[j])) != GRIB_SUCCESS)
+                    goto cleanup;
                 localWidths[j] = groupWidths[i];
                 localFirstOrderValues[j] = firstOrderValues[i];
                 if (localWidthsOfLengths[j] > newWidth) {
@@ -554,11 +562,13 @@ static void grib_split_long_groups(grib_handle* hand, grib_context* c, long* num
             break;
     }
 
+cleanup:
     grib_context_free(c, widthsOfLengths);
     grib_context_free(c, localWidthsOfLengths);
     grib_context_free(c, localLengths);
     grib_context_free(c, localWidths);
     grib_context_free(c, localFirstOrderValues);
+    return err;
 }
 
 static int get_bits_per_value(grib_handle* h, const char* bits_per_value_str, long* bits_per_value)
@@ -649,6 +659,12 @@ int DataG1SecondOrderGeneralExtendedPacking::pack_double(const double* val, size
             max = val[i];
         else if (val[i] < min)
             min = val[i];
+        else if (std::isnan(val[i])) {
+            /* A NaN is neither the minimum nor the maximum so the check below would not see it */
+            grib_context_log(context_, GRIB_LOG_ERROR, "%s %s: Invalid data value: val[%ld]=%g",
+                             accessor_type().c_str(), __func__, i, val[i]);
+            return GRIB_ENCODING_ERROR;
+        }
     }
     if ((ret = grib_check_data_values_minmax(handle, min, max)) != GRIB_SUCCESS) {
         return ret;
@@ -657,6 +673,17 @@ int DataG1SecondOrderGeneralExtendedPacking::pack_double(const double* val, size
     /* ECC-1219: packingType conversion from grid_ieee to grid_second_order */
     if ((ret = get_bits_per_value(handle, bits_per_value_, &bits_per_value)) != GRIB_SUCCESS)
         return ret;
+
+    if ((ret = grib_get_long_internal(handle, orderOfSPD_, &orderOfSPD)) != GRIB_SUCCESS)
+        return ret;
+
+    /* The values are scaled to bits_per_value bits and their spatial differences need up to orderOfSPD more bits.
+       These, and the range of a group (2^width-1), are computed as long: make sure they cannot overflow 64 bits */
+    if (bits_per_value + orderOfSPD > 62) {
+        grib_context_log(context_, GRIB_LOG_ERROR, "%s %s: %s=%ld is too large (%s=%ld)",
+                         accessor_type().c_str(), __func__, bits_per_value_, bits_per_value, orderOfSPD_, orderOfSPD);
+        return GRIB_INVALID_BPV;
+    }
 
     if ((ret = grib_get_long_internal(handle, optimize_scaling_factor_, &optimize_scaling_factor)) != GRIB_SUCCESS)
         return ret;
@@ -763,8 +790,11 @@ int DataG1SecondOrderGeneralExtendedPacking::pack_double(const double* val, size
                 maxSPD = X[i];
         }
         /* widthOfSPD=(long)ceil(log((double)(maxSPD+1))/log(2.0)); */
-        widthOfSPD = number_of_bits(handle, maxSPD);
-        widthOfBias = number_of_bits(handle, labs(bias)) + 1;
+        if ((ret = number_of_bits(handle, maxSPD, &widthOfSPD)) != GRIB_SUCCESS)
+            goto cleanup;
+        if ((ret = number_of_bits(handle, labs(bias), &widthOfBias)) != GRIB_SUCCESS)
+            goto cleanup;
+        widthOfBias++;
 
         if (widthOfSPD < widthOfBias)
             widthOfSPD = widthOfBias;
@@ -793,7 +823,8 @@ int DataG1SecondOrderGeneralExtendedPacking::pack_double(const double* val, size
                     minA = X[count + i];
             }
         }
-        groupWidthA = number_of_bits(handle, maxA - minA);
+        if ((ret = number_of_bits(handle, maxA - minA, &groupWidthA)) != GRIB_SUCCESS)
+            goto cleanup;
         range = (long)codes_power<double>(groupWidthA, 2) - 1;
 
         offsetC = count + groupLengthA;
@@ -995,7 +1026,8 @@ int DataG1SecondOrderGeneralExtendedPacking::pack_double(const double* val, size
         if (min > firstOrderValues[i])
             min = firstOrderValues[i];
     }
-    widthOfFirstOrderValues = number_of_bits(handle, max - min);
+    if ((ret = number_of_bits(handle, max - min, &widthOfFirstOrderValues)) != GRIB_SUCCESS)
+        goto cleanup;
     firstOrderValuesMax = (long)codes_power<double>(widthOfFirstOrderValues, 2) - 1;
 
     if (numberOfGroups > 2) {
@@ -1023,7 +1055,10 @@ int DataG1SecondOrderGeneralExtendedPacking::pack_double(const double* val, size
                 if (min > X[offset + j])
                     min = X[offset + j];
             }
-            groupWidth = number_of_bits(handle, max - min);
+            if ((ret = number_of_bits(handle, max - min, &groupWidth)) != GRIB_SUCCESS) {
+                grib_context_free(context_, offsets);
+                goto cleanup;
+            }
             range = (long)codes_power<double>(groupWidth, 2) - 1;
 
             /* width of first order values has to be unchanged.*/
@@ -1082,8 +1117,10 @@ int DataG1SecondOrderGeneralExtendedPacking::pack_double(const double* val, size
         grib_context_log(parent_->h->context, GRIB_LOG_ERROR, "Cannot compute parameters for second order packing.");
         return GRIB_ENCODING_ERROR;
     }
-    widthOfWidths = number_of_bits(handle, maxWidth);
-    widthOfLengths = number_of_bits(handle, maxLength);
+    if ((ret = number_of_bits(handle, maxWidth, &widthOfWidths)) != GRIB_SUCCESS)
+        goto cleanup;
+    if ((ret = number_of_bits(handle, maxLength, &widthOfLengths)) != GRIB_SUCCESS)
+        goto cleanup;
 
     lengthOfSecondOrderValues = 0;
     for (i = 0; i < numberOfGroups; i++) {
@@ -1091,9 +1128,11 @@ int DataG1SecondOrderGeneralExtendedPacking::pack_double(const double* val, size
     }
 
     if (!context_->no_big_group_split) {
-        grib_split_long_groups(handle, context_, &numberOfGroups, &lengthOfSecondOrderValues,
-                               groupLengths, &widthOfLengths, groupWidths, widthOfWidths,
-                               firstOrderValues, widthOfFirstOrderValues);
+        ret = grib_split_long_groups(handle, context_, &numberOfGroups, &lengthOfSecondOrderValues,
+                                     groupLengths, &widthOfLengths, groupWidths, widthOfWidths,
+                                     firstOrderValues, widthOfFirstOrderValues);
+        if (ret != GRIB_SUCCESS)
+            goto cleanup;
     }
 
     Xp = X + orderOfSPD;
@@ -1246,13 +1285,14 @@ int DataG1SecondOrderGeneralExtendedPacking::pack_double(const double* val, size
     ret = grib_buffer_replace(this, buffer, size, 1, 1);
     if (ret) return ret;
 
+cleanup:
     grib_context_free(context_, buffer);
     grib_context_free(context_, X);
     grib_context_free(context_, groupLengths);
     grib_context_free(context_, groupWidths);
     grib_context_free(context_, firstOrderValues);
 
-    return GRIB_SUCCESS;
+    return ret;
 }
 
 void DataG1SecondOrderGeneralExtendedPacking::destroy(grib_context* context)

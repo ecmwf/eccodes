@@ -221,6 +221,17 @@ if [ $ECCODES_ON_WINDOWS -eq 0 ]; then
     ${tools_dir}/grib_compare -cdata:n -R all=$ALLOWED_ERROR $infile $temp1
 fi
 
+# bitsPerValue too large for the spatial differencing: must fail, not abort
+# ------------------------------------------------------------------------
+${tools_dir}/grib_set -r -s packingType=grid_second_order sample.grib2 $temp1
+grib_check_key_equals $temp1 packingType grid_second_order
+set +e
+${tools_dir}/grib_set -r -s bitsPerValue=63 $temp1 $temp2 > $tempText 2>&1
+status=$?
+set -e
+[ $status -ne 0 ]
+grep -q "Invalid number of bits per value" $tempText
+
 # Second order doesn't have a proper representation for constant fields
 # So we change the packing type to grid_simple
 # ---------------------------------------------------------------------
