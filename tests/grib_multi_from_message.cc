@@ -29,48 +29,51 @@ int main(int argc, char* argv[])
     long level = 0;
     grib_context* c = grib_context_get_default();
     int multi_support = 0;
+    int i = 1;
 
-    if (argc == 3 && !strcmp(argv[1], "-m")) {
+    if (argc > 2 && !strcmp(argv[1], "-m")) {
         grib_multi_support_on(c);
         multi_support = 1;
-        filename = argv[2];
+        i = 2;
     }
-    else if (argc == 2)
-        filename = argv[1];
-    else
+    else if (argc < 2)
         return 1;
 
-    ECCODES_ASSERT(filename);
-    f = fopen(filename, "rb");
-    ECCODES_ASSERT(f);
+    /* Each file is passed to the library as one buffer */
+    for (; i < argc; i++) {
+        filename = argv[i];
+        f = fopen(filename, "rb");
+        ECCODES_ASSERT(f);
 
-    stat(filename, &finfo);
-    fsize = finfo.st_size;
+        stat(filename, &finfo);
+        fsize = finfo.st_size;
 
-    data = (unsigned char*)malloc(fsize);
-    p = data;
-    ECCODES_ASSERT(data);
+        data = (unsigned char*)malloc(fsize);
+        p = data;
+        ECCODES_ASSERT(data);
 
-    if (fread(data, 1, fsize, f) != fsize) {
-        perror(filename);
-        exit(1);
-    }
-    fclose(f);
-    pdata = &data;
-
-    while ((h = grib_handle_new_from_multi_message(c, (void**)pdata, &fsize, &error)) != NULL) {
-        count++;
-        len = 20;
-        GRIB_CHECK(grib_get_string(h, "shortName", shortName, &len), "shortName");
-        GRIB_CHECK(grib_get_long(h, "level", &level), "level");
-        printf("%d %s %ld\n", count, shortName, level);
-        if (!multi_support) {
-            grib_context_free(c, h->buffer->data); /* See grib_handle_delete and grib_buffer_delete */
+        if (fread(data, 1, fsize, f) != fsize) {
+            perror(filename);
+            exit(1);
         }
-        grib_handle_delete(h);
-    }
+        fclose(f);
+        pdata = &data;
 
-    free(p);
+        count = 0;
+        while ((h = grib_handle_new_from_multi_message(c, (void**)pdata, &fsize, &error)) != NULL) {
+            count++;
+            len = 20;
+            GRIB_CHECK(grib_get_string(h, "shortName", shortName, &len), "shortName");
+            GRIB_CHECK(grib_get_long(h, "level", &level), "level");
+            printf("%d %s %ld\n", count, shortName, level);
+            if (!multi_support) {
+                grib_context_free(c, h->buffer->data); /* See grib_handle_delete and grib_buffer_delete */
+            }
+            grib_handle_delete(h);
+        }
+
+        free(p);
+    }
 
     return 0;
 }
