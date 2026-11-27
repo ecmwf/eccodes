@@ -37,6 +37,19 @@ grep -q "pl array" $tempText
 rm -f $tempFilt
 
 
+# Reduced Gaussian: more rows in the pl array than Gaussian latitudes (2N)
+# ------------------------------------------------------------------------
+for sets in "N=8" "N=8,latitudeOfFirstGridPointInDegrees=0"; do
+    ${tools_dir}/grib_set -s $sets $samp_dir/reduced_gg_pl_32_grib2.tmpl $tempGrib
+    set +e
+    ${tools_dir}/grib_get_data $tempGrib > $tempText 2>&1
+    status=$?
+    set -e
+    [ $status -ne 0 ]
+    grep -q "Invalid pl array" $tempText
+done
+
+
 # ECC-1642: badly encoded regular grids
 # -------------------------------------
 ${tools_dir}/grib_set -s Ni=33 $samp_dir/GRIB2.tmpl $tempGrib
