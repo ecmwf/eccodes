@@ -1363,9 +1363,18 @@ static int grib_get_double_elements_(const grib_handle* h, const char* name, con
         return GRIB_OUT_OF_MEMORY;
     }
 
-    err = act->unpack_double(values, &size);
+    /* Decode like grib_get_double_array: all accessors of a repeated key, not just the first */
+    err = grib_get_double_array(h, name, values, &size);
     if (!err) {
+        /* size is now the number of values actually decoded, which can be less than reported above */
         for (j = 0; j < len; j++) {
+            if ((size_t)index_array[j] >= size) {
+                grib_context_log(h->context, GRIB_LOG_ERROR,
+                                 "%s: Index %d is out of range: only %zu values decoded for %s",
+                                 __func__, index_array[j], size, name);
+                err = GRIB_WRONG_ARRAY_SIZE;
+                break;
+            }
             val_array[j] = values[index_array[j]];
         }
     }
