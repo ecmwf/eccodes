@@ -29,10 +29,13 @@ void Group::init(const long len, grib_arguments* arg)
 
     endCharacter_ = s ? s[0] : 0;
 
+    // The group cannot extend beyond the end of the message
+    const size_t maxLength = (size_t)offset_ < buffer->ulength ? buffer->ulength - offset_ : 0;
+
     v = buffer->data + offset_;
     i = 0;
     if (s) {
-        while (*v != endCharacter_ && i <= buffer->ulength) {
+        while (i < maxLength && *v != endCharacter_) {
             if (*v > 126)
                 *v = 32;
             v++;
@@ -40,7 +43,7 @@ void Group::init(const long len, grib_arguments* arg)
         }
     }
     else {
-        while (*v > 32 && *v != 61 && *v < 127 && i <= buffer->ulength) {
+        while (i < maxLength && *v > 32 && *v != 61 && *v < 127) {
             v++;
             i++;
         }
