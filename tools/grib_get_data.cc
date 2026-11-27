@@ -207,6 +207,11 @@ int grib_tool_new_handle_action(grib_runtime_options* options, grib_handle* h)
     GRIB_CHECK(grib_get_long(h, "bitmapPresent", &bitmapPresent), 0);
     if (bitmapPresent) {
         GRIB_CHECK(grib_get_size(h, "bitmap", &bmp_len), 0);
+        /* The bitmap is indexed by grid point below, so it must cover all of them */
+        if (bmp_len < (size_t)numberOfPoints) {
+            fprintf(stderr, "ERROR: Wrong bitmap size %zu (number of points=%ld)\n", bmp_len, numberOfPoints);
+            exit(GRIB_WRONG_BITMAP_SIZE);
+        }
         bitmap = (long*)malloc(bmp_len * sizeof(long));
         GRIB_CHECK(grib_get_long_array(h, "bitmap", bitmap, &bmp_len), 0);
     }
