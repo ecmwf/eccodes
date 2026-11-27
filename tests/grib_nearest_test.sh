@@ -237,5 +237,18 @@ set -e
 grep -q "Key/value not found" $temp
 
 
+# Regular grid: invalid Ni/Nj (inconsistent with numberOfDataPoints, too large or zero)
+sample2=$ECCODES_SAMPLES_PATH/regular_ll_sfc_grib2.tmpl
+for keyval in Ni=17 Ni=2147483648 Nj=2147483648 Ni=4294967294 Nj=0; do
+    ${tools_dir}/grib_set -s $keyval $sample2 $tempGrib
+    set +e
+    ${tools_dir}/grib_ls -l 50,3 $tempGrib > $temp 2>&1
+    status=$?
+    set -e
+    [ $status -ne 0 ]
+    grep -q "Grid description is wrong or inconsistent" $temp
+done
+
+
 # Clean up
 rm -f $temp $tempRef $tempGrib
