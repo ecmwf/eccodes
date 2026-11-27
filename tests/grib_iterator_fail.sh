@@ -57,6 +57,17 @@ set -e
 grep -q "Grid description is wrong or inconsistent" $tempText
 
 
+# Regular Gaussian grid: N too large (2*N does not fit in 32 bits)
+${tools_dir}/grib_set -s N=2147483652 $samp_dir/regular_gg_sfc_grib2.tmpl $tempGrib
+set +e
+${tools_dir}/grib_get_data $tempGrib > $tempText 2>&1
+status=$?
+set -e
+[ $status -ne 0 ]
+grep -q "Invalid grid: N=2147483652" $tempText
+grep -q "Grid description is wrong or inconsistent" $tempText
+
+
 set +e
 ${tools_dir}/grib_ls -s Ni=missing  -j -p latLonValues $data_dir/sample.grib2 > $tempText 2>&1
 status=$?
