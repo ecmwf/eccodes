@@ -32,14 +32,15 @@ int DataG2ShSimplePacking::unpack_double(double* val, size_t* len)
 {
     int err = GRIB_SUCCESS;
 
+    size_t coded_n_vals = 0;
     size_t n_vals = 0;
 
-    if ((err = grib_get_size(get_enclosing_handle(), coded_values_, &n_vals)) != GRIB_SUCCESS)
+    if ((err = grib_get_size(get_enclosing_handle(), coded_values_, &coded_n_vals)) != GRIB_SUCCESS)
         return err;
 
     dirty_ = 0;
 
-    /* n_vals = coded_n_vals+1; */
+    n_vals = coded_n_vals + 1;
 
     if (*len < n_vals) {
         *len = n_vals;
@@ -51,7 +52,7 @@ int DataG2ShSimplePacking::unpack_double(double* val, size_t* len)
 
     val++;
 
-    if ((err = grib_get_double_array_internal(get_enclosing_handle(), coded_values_, val, &n_vals)) != GRIB_SUCCESS)
+    if ((err = grib_get_double_array_internal(get_enclosing_handle(), coded_values_, val, &coded_n_vals)) != GRIB_SUCCESS)
         return err;
 
     *len = n_vals;

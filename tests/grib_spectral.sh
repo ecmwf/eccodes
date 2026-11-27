@@ -102,6 +102,23 @@ ${tools_dir}/grib_ls -jn statistics $tempGrib
 avg=$( ${tools_dir}/grib_get -p avg:i $tempGrib )
 [ $avg -eq 0 ]
 
+# Spectral simple with J=0 has two values (realPartOf00 and one coded value),
+# so the scalar getter must fail instead of writing past its single element
+cat > $tempFilt <<EOF
+    set J=0;
+    set K=0;
+    set M=0;
+    set values = {1.5, 2};
+    assert( numberOfValues == 2 );
+    write;
+EOF
+${tools_dir}/grib_filter -o $tempGrib $tempFilt $tempSimple
+set +e
+${tools_dir}/grib_get -p values $tempGrib > $tempText 2>&1
+status=$?
+set -e
+[ $status -ne 0 ]
+grep -q "Passed array is too small" $tempText
 
 # Clean up
 rm -f $tempSimple $tempFilt $tempGrib $tempText
