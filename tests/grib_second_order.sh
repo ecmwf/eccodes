@@ -116,6 +116,18 @@ status=$?
 set -e
 [ $status -ne 0 ]
 grep -q "numberOfGroups (324) is not equal to the number of rows (323)" $tempText
+# The 'general' and 'row by row' packings can only be decoded.
+# Setting the values converts the message to grid_second_order
+for f in gen.grib row.grib; do
+    ${tools_dir}/grib_copy -r $f $tempGrib1
+    grib_check_key_equals $tempGrib1 packingType grid_second_order
+    ${tools_dir}/grib_compare -c data:n $f $tempGrib1
+
+    ${tools_dir}/grib_set -s scaleValuesBy=2 $f $tempGrib1
+    grib_check_key_equals $tempGrib1 packingType grid_second_order
+    stats=`${tools_dir}/grib_get -F%.0f -p max,min $tempGrib1`
+    [ "$stats" = "721393 698577" ]
+done
 rm -f $tempGrib1
 
 # Test nearest neighbour on second order with a bitmap
