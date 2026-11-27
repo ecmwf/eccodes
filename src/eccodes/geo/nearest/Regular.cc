@@ -76,7 +76,7 @@ int Regular::find(grib_handle* h,
     if (!h_ || (flags & GRIB_NEAREST_SAME_GRID) == 0) {
         double olat = 1.e10, olon = 1.e10;
         int ilat = 0, ilon = 0;
-        long n = 0;
+        long ni = 0, nj = 0;
 
         /* The cached lat/lon tables are rebuilt below.
          * If this fails they must not be reused by a later call with GRIB_NEAREST_SAME_GRID */
@@ -118,31 +118,45 @@ int Regular::find(grib_handle* h,
             /*if(h->context->debug) printf("nearest find: rotated grid: new point=(%g,%g)\n",new_lat,new_lon);*/
         }
 
-        if ((ret = grib_get_long(h, Ni_, &n)) != GRIB_SUCCESS)
+        if ((ret = grib_get_long(h, Ni_, &ni)) != GRIB_SUCCESS)
             return ret;
-        lons_count_ = n;
 
-        if ((ret = grib_get_long(h, Nj_, &n)) != GRIB_SUCCESS)
+        if ((ret = grib_get_long(h, Nj_, &nj)) != GRIB_SUCCESS)
             return ret;
-        lats_count_ = n;
 
-        if (lats_)
-            grib_context_free(c, lats_);
-        lats_ = (double*)grib_context_malloc(c, lats_count_ * sizeof(double));
-        if (!lats_)
-            return GRIB_OUT_OF_MEMORY;
+        /* The counts are stored as 'int' and used as allocation sizes */
+        if (ni < 1 || ni > INT_MAX || nj < 1 || nj > INT_MAX) {
+            grib_context_log(h->context, GRIB_LOG_ERROR, "grib_nearest_regular: Invalid grid: %s=%ld %s=%ld",
+                             Ni_, ni, Nj_, nj);
+            return GRIB_WRONG_GRID;
+        }
 
-        if (lons_)
-            grib_context_free(c, lons_);
-        lons_ = (double*)grib_context_malloc(c, lons_count_ * sizeof(double));
-        if (!lons_)
-            return GRIB_OUT_OF_MEMORY;
-
+        /* Create the iterator first: it checks the grid description is consistent (Ni*Nj vs. number of points).
+         * Only then do we trust Ni and Nj for the sizes of our lat/lon arrays */
         iter = grib_iterator_new(h, GRIB_GEOITERATOR_NO_VALUES, &ret);
         if (ret != GRIB_SUCCESS) {
             grib_context_log(h->context, GRIB_LOG_ERROR, "grib_nearest_regular: Unable to create lat/lon iterator");
             return ret;
         }
+        lons_count_ = ni;
+        lats_count_ = nj;
+
+        if (lats_)
+            grib_context_free(c, lats_);
+        lats_ = (double*)grib_context_malloc(c, lats_count_ * sizeof(double));
+        if (!lats_) {
+            grib_iterator_delete(iter);
+            return GRIB_OUT_OF_MEMORY;
+        }
+
+        if (lons_)
+            grib_context_free(c, lons_);
+        lons_ = (double*)grib_context_malloc(c, lons_count_ * sizeof(double));
+        if (!lons_) {
+            grib_iterator_delete(iter);
+            return GRIB_OUT_OF_MEMORY;
+        }
+
         while (grib_iterator_next(iter, &lat, &lon, NULL)) {
             if (ilat < lats_count_ && olat != lat) {
                 lats_[ilat++] = lat;
