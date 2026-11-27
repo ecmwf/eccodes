@@ -268,6 +268,18 @@ int DataG1SecondOrderGeneralExtendedPacking::unpack(double* dvalues, float* fval
     if ((ret = grib_get_long_internal(handle, orderOfSPD_, &orderOfSPD)) != GRIB_SUCCESS)
         return ret;
 
+    // The first orderOfSPD values are the start values of the spatial differencing.
+    // value_count() does not include them when there are no groups
+    if (orderOfSPD < 0 || orderOfSPD > numberOfValues) {
+        grib_context_log(context_, GRIB_LOG_ERROR,
+                         "%s: Invalid orderOfSPD=%ld (number of values=%ld, number of groups=%ld)",
+                         accessor_type().c_str(), orderOfSPD, numberOfValues, numberOfGroups);
+        grib_context_free(context_, groupWidths);
+        grib_context_free(context_, groupLengths);
+        grib_context_free(context_, firstOrderValues);
+        return GRIB_DECODING_ERROR;
+    }
+
     if (orderOfSPD) {
         size_t nSPD = orderOfSPD + 1;
         SPD = (long*)grib_context_malloc_clear(context_, sizeof(long) * nSPD);
