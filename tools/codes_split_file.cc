@@ -100,6 +100,10 @@ static int split_file(FILE* in, const char* filename, const int nchunks, unsigne
             }
             (*count)++;
         }
+        else {
+            /* A failed read can still return an allocated buffer */
+            grib_context_free(c, mesg);
+        }
     }
     if (verbose) {
         print_num_messages_written(ofilename, num_msg - 1);
