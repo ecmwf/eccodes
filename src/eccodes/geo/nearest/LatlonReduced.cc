@@ -105,6 +105,10 @@ int LatlonReduced::find_global(grib_handle* h,
         double olat = 1.e10;
         long n = 0;
 
+        h_ = NULL; /* Nothing to reuse until lats_ and lons_ have been rebuilt */
+        /* j_, k_ and distances_ refer to the lats_ and lons_ being replaced: compute them again */
+        if (distances_) grib_context_free(h->context, distances_);
+        distances_ = NULL;
         ilat = 0;
         ilon = 0;
         if (grib_is_missing(h, Nj_, &ret)) {
@@ -134,10 +138,24 @@ int LatlonReduced::find_global(grib_handle* h,
                 lats_[ilat++] = lat;
                 olat = lat;
             }
+            if ((size_t)ilon >= values_count_) {
+                /* The iterator was created without the values so the Grid Section was not checked against the Data Section */
+                grib_context_log(h->context, GRIB_LOG_ERROR,
+                                 "grib_nearest_latlon_reduced: Grid has more points than size(%s)=%zu", values_key_, values_count_);
+                grib_iterator_delete(iter);
+                return GRIB_WRONG_GRID;
+            }
             lons_[ilon++] = lon;
         }
         lats_count_ = ilat;
+        lons_count_ = ilon;
         grib_iterator_delete(iter);
+        if ((size_t)ilon != values_count_) {
+            /* Fewer points than allocated: the rest of lons_ was never set */
+            grib_context_log(h->context, GRIB_LOG_ERROR,
+                             "grib_nearest_latlon_reduced: Grid has %d points but size(%s)=%zu", ilon, values_key_, values_count_);
+            return GRIB_WRONG_GRID;
+        }
     }
     h_ = h;
 
@@ -173,6 +191,16 @@ int LatlonReduced::find_global(grib_handle* h,
         pla = (long*)grib_context_malloc(h->context, plsize * sizeof(long));
         if (!pla) return GRIB_OUT_OF_MEMORY;
         if ((ret = grib_get_long_array(h, pl_, pla, &plsize)) != GRIB_SUCCESS) return ret;
+
+        /* The rows are located in lons_ by summing the pl entries, so they must add up to what was stored */
+        const size_t sum_pl = sum_of_pl_array(pla, plsize);
+        if (sum_pl != (size_t)lons_count_) {
+            grib_context_log(h->context, GRIB_LOG_ERROR,
+                             "grib_nearest_latlon_reduced: Sum of %s (%zu) != number of grid points (%d)", pl_, sum_pl, lons_count_);
+            grib_context_free(h->context, pla);
+            h_ = NULL; /* Do not reuse lats_ and lons_ (GRIB_NEAREST_SAME_GRID) */
+            return GRIB_WRONG_GRID;
+        }
 
         pl = pla;
         while ((*pl) == 0) {
