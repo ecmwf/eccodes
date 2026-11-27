@@ -1408,7 +1408,7 @@ void grib_tools_write_message(grib_runtime_options* options, grib_handle* h)
         exit(err);
     }
 
-    err = grib_recompose_name(h, NULL, options->outfile->name, filename, sizeof(filename), 0);
+    err = grib_recompose_output_filename(h, options->outfile->name, filename, sizeof(filename));
     if (err) {
         grib_context_log(h->context, GRIB_LOG_ERROR, "unable to compose output file name from '%s'\n", options->outfile->name);
         exit(err);

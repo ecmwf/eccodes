@@ -59,17 +59,17 @@ int Write::execute(grib_handle* h)
     }
 
     if (strlen(name2_) != 0) {
-        err = grib_recompose_name(h, NULL, name2_, string, sizeof(string), 0);
+        err = grib_recompose_output_filename(h, name2_, string, sizeof(string));
         if (err)
             return err;
         filename = string;
     }
     else {
         if (context_->outfilename) {
-            filename = context_->outfilename;
-            err = grib_recompose_name(h, NULL, context_->outfilename, string, sizeof(string), 0);
-            if (!err)
-                filename = string;
+            err = grib_recompose_output_filename(h, context_->outfilename, string, sizeof(string));
+            if (err != GRIB_SUCCESS)
+                return err;
+            filename = string;
         }
         else {
             filename = "filter.out";
