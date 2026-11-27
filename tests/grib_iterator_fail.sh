@@ -81,6 +81,25 @@ grep -q "Invalid grid: N=2147483652" $tempText
 grep -q "Grid description is wrong or inconsistent" $tempText
 
 
+# Regular Gaussian: first latitude north of all the Gaussian latitudes
+${tools_dir}/grib_set -s latitudeOfFirstGridPointInDegrees=90 $samp_dir/regular_gg_sfc_grib2.tmpl $tempGrib
+set +e
+${tools_dir}/grib_get_data $tempGrib > $tempText 2>&1
+status=$?
+set -e
+[ $status -ne 0 ]
+grep -q "Failed to find index for latitude" $tempText
+
+# Regular Gaussian: first latitude south of all the Gaussian latitudes
+${tools_dir}/grib_set -s latitudeOfFirstGridPointInDegrees=-90 $samp_dir/regular_gg_sfc_grib2.tmpl $tempGrib
+set +e
+${tools_dir}/grib_get_data $tempGrib > $tempText 2>&1
+status=$?
+set -e
+[ $status -ne 0 ]
+grep -q "Failed to find index for latitude" $tempText
+
+
 set +e
 ${tools_dir}/grib_ls -s Ni=missing  -j -p latLonValues $data_dir/sample.grib2 > $tempText 2>&1
 status=$?
