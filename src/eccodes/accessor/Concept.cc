@@ -457,7 +457,8 @@ static int grib_concept_apply(grib_accessor* a, const char* name)
     grib_action* act = a->creator_;
     const int nofail = action_concept_get_nofail(a);
 
-    DEBUG_ASSERT(concepts);
+    if (!concepts)
+        return nofail ? GRIB_SUCCESS : GRIB_CONCEPT_NO_MATCH;
 
     c = (grib_concept_value*)grib_trie_get(concepts->index, name);
 

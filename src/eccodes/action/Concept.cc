@@ -135,19 +135,32 @@ grib_concept_value* Concept::get_concept_impl(grib_handle* h)
         grib_recompose_name(h, NULL, buf, local, sizeof(local), 1);
     }
 
-    snprintf(key, keyLen, "%s%s", master, local);
+    // Only the files which exist may identify an entry in the cache of concepts.
+    // The names depend on the contents of the message (e.g. the centre), so the number
+    // of names without a file is not limited by the definitions
+    char* fullLocal = *local ? grib_context_full_defs_path(context, local) : NULL;
+    full = grib_context_full_defs_path(context, master);
+    if (!full && !fullLocal) {
+        // ECC-2073: Do not fail if top-level concept file is not there
+        grib_context_log(context, GRIB_LOG_DEBUG,
+                         "unable to find definition file %s in %s:%s\nDefinition files path=\"%s\"",
+                         basename, master, local, context->grib_definition_files_path);
+        return NULL;
+    }
+
+    snprintf(key, keyLen, "%s%s", full ? master : "", fullLocal ? local : "");
 
     int id = grib_itrie_get_id(h->context->concepts_index, key);
+    if (id < 0)
+        return NULL;  // The cache is full
     if ((c = h->context->concepts[id]) != NULL)
         return c;
 
-    if (*local && (full = grib_context_full_defs_path(context, local)) != NULL) {
-        c = grib_parse_concept_file(context, full);
+    if (fullLocal) {
+        c = grib_parse_concept_file(context, fullLocal);
         grib_context_log(h->context, GRIB_LOG_DEBUG,
-                         "Loading concept %s from %s", name_, full);
+                         "Loading concept %s from %s", name_, fullLocal);
     }
-
-    full = grib_context_full_defs_path(context, master);
 
     if (c) {
         grib_concept_value* last = c;
@@ -159,13 +172,6 @@ grib_concept_value* Concept::get_concept_impl(grib_handle* h)
     }
     else if (full) {
         c = grib_parse_concept_file(context, full);
-    }
-    else {
-        // ECC-2073: Do not fail if top-level concept file is not there
-        grib_context_log(context, GRIB_LOG_DEBUG,
-                         "unable to find definition file %s in %s:%s\nDefinition files path=\"%s\"",
-                         basename, master, local, context->grib_definition_files_path);
-        return NULL;
     }
 
     if (full) {

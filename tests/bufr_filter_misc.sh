@@ -1279,6 +1279,12 @@ EOF
 result=$(${tools_dir}/codes_bufr_filter $fRules $f)
 [ "$result" = '4004 4005' ]
 
+# Many centres without local tables: they must share one entry of the hash_array cache
+awk 'BEGIN { for (c = 1000; c < 3300; c++) printf "set bufrHeaderCentre=%d; write;\n", c }' > $fRules
+${tools_dir}/codes_bufr_filter -o $tempBufr $fRules $f
+${tools_dir}/bufr_dump -p $tempBufr > /dev/null
+rm -f $tempBufr
+
 
 # Clean up
 rm -f ${f}.log ${f}.log.ref ${f}.out $fLog $fRules
