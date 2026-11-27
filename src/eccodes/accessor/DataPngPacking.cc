@@ -380,7 +380,7 @@ int DataPngPacking::pack_double(const double* val, size_t* len)
         height = 1;
     }
 
-    if (width * height != *len) {
+    if ((size_t)width * height != *len) {
         grib_context_log(context_, GRIB_LOG_ERROR,
                          "%s %s: width=%ld height=%ld len=%ld. width*height should equal len!",
                          accessor_type().c_str(), __func__, (long)width, (long)height, (long)*len);
@@ -527,7 +527,7 @@ int DataPngPacking::pack_double(const double* val, size_t* len)
     }
 
     for (j = 0; j < height; j++)
-        rows[j] = &encoded[j * width * bytes];
+        rows[j] = &encoded[(size_t)j * width * bytes];
 
     png_set_rows(png, info, rows);
 
