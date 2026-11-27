@@ -531,6 +531,13 @@ referenceValue=270.47
 EOF
 diff $tempRef $tempOut
 
+# Repeated key read as a different type: every entry must be decoded
+# -------------------------------------------------------------------
+input=$ECCODES_SAMPLES_PATH/GRIB2.tmpl
+echo 'print "[sectionPosition:i]";' | ${tools_dir}/grib_filter - $input > $tempRef
+echo 'print "[sectionPosition:d]";' | ${tools_dir}/grib_filter - $input > $tempOut
+diff $tempRef $tempOut
+
 # Clean up
 rm -f $tempGrib $tempFilt $tempOut $tempRef
 rm -f ${data_dir}/formatint.rules ${data_dir}/binop.rules
