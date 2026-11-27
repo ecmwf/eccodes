@@ -38,6 +38,15 @@ grep -q "Inconsistent numbers" $tempText
 input_complex=$ECCODES_SAMPLES_PATH/sh_ml_grib1.tmpl
 ${tools_dir}/grib_set  -s Nassigned=1 $input_complex $tempGrib
 
+# GRIB1: J, K and M which match no known truncation. numberOfValues must fail (was -1)
+${tools_dir}/grib_set -s J=20 $input_complex $tempGrib
+set +e
+${tools_dir}/grib_get -p numberOfValues $tempGrib > $tempText 2>&1
+status=$?
+set -e
+[ $status -ne 0 ]
+grep -q "Spectral Truncation Type Unknown" $tempText
+
 # Encode a spectral sample starting from GRIB2.tmpl
 inputs="$ECCODES_SAMPLES_PATH/GRIB2.tmpl $ECCODES_SAMPLES_PATH/reduced_gg_pl_32_grib2.tmpl"
 cat > $tempFilt <<EOF
