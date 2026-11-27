@@ -40,6 +40,7 @@ grib_accessor* BufrStringValues::get_accessor()
 int BufrStringValues::unpack_string_array(char** buffer, size_t* len)
 {
     grib_context* c = context_;
+    int err = 0;
     grib_vsarray* stringValues = NULL;
     size_t l = 0, tl;
     size_t i, j, n = 0;
@@ -49,7 +50,9 @@ int BufrStringValues::unpack_string_array(char** buffer, size_t* len)
     if (!data)
         return GRIB_NOT_FOUND;
 
-    stringValues = data->accessor_bufr_data_array_get_stringValues();
+    stringValues = data->accessor_bufr_data_array_get_stringValues(&err);
+    if (err)
+        return err;
 
     n = grib_vsarray_used_size(stringValues);
 

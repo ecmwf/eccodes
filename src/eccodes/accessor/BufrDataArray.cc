@@ -316,13 +316,17 @@ int BufrDataArray::pack_long(const long* /*val*/, size_t* /*len*/)
 
 int BufrDataArray::pack_double(const double* /*val*/, size_t* /*len*/)
 {
+    if (decode_error_)
+        return decode_error_; /* The decoding failed: there are no values to encode */
     do_decode_ = 1;
     return process_elements(PROCESS_ENCODE, 0, 0, 0);
 }
 
-grib_vsarray* BufrDataArray::accessor_bufr_data_array_get_stringValues()
+grib_vsarray* BufrDataArray::accessor_bufr_data_array_get_stringValues(int* err)
 {
-    process_elements(PROCESS_DECODE, 0, 0, 0);
+    *err = process_elements(PROCESS_DECODE, 0, 0, 0);
+    if (*err)
+        return NULL;
     return stringValues_;
 }
 
@@ -2715,6 +2719,19 @@ static int set_to_missing_if_out_of_range(grib_handle* h)
 
 int BufrDataArray::process_elements(int flag, long onlySubset, long startSubset, long endSubset)
 {
+    if (flag != PROCESS_DECODE)
+        return process_elements_helper(flag, onlySubset, startSubset, endSubset);
+
+    /* The data section is decoded only once. If that failed, the arrays of values
+     * are incomplete and must not be used, so keep returning the error */
+    if (do_decode_)
+        decode_error_ = process_elements_helper(flag, onlySubset, startSubset, endSubset);
+
+    return decode_error_;
+}
+
+int BufrDataArray::process_elements_helper(int flag, long onlySubset, long startSubset, long endSubset)
+{
     int err = 0;
     long d;
     long nReps[MAX_NESTED_REPLICATIONS] = { 0 };
@@ -2771,6 +2788,7 @@ int BufrDataArray::process_elements(int flag, long onlySubset, long startSubset,
             decoding = 0;
             do_clean = 1;
             do_decode_ = 1;
+            decode_error_ = 0;
             set_to_missing_if_out_of_range_ = set_to_missing_if_out_of_range(h);
             pos = 0;
             codec_element = &encode_new_element;
