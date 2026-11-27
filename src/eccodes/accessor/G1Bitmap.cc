@@ -61,20 +61,30 @@ int G1Bitmap::pack_double(const double* val, size_t* len)
 
 int G1Bitmap::value_count(long* count)
 {
-    long tlen;
+    long tlen = 0;
     int err = 0;
 
-    if ((err = grib_get_long_internal(get_enclosing_handle(), unusedBits_, &tlen)) != GRIB_SUCCESS)
+    *count = 0;
+    if ((err = grib_get_long_internal(get_enclosing_handle(), unusedBits_, &tlen)) != GRIB_SUCCESS) {
         grib_context_log(context_, GRIB_LOG_ERROR, "grib_accessor_bitmap.value_count : cannot get %s err=%d", unusedBits_, err);
+        return err;
+    }
+
+    // The number of unused bits comes from the message: it cannot exceed the size of the bitmap
+    if (tlen < 0 || tlen > length_ * 8) {
+        grib_context_log(context_, GRIB_LOG_ERROR, "%s: Invalid %s=%ld (size of %s is %ld bits)",
+                         accessor_type().c_str(), unusedBits_, tlen, name_, length_ * 8);
+        return GRIB_DECODING_ERROR;
+    }
 
     *count = (length_ * 8) - tlen;
-    return err;
+    return GRIB_SUCCESS;
 }
 
 int G1Bitmap::unpack_bytes(unsigned char* val, size_t* len)
 {
     unsigned char* buf = get_enclosing_handle()->buffer->data;
-    long tlen;
+    long tlen = 0;
     int err = 0;
     long length = byte_count();
     long offset = byte_offset();
@@ -84,9 +94,18 @@ int G1Bitmap::unpack_bytes(unsigned char* val, size_t* len)
         return GRIB_ARRAY_TOO_SMALL;
     }
 
-    if ((err = grib_get_long_internal(get_enclosing_handle(), unusedBits_, &tlen)) != GRIB_SUCCESS)
+    if ((err = grib_get_long_internal(get_enclosing_handle(), unusedBits_, &tlen)) != GRIB_SUCCESS) {
         grib_context_log(context_, GRIB_LOG_ERROR,
                          "grib_accessor_bitmap.unpack_bytes : cannot get %s err=%d", unusedBits_, err);
+        return err;
+    }
+
+    // The number of unused bits comes from the message: it cannot exceed the size of the bitmap
+    if (tlen < 0 || tlen > length * 8) {
+        grib_context_log(context_, GRIB_LOG_ERROR, "%s: Invalid %s=%ld (size of %s is %ld bits)",
+                         accessor_type().c_str(), unusedBits_, tlen, name_, length * 8);
+        return GRIB_DECODING_ERROR;
+    }
 
     length -= tlen / 8;
     memcpy(val, buf + offset, length);

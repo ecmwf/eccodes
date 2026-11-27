@@ -371,8 +371,10 @@ int grib_accessors_list_print(grib_handle* h, grib_accessors_list* al, const cha
             replen = a->length_;
             bval = (unsigned char*)grib_context_malloc(h->context, replen * sizeof(unsigned char));
             ret = al->accessor->unpack_bytes(bval, &replen);
-            for (j = 0; j < replen; j++) {
-                fprintf(out, "%02x", bval[j]);
+            if (ret == GRIB_SUCCESS) {
+                for (j = 0; j < replen; j++) {
+                    fprintf(out, "%02x", bval[j]);
+                }
             }
             grib_context_free(h->context, bval);
             *newline = 1;
