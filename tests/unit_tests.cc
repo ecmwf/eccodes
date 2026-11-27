@@ -476,6 +476,30 @@ static void test_gts_header_mode()
     ECCODES_ASSERT(c->gts_header_on == 0);
 }
 
+static void test_metar_without_end_mark()
+{
+    // A METAR report passed in memory without its final '=': decoding must not go beyond the message
+    printf("Running %s ...\n", __func__);
+
+    const char* report = "METAR LQMO 021350Z 35003KT 9999 FEW030 12/10 Q1013 RMK SLP134";
+    const size_t len = strlen(report);
+    std::vector<unsigned char> buf(2 * len + 2, 0xFF);
+    memcpy(buf.data(), report, len);
+
+    grib_handle* h = grib_handle_new_from_message(NULL, buf.data(), len);
+    ECCODES_ASSERT(h);
+    for (size_t i = len; i < buf.size(); i++) {
+        ECCODES_ASSERT(buf[i] == 0xFF);
+    }
+
+    char remark[32] = { 0 };
+    size_t slen = sizeof(remark);
+    ECCODES_ASSERT(CODES_SUCCESS == codes_get_string(h, "remark", remark, &slen));
+    ECCODES_ASSERT(STR_EQUAL(remark, "SLP134"));
+
+    codes_handle_delete(h);
+}
+
 static void test_data_quality_checks()
 {
     grib_context* c = grib_context_get_default();
@@ -1244,6 +1268,7 @@ int main(int /*argc*/, char** argv)
     test_get_build_date();
     test_gribex_mode();
     test_gts_header_mode();
+    test_metar_without_end_mark();
     test_bufr_multi_element_constant_arrays();
     test_data_quality_checks();
     test_edition_change_missing_value();

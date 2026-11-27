@@ -17,9 +17,11 @@ void NonAlpha::init(const long len, grib_arguments* arg)
 {
     Gen::init(len, arg);
     const grib_buffer* buffer = this->get_enclosing_handle()->buffer;
+    // The separator cannot extend beyond the end of the message
+    const size_t maxLength = (size_t)offset_ < buffer->ulength ? buffer->ulength - offset_ : 0;
     unsigned char* v = buffer->data + offset_;
     size_t i = 0;
-    while ((*v < 33 || *v > 126) && i <= buffer->ulength) {
+    while (i < maxLength && (*v < 33 || *v > 126)) {
         v++;
         i++;
     }
