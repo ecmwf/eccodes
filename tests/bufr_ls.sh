@@ -56,6 +56,17 @@ set -e
 cat $fTmp
 grep -q "Passed array is too small" $fTmp
 
+# Array key as string. Compressed and uncompressed data
+for f1 in aaen_55.bufr syno_1.bufr; do
+    set +e
+    ${tools_dir}/bufr_ls -p numericValues:s $f1 >$fTmp 2>&1
+    status=$?
+    set -e
+    [ $status -ne 0 ]
+    cat $fTmp
+    grep -q "Passed array is too small" $fTmp
+done
+
 
 # ------------------------
 # Test setting header key
