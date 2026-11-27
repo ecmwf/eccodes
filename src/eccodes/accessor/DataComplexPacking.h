@@ -29,6 +29,8 @@ public:
     int pack_double(const double* val, size_t* len) override;
     int unpack_double(double* val, size_t* len) override;
     int unpack_float(float* val, size_t* len) override;
+    int unpack_double_element(size_t i, double* val) override;
+    int unpack_double_element_set(const size_t* index_array, size_t len, double* val_array) override;
     int value_count(long*) override;
     void init(const long, grib_arguments*) override;
 

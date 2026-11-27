@@ -892,4 +892,15 @@ int DataComplexPacking::unpack_float(float* val, size_t* len)
     return GRIB_SUCCESS;
 }
 
+// The versions in the parent class decode simple packing, not the spectral coefficients
+int DataComplexPacking::unpack_double_element(size_t idx, double* val)
+{
+    return unpack_double_element_set(&idx, 1, val);
+}
+
+int DataComplexPacking::unpack_double_element_set(const size_t* index_array, size_t len, double* val_array)
+{
+    return unpack_double_element_set_from_array(index_array, len, val_array);
+}
+
 }  // namespace eccodes::accessor
