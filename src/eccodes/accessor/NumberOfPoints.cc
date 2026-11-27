@@ -56,6 +56,13 @@ int NumberOfPoints::unpack_long(long* val, size_t* /*len*/)
         return GRIB_GEOCALCULUS_PROBLEM;
     }
 
+    // Some dimensions are signed (e.g., GRIB1 Mercator). Two negative ones must not give a valid-looking count
+    if (ni < 0 || nj < 0) {
+        grib_context_log(c, GRIB_LOG_ERROR, "grib_accessor_number_of_points: Keys %s and %s cannot be negative! (%ld, %ld)",
+                         ni_, nj_, ni, nj);
+        return GRIB_GEOCALCULUS_PROBLEM;
+    }
+
     if (plpresent) {
         /*reduced*/
         plsize = nj;
