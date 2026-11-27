@@ -477,6 +477,11 @@ int grib_tool_new_handle_action(grib_runtime_options* options, grib_handle* h)
                     }
                 }
                 data = dynamic_cast<eccodes::accessor::BufrDataArray*>(grib_find_accessor(h, "numericValues"));
+                if (!data) {
+                    /* The data section keys were not created e.g., section 4 extends beyond the end of the message.
+                     * The failed unpack has been reported above and there is nothing to dump */
+                    break;
+                }
                 al = data->accessor_bufr_data_array_get_dataAccessors();
                 options->dump_flags = GRIB_DUMP_FLAG_ALL_ATTRIBUTES;
                 codes_dump_bufr_flat(al, h, stdout, options->dump_mode, options->dump_flags, 0);

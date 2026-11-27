@@ -94,6 +94,19 @@ status=$?
 set -e
 [ $status -ne 0 ]
 grep -q "Invalid numberOfSubsets" $temp
+# Length of section 4 extends beyond the end of the message.
+# With -f the flat JSON dump should report the error and carry on with the next message
+offset=`${tools_dir}/bufr_get -p offsetSection4 $input`
+head -c $offset $input > $tempBufr
+printf '\377\377\377' >> $tempBufr
+tail -c +`expr $offset + 4` $input >> $tempBufr
+set +e
+${tools_dir}/bufr_dump -jf -f $tempBufr $input > $temp 2>&1
+status=$?
+set -e
+[ $status -ne 0 ]
+grep -q "unable to unpack data section" $temp
+grep -q "subsetNumber" $temp
 
 export ECCODES_BUFR_MULTI_ELEMENT_CONSTANT_ARRAYS=1
 set +e
