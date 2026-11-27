@@ -578,6 +578,12 @@ static int determine_product_kind(grib_handle* h, ProductKind* prod_kind)
     err = grib_get_length(h, "identifier", &len);
     if (!err) {
         char id_str[64] = { 0 };
+        if (len > sizeof(id_str)) {
+            /* Too long to be one of the known identifiers e.g., the first group of a malformed METAR */
+            *prod_kind = PRODUCT_ANY;
+            return GRIB_SUCCESS;
+        }
+        len = sizeof(id_str); /* The size of our buffer, not of the key's value */
         err = grib_get_string(h, "identifier", id_str, &len);
         if (grib_inline_strcmp(id_str, "GRIB") == 0)
             *prod_kind = PRODUCT_GRIB;
