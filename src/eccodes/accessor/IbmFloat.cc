@@ -9,6 +9,7 @@
  */
 
 #include "IbmFloat.h"
+#include "grib_ibmfloat.h"
 
 namespace eccodes::accessor
 {
@@ -76,6 +77,17 @@ int IbmFloat::pack_double(const double* val, size_t* len)
         grib_context_log(context_, GRIB_LOG_ERROR, "Wrong size for %s, it packs at least 1 value", name_);
         *len = 0;
         return GRIB_ARRAY_TOO_SMALL;
+    }
+
+    /* grib_ibm_to_long cannot report an error (it asserts), so check the range here */
+    for (i = 0; i < rlen; i++) {
+        if (fabs(val[i]) > IbmTable::vmax) {
+            grib_context_log(context_, GRIB_LOG_ERROR,
+                             "Key \"%s\": Trying to encode value of %g but the maximum allowable value is %g (IBM float)",
+                             name_, val[i], IbmTable::vmax);
+            *len = 0;
+            return GRIB_ENCODING_ERROR;
+        }
     }
 
     if (rlen == 1) {
