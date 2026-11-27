@@ -134,6 +134,23 @@ val=`${tools_dir}/bufr_get -s unpack=1 -p heightOfStationGroundAboveMeanSeaLevel
 [ "$val" = "-415" ]
 
 
+#
+# An operator (not a Table B element) between 203YYY and 203255 has no data element
+# ----------------------------------------------------------------------------------
+for compressed in 0 1; do
+    cat > $tempFilt <<EOF
+  set compressedData = $compressed;
+  set inputOverriddenReferenceValues = { 1 };
+  set unexpandedDescriptors = { 203008, 205001, 203255, 5001 };
+  set latitude = 10;
+  set pack = 1;
+  write;
+EOF
+    ${tools_dir}/codes_bufr_filter -o $tempBufr $tempFilt $sample_bufr4
+    val=`${tools_dir}/bufr_get -s unpack=1 -p latitude $tempBufr`
+    [ "$val" = "10" ]
+done
+
 
 # Clean up
 rm -f $tempBufr $tempFilt $tempText

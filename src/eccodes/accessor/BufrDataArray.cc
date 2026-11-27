@@ -2865,13 +2865,12 @@ int BufrDataArray::process_elements(int flag, long onlySubset, long startSubset,
         depth = 0;
 
         for (i = 0; i < numberOfDescriptors; i++) {
-            bool op203_definition_phase = false;
+            /* Operator 203YYY: in the definition phase codec_element only handles a new reference value, so there is no data element */
+            const bool op203_definition_phase = (change_ref_value_operand_ > 0 && change_ref_value_operand_ != 255);
             if (c->debug) grib_context_log(c, GRIB_LOG_DEBUG, "BUFR data processing: elementNumber=%ld code=%6.6ld", icount++, descriptors[i]->code);
             switch (descriptors[i]->F) {
                 case 0:
                     /* Table B element */
-                    op203_definition_phase = (change_ref_value_operand_ > 0 && change_ref_value_operand_ != 255);
-
                     if (flag != PROCESS_ENCODE) {
                         if (!op203_definition_phase)
                             grib_iarray_push(elementsDescriptorsIndex, i);
@@ -2967,6 +2966,8 @@ int BufrDataArray::process_elements(int flag, long onlySubset, long startSubset,
                             bd_signify.type = BUFR_DESCRIPTOR_TYPE_STRING;
                             err = codec_element(c, this, iss, buffer, data, &pos, i, &bd_signify, elementIndex, dval, sval);
                             if (err) return err;
+                            if (op203_definition_phase)
+                                break;
                             if (flag != PROCESS_ENCODE)
                                 grib_iarray_push(elementsDescriptorsIndex, i);
                             elementIndex++;
@@ -3019,6 +3020,8 @@ int BufrDataArray::process_elements(int flag, long onlySubset, long startSubset,
                                 }
                                 err = codec_element(c, this, iss, buffer, data, &pos, index, 0, elementIndex, dval, sval);
                                 if (err) return err;
+                                if (op203_definition_phase)
+                                    break;
                                 /* expanded_ ->v[index] */
                                 if (flag != PROCESS_ENCODE)
                                     grib_iarray_push(elementsDescriptorsIndex, i);
@@ -3042,6 +3045,8 @@ int BufrDataArray::process_elements(int flag, long onlySubset, long startSubset,
                                 }
                                 err = codec_element(c, this, iss, buffer, data, &pos, index, 0, elementIndex, dval, sval);
                                 if (err) return err;
+                                if (op203_definition_phase)
+                                    break;
                                 /* expanded_ ->v[index] */
                                 if (flag != PROCESS_ENCODE)
                                     grib_iarray_push(elementsDescriptorsIndex, i);
@@ -3084,6 +3089,8 @@ int BufrDataArray::process_elements(int flag, long onlySubset, long startSubset,
                                 err = codec_element(c, this, iss, buffer, data, &pos, index, bd, elementIndex, dval, sval);
                                 grib_bufr_descriptor_delete(bd);
                                 if (err) return err;
+                                if (op203_definition_phase)
+                                    break;
                                 /* expanded_ ->v[index] */
                                 if (flag != PROCESS_ENCODE)
                                     grib_iarray_push(elementsDescriptorsIndex, i);
@@ -3148,6 +3155,8 @@ int BufrDataArray::process_elements(int flag, long onlySubset, long startSubset,
                     if (descriptors[i]->X == 99 && descriptors[i]->Y == 999) {
                         err = codec_element(c, this, iss, buffer, data, &pos, i, 0, elementIndex, dval, sval);
                         if (err) return err;
+                        if (op203_definition_phase)
+                            break;
                         if (flag != PROCESS_ENCODE)
                             grib_iarray_push(elementsDescriptorsIndex, i);
                         elementIndex++;
