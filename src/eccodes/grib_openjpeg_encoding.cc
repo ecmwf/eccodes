@@ -153,7 +153,6 @@ int grib_openjpeg_decode(grib_context* c, unsigned char* buf, const size_t* bufl
     opj_event_mgr_t event_mgr = { 0 };    /* event manager */
     opj_cio_t* cio = NULL;
     opj_image_t* image = NULL;
-    opj_image_comp_t comp = { 0 };
 
     /* set decoding parameters to default values */
     opj_set_default_decoder_parameters(&parameters);
@@ -199,10 +198,14 @@ int grib_openjpeg_decode(grib_context* c, unsigned char* buf, const size_t* bufl
         goto cleanup;
     }
 
-    ECCODES_ASSERT(image->comps[0].sgnd == 0);
-    ECCODES_ASSERT(comp.prec <= sizeof(image->comps[0].data[0]) * 8 - 1); /* BR: -1 because I don't know what happens if the sign bit is set */
-
-    ECCODES_ASSERT(image->comps[0].prec < sizeof(mask) * 8 - 1);
+    /* The signedness and precision come from the codestream (SIZ marker), i.e. from the message */
+    if ((image->comps[0].sgnd != 0) ||
+        (image->comps[0].prec > sizeof(image->comps[0].data[0]) * 8 - 1)) { /* BR: -1 because I don't know what happens if the sign bit is set */
+        grib_context_log(c, GRIB_LOG_ERROR, "openjpeg: unsupported image component (signed=%d, precision=%d)",
+                         (int)image->comps[0].sgnd, (int)image->comps[0].prec);
+        err = GRIB_DECODING_ERROR;
+        goto cleanup;
+    }
 
     data = image->comps[0].data;
     mask = (1UL << image->comps[0].prec) - 1;
@@ -469,7 +472,6 @@ int grib_openjpeg_decode(grib_context* c, unsigned char* buf, const size_t* bufl
     opj_memory_stream mstream;
     opj_image_t* image = NULL;
     opj_codec_t* codec = NULL;
-    opj_image_comp_t comp = { 0 };
 
     /* set decoding parameters to default values */
     opj_set_default_decoder_parameters(&parameters);
@@ -523,10 +525,14 @@ int grib_openjpeg_decode(grib_context* c, unsigned char* buf, const size_t* bufl
         goto cleanup;
     }
 
-    ECCODES_ASSERT(image->comps[0].sgnd == 0);
-    ECCODES_ASSERT(comp.prec <= sizeof(image->comps[0].data[0]) * 8 - 1); /* BR: -1 because I don't know what happens if the sign bit is set */
-
-    ECCODES_ASSERT(image->comps[0].prec < sizeof(mask) * 8 - 1);
+    /* The signedness and precision come from the codestream (SIZ marker), i.e. from the message */
+    if ((image->comps[0].sgnd != 0) ||
+        (image->comps[0].prec > sizeof(image->comps[0].data[0]) * 8 - 1)) { /* BR: -1 because I don't know what happens if the sign bit is set */
+        grib_context_log(c, GRIB_LOG_ERROR, "openjpeg: unsupported image component (signed=%d, precision=%d)",
+                         (int)image->comps[0].sgnd, (int)image->comps[0].prec);
+        err = GRIB_DECODING_ERROR;
+        goto cleanup;
+    }
 
     data = image->comps[0].data;
     mask = (1UL << image->comps[0].prec) - 1;
