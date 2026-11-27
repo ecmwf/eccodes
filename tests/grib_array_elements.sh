@@ -23,6 +23,8 @@ done
 # Coded values of various packings (the index must be checked against their number)
 temp=temp.grib_array_elements.grib
 files="boustrophedonic.grib1 constant_width_bitmap.grib gen_ext_spd_2.grib"
+# grid_second_order (general extended)
+files="$files gen_ext.grib gen_ext_spd_3.grib gen_ext_boust.grib"
 for f in $files; do
     $EXEC ${test_dir}/grib_array_elements ${data_dir}/$f values
 done
