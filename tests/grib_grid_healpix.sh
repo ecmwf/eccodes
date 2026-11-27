@@ -176,6 +176,18 @@ set -e
 [ $status -ne 0 ]
 grep -q "Nside must be greater than zero" $tempLog
 
+# Nside so large that 12*Nside*Nside overflows 64 bits: 12 * 3037000500^2 = 6 * 2^64 + 1745690304
+input=$ECCODES_SAMPLES_PATH/GRIB2.tmpl
+${tools_dir}/grib_set -s \
+  gridType=healpix,longitudeOfFirstGridPointInDegrees=45,Nside=3037000500,orderingConvention=ring,numberOfDataPoints=1745690304,numberOfValues=1745690304 \
+  $input $tempGrib
+result=$( ${tools_dir}/grib_get -p isMessageValid $tempGrib 2>$tempLog )
+[ "$result" = "0" ]
+if [ "${HAVE_ECKIT_GEO:-0}" -ne 1 ] || [ "${ECCODES_ECKIT_GEO:-0}" -eq 0 ]; then
+    # ecCodes native geoiterator (eckit::geo reports the error with its own message)
+    grep -q "Wrong number of points" $tempLog
+fi
+
 
 # Clean up
 rm -f $tempFilt $tempGrib $tempLog $tempOut $tempRef
