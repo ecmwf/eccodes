@@ -108,18 +108,33 @@ int DataG1SecondOrderGeneralExtendedPacking::value_count(long* count)
     if (numberOfGroups == 0)
         return 0;
 
+    err = grib_get_long(get_enclosing_handle(), orderOfSPD_, &orderOfSPD);
+    if (err)
+        return err;
+
     groupLengths = (long*)grib_context_malloc_clear(context_, sizeof(long) * numberOfGroups);
     ngroups = numberOfGroups;
     err = grib_get_long_array(get_enclosing_handle(), groupLengths_, groupLengths, &ngroups);
     if (err)
         return err;
 
-    for (i = 0; i < numberOfGroups; i++)
+    // The group lengths come from the message and can be up to 64 bits wide.
+    // unpack() decodes groupLengths[i] values for each group into an array of 'count' elements,
+    // so each length must be non-negative and the total must not overflow (also when multiplied by sizeof(double)).
+    // Point counts are 4-octet fields, so a larger total cannot be valid either
+    const long maxNumberOfCodedValues = (long)UINT32_MAX - orderOfSPD;
+    for (i = 0; i < numberOfGroups; i++) {
+        if (groupLengths[i] < 0 || groupLengths[i] > maxNumberOfCodedValues - numberOfCodedValues) {
+            grib_context_log(context_, GRIB_LOG_ERROR,
+                             "%s: Invalid length %ld for group %ld (number of groups=%ld)",
+                             accessor_type().c_str(), groupLengths[i], i, numberOfGroups);
+            grib_context_free(context_, groupLengths);
+            return GRIB_DECODING_ERROR;
+        }
         numberOfCodedValues += groupLengths[i];
+    }
 
     grib_context_free(context_, groupLengths);
-
-    err = grib_get_long(get_enclosing_handle(), orderOfSPD_, &orderOfSPD);
 
     *count = numberOfCodedValues + orderOfSPD;
 
