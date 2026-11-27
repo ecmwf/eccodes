@@ -2266,6 +2266,47 @@ static int grib_data_accessors_trie_push(grib_trie_with_rank* accessorsTrie, gri
     return grib_trie_with_rank_insert(accessorsTrie, a->name_, a);
 }
 
+/* Delete the keys made by the previous call of create_keys. */
+/* They refer to the names and to the arrays of values of that decoding, so they have to go before these are freed */
+void BufrDataArray::delete_keys()
+{
+    grib_context* c = context_;
+
+    if (dataAccessors_) {
+        grib_accessors_list_delete(c, dataAccessors_);
+        dataAccessors_ = NULL;
+    }
+    if (dataAccessorsTrie_) {
+        /* ECC-989: do not call grib_trie_with_rank_delete */
+        grib_trie_with_rank_delete_container(dataAccessorsTrie_);
+        dataAccessorsTrie_ = NULL;
+    }
+    if (dataKeysGroup_) {
+        grib_handle* hand = get_enclosing_handle();
+        grib_block_of_accessors* block = dataKeys_->block;
+
+        /* Take the group out of section 4 (see ECC-765) and delete it with all the keys below it */
+        if (dataKeysGroup_->previous_)
+            dataKeysGroup_->previous_->next_ = dataKeysGroup_->next_;
+        else
+            block->first = dataKeysGroup_->next_;
+        if (dataKeysGroup_->next_)
+            dataKeysGroup_->next_->previous_ = dataKeysGroup_->previous_;
+        else
+            block->last = dataKeysGroup_->previous_;
+
+        grib_section_delete(c, dataKeysGroup_->sub_section_);
+        dataKeysGroup_->sub_section_ = NULL;
+        dataKeysGroup_->destroy(c);
+        delete dataKeysGroup_;
+        dataKeysGroup_ = NULL;
+
+        /* The handle still has the deleted keys in its cache of names, and keys with the same name are linked */
+        hand->accessor_store.clear();
+        hand->trie_invalid = 1;
+    }
+}
+
 int BufrDataArray::create_keys()
 {
     int err = 0;
@@ -2313,15 +2354,8 @@ int BufrDataArray::create_keys()
     creatorGroup.flags_ = GRIB_ACCESSOR_FLAG_DUMP;
     creatorGroup.set_ = 0;
 
-    if (dataAccessors_) {
-        grib_accessors_list_delete(c, dataAccessors_);
-    }
+    delete_keys();
     dataAccessors_ = grib_accessors_list_create(c);
-
-    if (dataAccessorsTrie_) {
-        /* ECC-989: do not call grib_trie_with_rank_delete */
-        grib_trie_with_rank_delete_container(dataAccessorsTrie_);
-    }
     dataAccessorsTrie_ = grib_trie_with_rank_new(c);
 
     if (tempStrings_) {
@@ -2347,6 +2381,7 @@ int BufrDataArray::create_keys()
     /* self->dataKeys_->block->first=0; */
     /* dataKeys_->block->last=0;  */
     grib_push_accessor(gaGroup, dataKeys_->block); /* Add group accessors to section 4 */
+    dataKeysGroup_ = gaGroup;
 
     /*indexOfGroupNumber=0;*/
     depth = 0;
@@ -2788,6 +2823,7 @@ int BufrDataArray::process_elements(int flag, long onlySubset, long startSubset,
     }
 
     if (do_clean == 1 && numericValues_) {
+        delete_keys(); /* The data keys point to the arrays deleted here */
         grib_vdarray_delete_content(numericValues_);
         grib_vdarray_delete(numericValues_);
         /*printf("dbg process_elements: clear %p\n", (void*)(stringValues_ ));*/

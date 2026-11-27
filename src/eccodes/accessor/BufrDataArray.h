@@ -78,6 +78,7 @@ private:
     int unpackMode_ = 0;
     int bitsToEndData_ = 0;
     grib_section* dataKeys_ = nullptr;
+    grib_accessor* dataKeysGroup_ = nullptr;
     double* inputBitmap_ = nullptr;
     int nInputBitmap_ = 0;
     int iInputBitmap_ = 0;
@@ -128,6 +129,7 @@ private:
     grib_accessor* create_accessor_from_descriptor(grib_accessor*, grib_section*, long, long, int, int, int, int);
     grib_iarray* set_subset_list(long, long, long, const long*, size_t);
     void print_bitmap_debug_info(grib_context*, bitmap_s*, grib_accessors_list*, int);
+    void delete_keys();
     int create_keys();
     void set_input_replications(grib_handle*);
     void set_input_bitmap(grib_handle*);
