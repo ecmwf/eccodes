@@ -44,4 +44,16 @@ echo 'print "[expandedAbbreviations] [expandedNames] [expandedUnits] [expandedOr
 ${tools_dir}/codes_bufr_filter $tempFilt $tempBufr >/dev/null
 rm -f $tempBufr $tempFilt
 
+#==============================================
+# The element table is loaded once, also for
+# messages without local tables
+#==============================================
+tempBufr=temp.$label.bufr
+input=${data_dir}/bufr/PraticaTemp.bufr
+cat $input $input $input > $tempBufr
+ECCODES_DEBUG=1 ${tools_dir}/bufr_dump -d $tempBufr > $fLog 2>&1
+count=`grep -c "Loading code table from .*element.table" $fLog`
+[ $count -eq 1 ]
+rm -f $tempBufr
+
 rm -f $fLog

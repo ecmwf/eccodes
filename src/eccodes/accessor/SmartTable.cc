@@ -28,12 +28,14 @@ void grib_smart_table_delete(grib_context* c)
             }
         }
         grib_context_free_persistent(c, t->entries);
-        grib_context_free_persistent(c, t->filename[0]);
+        if (t->filename[0])
+            grib_context_free_persistent(c, t->filename[0]);
         if (t->filename[1])
             grib_context_free_persistent(c, t->filename[1]);
         if (t->filename[2])
             grib_context_free_persistent(c, t->filename[2]);
-        grib_context_free_persistent(c, t->recomposed_name[0]);
+        if (t->recomposed_name[0])
+            grib_context_free_persistent(c, t->recomposed_name[0]);
         if (t->recomposed_name[1])
             grib_context_free_persistent(c, t->recomposed_name[1]);
         if (t->recomposed_name[2])
@@ -48,7 +50,16 @@ namespace eccodes::accessor
 
 static eccodes::sync::Mutex mutex;
 
-static int grib_load_smart_table(grib_context* c, const char* filename, const char* recomposed_name, size_t size, grib_smart_table* t);
+// slot: index into the filename and recomposed_name of the table. 0=master, 1=local, 2=extra
+static int grib_load_smart_table(grib_context* c, const char* filename, const char* recomposed_name, grib_smart_table* t, int slot);
+
+// Cater for parameters being NULL: a file which does not exist only matches a slot which was not loaded
+static bool same_file(const char* a, const char* b)
+{
+    if (a == NULL || b == NULL)
+        return a == b;
+    return strcmp(a, b) == 0;
+}
 
 void SmartTable::init(const long /*len*/, grib_arguments* params)
 {
@@ -129,13 +140,15 @@ grib_smart_table* SmartTable::load_table()
         extraFilename = grib_context_full_defs_path(c, extraRecomposed);
     }
 
+    if (filename == NULL && localFilename == NULL && extraFilename == NULL) {
+        return NULL;
+    }
+
     next = c->smart_table;
     while (next) {
-        if ((filename && next->filename[0] && strcmp(filename, next->filename[0]) == 0) &&
-            ((localFilename == 0 && next->filename[1] == NULL) ||
-             ((localFilename != 0 && next->filename[1] != NULL) && strcmp(localFilename, next->filename[1]) == 0)) &&
-            ((extraFilename == 0 && next->filename[2] == NULL) ||
-             ((extraFilename != 0 && next->filename[2] != NULL) && strcmp(extraFilename, next->filename[2]) == 0)))
+        if (same_file(filename, next->filename[0]) &&
+            same_file(localFilename, next->filename[1]) &&
+            same_file(extraFilename, next->filename[2]))
             return next;
         next = next->next;
     }
@@ -150,24 +163,32 @@ grib_smart_table* SmartTable::load_table()
     t->numberOfEntries = size;
 
     if (filename != 0)
-        grib_load_smart_table(c, filename, recomposed, size, t);
+        grib_load_smart_table(c, filename, recomposed, t, 0);
 
     if (localFilename != 0)
-        grib_load_smart_table(c, localFilename, localRecomposed, size, t);
+        grib_load_smart_table(c, localFilename, localRecomposed, t, 1);
 
     if (extraFilename != 0)
-        grib_load_smart_table(c, extraFilename, extraRecomposed, size, t);
+        grib_load_smart_table(c, extraFilename, extraRecomposed, t, 2);
 
-    if (t->filename[0] == NULL && t->filename[1] == NULL) {
+    if (t->filename[0] == NULL && t->filename[1] == NULL && t->filename[2] == NULL) {
+        grib_context_free_persistent(c, t->entries);
         grib_context_free_persistent(c, t);
         return NULL;
+    }
+
+    // Add to the cache, whichever of the files were found
+    {
+        eccodes::sync::LockGuard<eccodes::sync::Mutex> lock(mutex);
+        t->next = c->smart_table;
+        c->smart_table = t;
     }
 
     return t;
 }
 
 static int grib_load_smart_table(grib_context* c, const char* filename,
-                                 const char* recomposed_name, size_t size, grib_smart_table* t)
+                                 const char* recomposed_name, grib_smart_table* t, int slot)
 {
     char line[1024] = { 0 };
     FILE* f = NULL;
@@ -182,24 +203,9 @@ static int grib_load_smart_table(grib_context* c, const char* filename,
 
     ECCODES_ASSERT(t != NULL);
 
-    if (t->filename[0] == NULL) {
-        t->filename[0] = grib_context_strdup_persistent(c, filename);
-        t->recomposed_name[0] = grib_context_strdup_persistent(c, recomposed_name);
-        t->next = c->smart_table;
-        t->numberOfEntries = size;
-        {
-            eccodes::sync::LockGuard<eccodes::sync::Mutex> lock(mutex);
-            c->smart_table = t;
-        }
-    }
-    else if (t->filename[1] == NULL) {
-        t->filename[1] = grib_context_strdup_persistent(c, filename);
-        t->recomposed_name[1] = grib_context_strdup_persistent(c, recomposed_name);
-    }
-    else {
-        t->filename[2] = grib_context_strdup_persistent(c, filename);
-        t->recomposed_name[2] = grib_context_strdup_persistent(c, recomposed_name);
-    }
+    // Each file has its own slot, so the cache lookup in load_table can match it by role
+    t->filename[slot] = grib_context_strdup_persistent(c, filename);
+    t->recomposed_name[slot] = grib_context_strdup_persistent(c, recomposed_name);
 
     // lineNumber = 0;
     while (fgets(line, sizeof(line) - 1, f)) {
