@@ -69,7 +69,8 @@ int IeeeFloat::pack_double(const double* val, size_t* len)
         }
     }
 
-    if (rlen == 1) {
+    // An empty array (its count key is 0) owns no octets: it is resized below
+    if (rlen == 1 && length_ >= 4) {
         off = offset_ * 8;
         ret = grib_encode_unsigned_long(get_enclosing_handle()->buffer->data, grib_ieee_to_long(val[0]), &off, 32);
         if (*len > 1)

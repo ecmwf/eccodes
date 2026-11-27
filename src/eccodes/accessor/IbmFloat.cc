@@ -90,7 +90,8 @@ int IbmFloat::pack_double(const double* val, size_t* len)
         }
     }
 
-    if (rlen == 1) {
+    // An empty array (its count key is 0) owns no octets: it is resized below
+    if (rlen == 1 && length_ >= 4) {
         // double x = 0;
         // grib_nearest_smaller_ibm_float(val[0],&x);
         // double y = grib_long_to_ibm(grib_ibm_to_long(val[0]));
