@@ -74,6 +74,30 @@ grib_check_key_equals $sample2  earthIsOblate 0
 grib_check_key_equals $tempGrib earthIsOblate 1
 ${tools_dir}/grib_ls -l 0,0 $tempGrib
 
+# reduced lat/lon with an empty row and a row of one point
+# ---------------------------------------------------------
+cat > $tempFilt <<EOF
+  set Nj = 5;
+  set jDirectionIncrementInDegrees = 45;
+  set pl = {4, 0, 8, 8, 1};
+  set values = {1,2,3,4, 5,6,7,8,9,10,11,12, 13,14,15,16,17,18,19,20, 21};
+  write;
+EOF
+for sample in reduced_ll_sfc_grib1.tmpl reduced_ll_sfc_grib2.tmpl; do
+    ${tools_dir}/grib_filter -o $tempGrib $tempFilt $ECCODES_SAMPLES_PATH/$sample
+    ${tools_dir}/grib_ls -l -40,50,1 $tempGrib > $temp
+    grep -q "Grid Point chosen #2 index=13 latitude=-45.00 longitude=45.00 " $temp
+    ${tools_dir}/grib_ls -l -80,200,1 $tempGrib > $temp
+    grep -q "Grid Point chosen #1 index=20 latitude=-90.00 longitude=0.00 " $temp
+done
+
+# reduced lat/lon whose last longitude is more than two increments short of 360
+# ------------------------------------------------------------------------------
+sample2=$ECCODES_SAMPLES_PATH/reduced_ll_sfc_grib2.tmpl
+${tools_dir}/grib_set -s longitudeOfLastGridPointInDegrees=359 $sample2 $tempGrib
+${tools_dir}/grib_ls -l 30.3,120.2,1 $tempGrib > $temp
+grep -q "Grid Point chosen #1 index=77051 latitude=30.24 longitude=120.22 " $temp
+
 # regular gaussian on ellipsoid
 # ----------------------------------------
 sample2=$ECCODES_SAMPLES_PATH/regular_gg_pl_grib2.tmpl
