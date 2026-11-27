@@ -14,7 +14,8 @@
 label="bufr_dump_samples_test"
 
 temp=${label}".temp"
-rm -f $temp
+tempBufr=${label}".temp.bufr"
+rm -f $temp $tempBufr
 
 # Test sample BUFR files
 for file in $ECCODES_SAMPLES_PATH/BUFR*.tmpl; do
@@ -85,6 +86,15 @@ set -e
 [ $status -ne 0 ]
 grep -q "Invalid JSON option" $temp
 
+# Compressed data needs at least one subset
+${tools_dir}/bufr_set -s numberOfSubsets=0 $ECCODES_SAMPLES_PATH/BUFR4_local_satellite.tmpl $tempBufr
+set +e
+${tools_dir}/bufr_dump -p $tempBufr > $temp 2>&1
+status=$?
+set -e
+[ $status -ne 0 ]
+grep -q "Invalid numberOfSubsets" $temp
+
 export ECCODES_BUFR_MULTI_ELEMENT_CONSTANT_ARRAYS=1
 set +e
 ${tools_dir}/bufr_dump -EC $input > $temp 2>&1
@@ -94,4 +104,4 @@ set -e
 grep -q "not implemented" $temp
 
 # Clean up
-rm -f $temp
+rm -f $temp $tempBufr
