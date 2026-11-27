@@ -151,6 +151,19 @@ ${tools_dir}/grib_filter $tempRules $data_dir/boustrophedonic.grib1 > $REDIRECT
 ${tools_dir}/grib_filter $tempRules $data_dir/missing_field.grib1 > $REDIRECT
 ${tools_dir}/grib_filter $tempRules $data_dir/reduced_latlon_surface.grib2 > $REDIRECT
 
+# Decoding the values of a GRIB1 missing field (data_dummy_field) should not change the message
+cat > $tempRules<<EOF
+  print "[values]";
+  write;
+EOF
+${tools_dir}/grib_filter -o $tempData1 $tempRules $data_dir/missing_field.grib1 > $REDIRECT
+cmp $data_dir/missing_field.grib1 $tempData1
+# All the points of a missing field are missing
+if [ $HAVE_GEOGRAPHY -eq 1 ]; then
+    [ `${tools_dir}/grib_get_data $data_dir/missing_field.grib1 | wc -l` -eq 1 ]
+    [ `${tools_dir}/grib_get_data -m XX $data_dir/missing_field.grib1 | grep -c XX` -eq 29040 ]
+fi
+
 # ECC-1858: grid_complex_spatial_differencing
 # Optimize binary_scale_factor, decimal_scale_factor by default
 # ----------------------------------------------------------
