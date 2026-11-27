@@ -30,7 +30,8 @@ static eccodes::sync::Mutex mutex_file;
 static eccodes::sync::Mutex mutex_stream;
 static eccodes::sync::Mutex mutex_parse;
 
-int grib_recompose_name(grib_handle* h, grib_accessor* observer, const char* uname, char* fname, int fail)
+// fname_size is the capacity of fname in bytes, including the terminating NUL
+int grib_recompose_name(grib_handle* h, grib_accessor* observer, const char* uname, char* fname, size_t fname_size, int fail)
 {
     grib_accessor* a;
     char loc[1024] = { 0 };
@@ -43,6 +44,9 @@ int grib_recompose_name(grib_handle* h, grib_accessor* observer, const char* una
     int type = GRIB_TYPE_STRING;
     size_t replen = 0;
     char* ptrEnd_fname = NULL; /* Maintain ptr to end of fname string */
+
+    if (fname_size == 0)
+        return GRIB_BUFFER_TOO_SMALL;
 
     loc[0] = 0;
     fname[0] = 0;
@@ -99,17 +103,27 @@ int grib_recompose_name(grib_handle* h, grib_accessor* observer, const char* una
                     }
                 }
                 {
-                    char* pc = fname;
-                    while (*pc != '\0')
-                        pc++;
-                    strcpy(pc, val);
-                    ptrEnd_fname = pc + strlen(val); /* Update ptr to end of fname */
+                    /* ptrEnd_fname always points to the terminating NUL of fname */
+                    const size_t vlen = strlen(val);
+                    if (vlen >= fname_size - (size_t)(ptrEnd_fname - fname)) {
+                        grib_context_log(h->context, GRIB_LOG_ERROR,
+                                         "Recompose name: Result exceeds %zu characters recomposing filename: %s",
+                                         fname_size - 1, uname);
+                        return GRIB_BUFFER_TOO_SMALL;
+                    }
+                    memcpy(ptrEnd_fname, val, vlen + 1);
+                    ptrEnd_fname += vlen; /* Update ptr to end of fname */
                 }
 
                 loc[0] = 0;
             }
-            else
+            else {
+                if (mode >= (int)sizeof(loc) - 1) {
+                    grib_context_log(h->context, GRIB_LOG_ERROR, "Recompose name: Key name too long in: %s", uname);
+                    return GRIB_INVALID_ARGUMENT;
+                }
                 loc[mode++] = uname[i];
+            }
         }
         else if (uname[i] == '[')
             mode = 0;
@@ -120,6 +134,12 @@ int grib_recompose_name(grib_handle* h, grib_accessor* observer, const char* una
             // fname[llen+1]='\0';
 
             // Faster to avoid call to strlen. Append to end
+            if ((size_t)(ptrEnd_fname - fname) + 1 >= fname_size) {
+                grib_context_log(h->context, GRIB_LOG_ERROR,
+                                 "Recompose name: Result exceeds %zu characters recomposing filename: %s",
+                                 fname_size - 1, uname);
+                return GRIB_BUFFER_TOO_SMALL;
+            }
             *ptrEnd_fname++ = uname[i];
             *ptrEnd_fname = '\0';
 

@@ -79,7 +79,7 @@ grib_trie* BufrElementsTable::load_bufr_elements_table(int* err)
         if (*masterDir != 0) {
             char name[4096] = { 0 };
             snprintf(name, 4096, "%s/%s", masterDir, dictionary_);
-            grib_recompose_name(h, NULL, name, masterRecomposed, 0);
+            grib_recompose_name(h, NULL, name, masterRecomposed, sizeof(masterRecomposed), 0);
             filename = grib_context_full_defs_path(c, masterRecomposed);
         }
         else {
@@ -89,7 +89,7 @@ grib_trie* BufrElementsTable::load_bufr_elements_table(int* err)
         if (*localDir != 0) {
             char localName[2048] = { 0 };
             snprintf(localName, 2048, "%s/%s", localDir, dictionary_);
-            grib_recompose_name(h, NULL, localName, localRecomposed, 0);
+            grib_recompose_name(h, NULL, localName, localRecomposed, sizeof(localRecomposed), 0);
             localFilename = grib_context_full_defs_path(c, localRecomposed);
             snprintf(dictName, 1024, "%s:%s", localFilename, filename);
         }

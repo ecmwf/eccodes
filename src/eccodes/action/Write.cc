@@ -59,13 +59,15 @@ int Write::execute(grib_handle* h)
     }
 
     if (strlen(name2_) != 0) {
-        err = grib_recompose_name(h, NULL, name2_, string, 0);
+        err = grib_recompose_name(h, NULL, name2_, string, sizeof(string), 0);
+        if (err)
+            return err;
         filename = string;
     }
     else {
         if (context_->outfilename) {
             filename = context_->outfilename;
-            err = grib_recompose_name(h, NULL, context_->outfilename, string, 0);
+            err = grib_recompose_name(h, NULL, context_->outfilename, string, sizeof(string), 0);
             if (!err)
                 filename = string;
         }
