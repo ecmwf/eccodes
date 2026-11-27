@@ -12,6 +12,7 @@
 
 label="grib_md5_test"
 temp=temp.$label.grib
+tempLog=temp.$label.log
 
 test_md5()
 {
@@ -42,5 +43,20 @@ md1=`${tools_dir}/grib_get -p md5GridSection:s $input`
 md2=`${tools_dir}/grib_get -p md5GridSection:s $temp`
 [ "$md1" != "$md2" ]
 
+# Section length which goes beyond the end of the message
+# ------------------------------------------------
+# In the GRIB1 sample (107 bytes) section 2 starts at offset 60 and is 32 bytes long.
+# Change its length (first three octets) to 300
+input=$ECCODES_SAMPLES_PATH/GRIB1.tmpl
+head -c 60 $input         >  $temp
+printf '\000\001\054'     >> $temp
+tail -c 44 $input         >> $temp
+set +e
+${tools_dir}/grib_get -p md5GridSection:s $temp > $tempLog 2>&1
+status=$?
+set -e
+[ $status -ne 0 ]
+grep -q "Invalid range for md5Section2" $tempLog
+
 # Clean up
-rm -f $temp
+rm -f $temp $tempLog
