@@ -152,6 +152,19 @@ status=$?
 set -e
 [ $status -ne 0 ]
 
+# Repacking with bitsPerValue too large for the JPEG 2000 encoder (>31)
+tempLog=temp.$label.log
+tempOut=temp.$label.out.grib
+${tools_dir}/grib_set -s bitsPerValue=32 $data_dir/jpeg.grib2 $tempGrib
+grib_check_key_equals $tempGrib packingType,bitsPerValue 'grid_jpeg 32'
+set +e
+${tools_dir}/grib_copy -r $tempGrib $tempOut > $tempLog 2>&1
+status=$?
+set -e
+[ $status -ne 0 ]
+grep -q "Invalid number of bits per value" $tempLog
+rm -f $tempOut $tempLog
+
 tempDump=temp.$label.jpg
 ECCODES_GRIB_DUMP_JPG_FILE=$tempDump  ${tools_dir}/grib_copy -r $data_dir/jpeg.grib2 $tempGrib
 [ -f $tempDump ]
