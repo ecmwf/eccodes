@@ -501,7 +501,7 @@ int ExpandedDescriptors::expand()
     int i;
     long* u = 0;
     char key[50] = { 0 };
-    long centre, masterTablesVersionNumber, localTablesVersionNumber, masterTablesNumber;
+    long centre, subCentre, masterTablesVersionNumber, localTablesVersionNumber, masterTablesNumber;
     change_coding_params ccp;
     bufr_descriptors_array* unexpanded = NULL;
     bufr_descriptors_array* unexpanded_copy = NULL;
@@ -541,6 +541,12 @@ int ExpandedDescriptors::expand()
     err = grib_get_long(h, "bufrHeaderCentre", &centre);
     if (err)
         return err;
+    /* The local tables depend on the sub-centre too (see tablesLocalDir) */
+    err = grib_get_long(h, "bufrHeaderSubCentre", &subCentre);
+    if (err == GRIB_NOT_FOUND)
+        subCentre = -1; /* BUFR edition 1 has no sub-centre */
+    else if (err)
+        return err;
     err = grib_get_long(h, "masterTablesVersionNumber", &masterTablesVersionNumber);
     if (err)
         return err;
@@ -551,7 +557,7 @@ int ExpandedDescriptors::expand()
     if (err)
         return err;
 
-    snprintf(key, sizeof(key), "%ld_%ld_%ld_%ld_%ld", centre, masterTablesVersionNumber, localTablesVersionNumber, masterTablesNumber, u[0]);
+    snprintf(key, sizeof(key), "%ld_%ld_%ld_%ld_%ld_%ld", centre, subCentre, masterTablesVersionNumber, localTablesVersionNumber, masterTablesNumber, u[0]);
     expanded = grib_context_expanded_descriptors_list_get(c, key, u, unexpandedSize);
     if (expanded) {
         expanded_ = expanded;
