@@ -43,6 +43,7 @@ int DataShUnpacked::value_count(long* count)
     long sub_j = 0;
     long sub_k = 0;
     long sub_m = 0;
+    long pen_j = 0;
 
     if ((ret = grib_get_long_internal(get_enclosing_handle(), sub_j_, &sub_j)) != GRIB_SUCCESS)
         return ret;
@@ -50,13 +51,33 @@ int DataShUnpacked::value_count(long* count)
         return ret;
     if ((ret = grib_get_long_internal(get_enclosing_handle(), sub_m_, &sub_m)) != GRIB_SUCCESS)
         return ret;
+    if ((ret = grib_get_long_internal(get_enclosing_handle(), pen_j_, &pen_j)) != GRIB_SUCCESS)
+        return ret;
 
     if (sub_j != sub_k || sub_j != sub_m) {
         grib_context_log(context_, GRIB_LOG_ERROR, "sub_j=%ld, sub_k=%ld, sub_m=%ld\n", sub_j, sub_k, sub_m);
         return GRIB_DECODING_ERROR;
     }
+    /* The sub-set cannot be larger than the full truncation. The upper limit prevents an overflow below */
+    if (sub_j < 0 || sub_j > pen_j || pen_j > INT_MAX) {
+        grib_context_log(context_, GRIB_LOG_ERROR, "%s: Invalid truncation: sub_j=%ld, pen_j=%ld",
+                         accessor_type().c_str(), sub_j, pen_j);
+        return GRIB_DECODING_ERROR;
+    }
     *count = (sub_j + 1) * (sub_j + 2);
     return ret;
+}
+
+/* The versions in the parent class decode simple packing from the offset of this accessor,
+ * which is the end of the data section, so they must not be inherited */
+int DataShUnpacked::unpack_double_element(size_t /*i*/, double* /*val*/)
+{
+    return GRIB_NOT_IMPLEMENTED;
+}
+
+int DataShUnpacked::unpack_double_element_set(const size_t* /*index_array*/, size_t /*len*/, double* /*val_array*/)
+{
+    return GRIB_NOT_IMPLEMENTED;
 }
 
 int DataShUnpacked::unpack_double(double* val, size_t* len)
