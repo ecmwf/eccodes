@@ -116,8 +116,13 @@ int Ascii::pack_double(const double* /*v*/, size_t* /*len*/)
     return GRIB_NOT_IMPLEMENTED;
 }
 
-int Ascii::unpack_long(long* v, size_t* /*len*/)
+int Ascii::unpack_long(long* v, size_t* len)
 {
+    if (*len < 1) {
+        grib_context_log(context_, GRIB_LOG_ERROR, "Wrong size for %s, it contains %d values", name_, 1);
+        *len = 0;
+        return GRIB_ARRAY_TOO_SMALL;
+    }
     char val[1024] = { 0 };
     size_t l = sizeof(val);
     size_t i = 0;
@@ -132,19 +137,26 @@ int Ascii::unpack_long(long* v, size_t* /*len*/)
 
     if (val[i] == 0) {
         *v = 0;
+        *len = 1;
         return 0;
     }
     if (val[i + 1] == ' ' && i < l - 2)
         val[i + 1] = 0;
 
     *v = strtol(val, &last, 10);
+    *len = 1;
 
     grib_context_log(this->context_, GRIB_LOG_DEBUG, "Casting string %s to long", name_);
     return GRIB_SUCCESS;
 }
 
-int Ascii::unpack_double(double* v, size_t* /*len*/)
+int Ascii::unpack_double(double* v, size_t* len)
 {
+    if (*len < 1) {
+        grib_context_log(context_, GRIB_LOG_ERROR, "Wrong size for %s, it contains %d values", name_, 1);
+        *len = 0;
+        return GRIB_ARRAY_TOO_SMALL;
+    }
     char val[1024] = { 0 };
     size_t l = sizeof(val);
     char* last = NULL;
@@ -153,6 +165,7 @@ int Ascii::unpack_double(double* v, size_t* /*len*/)
     if (err) return err;
 
     *v = strtod(val, &last);
+    *len = 1;
 
     if (*last == 0) {
         grib_context_log(this->context_, GRIB_LOG_DEBUG, "Casting string %s to long", name_);

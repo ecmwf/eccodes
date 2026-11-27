@@ -28,12 +28,8 @@ void ToString::init(const long len, grib_arguments* arg)
 
 int ToString::value_count(long* count)
 {
-    size_t size = 0;
-
-    int err = grib_get_size(get_enclosing_handle(), key_, &size);
-    *count = size;
-
-    return err;
+    *count = 1;
+    return 0;
 }
 
 size_t ToString::string_length()
@@ -86,8 +82,13 @@ int ToString::unpack_string(char* val, size_t* len)
     return GRIB_SUCCESS;
 }
 
-int ToString::unpack_long(long* v, size_t* /*len*/)
+int ToString::unpack_long(long* v, size_t* len)
 {
+    if (*len < 1) {
+        grib_context_log(context_, GRIB_LOG_ERROR, "Wrong size for %s, it contains %d values", name_, 1);
+        *len = 0;
+        return GRIB_ARRAY_TOO_SMALL;
+    }
     char val[1024] = { 0 };
     size_t l = sizeof(val);
     char* last = NULL;
@@ -97,6 +98,7 @@ int ToString::unpack_long(long* v, size_t* /*len*/)
         return err;
 
     *v = strtol(val, &last, 10);
+    *len = 1;
     if (*last) {
         err = GRIB_WRONG_CONVERSION;
     }
@@ -104,13 +106,19 @@ int ToString::unpack_long(long* v, size_t* /*len*/)
     return err;
 }
 
-int ToString::unpack_double(double* v, size_t* /*len*/)
+int ToString::unpack_double(double* v, size_t* len)
 {
+    if (*len < 1) {
+        grib_context_log(context_, GRIB_LOG_ERROR, "Wrong size for %s, it contains %d values", name_, 1);
+        *len = 0;
+        return GRIB_ARRAY_TOO_SMALL;
+    }
     size_t l = 1;
     long val = 0;
     int err = unpack_long(&val, &l);
 
     *v = (double)val;
+    *len = 1;
     return err;
 }
 
