@@ -110,7 +110,9 @@ int Template::create_accessor(grib_section* p, grib_loader* h)
     if (arg_) {
         ret = grib_recompose_name(p->h, as, arg_, fname, sizeof(fname), 1);
 
-        if ((fpath = grib_context_full_defs_path(p->h->context, fname)) == NULL) {
+        /* On failure fname only holds the part before the failing key (e.g. "grib2/local/"),
+         * which can be an existing directory. Treat it as a template which was not found */
+        if (ret != GRIB_SUCCESS || (fpath = grib_context_full_defs_path(p->h->context, fname)) == NULL) {
             if (!nofail_) {
                 grib_context_log(p->h->context, GRIB_LOG_ERROR,
                                  "Unable to find template %s from %s ", name_, fname);
@@ -152,9 +154,9 @@ grib_action* Template::reparse(grib_accessor* acc, int* /*doit*/)
 
     if (arg_) {
         char fname[1024];
-        grib_recompose_name(acc->get_enclosing_handle(), NULL, arg_, fname, sizeof(fname), 1);
+        const int err = grib_recompose_name(acc->get_enclosing_handle(), NULL, arg_, fname, sizeof(fname), 1);
 
-        if ((fpath = grib_context_full_defs_path(acc->context_, fname)) == NULL) {
+        if (err != GRIB_SUCCESS || (fpath = grib_context_full_defs_path(acc->context_, fname)) == NULL) {
             if (!nofail_) {
                 grib_context_log(acc->context_, GRIB_LOG_ERROR,
                                  "Unable to find template %s from %s ", name_, fname);
