@@ -282,6 +282,17 @@ status=$?
 set -e
 [ $status -ne 0 ]
 grep -q "Grid description is wrong or inconsistent" $tempText
+# Boustrophedonic ordering with no groups: decoding the values must fail
+# ----------------------------------------------------------------------
+${tools_dir}/grib_set -r -s packingType=grid_second_order sample.grib2 $temp1
+${tools_dir}/grib_set -s boustrophedonicOrdering=1,numberOfGroups=0 $temp1 $temp2
+grib_check_key_equals $temp2 numberOfGroups,numberOfPoints '0 496'
+set +e
+${tools_dir}/grib_get -p min,max $temp2 > $tempText 2>&1
+status=$?
+set -e
+[ $status -ne 0 ]
+grep -q "boustrophedonic ordering error" $tempText
 
 # Clean up
 rm -f $temp_stat1 $temp_stat2

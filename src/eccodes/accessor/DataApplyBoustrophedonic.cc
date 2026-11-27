@@ -101,9 +101,12 @@ int DataApplyBoustrophedonic::unpack(T* val, size_t* len)
     if (ret)
         return ret;
 
-    /* constant field */
-    if (valuesSize == 0)
-        return 0;
+    /* No coded values: only valid if no values are expected either.
+     * Otherwise fall through to the size mismatch error below */
+    if (valuesSize == 0 && numberOfPoints == 0) {
+        *len = 0;
+        return GRIB_SUCCESS;
+    }
 
     if (valuesSize != numberOfPoints) {
         grib_context_log(context_, GRIB_LOG_ERROR, "boustrophedonic ordering error: ( %s=%ld ) != (sizeOf(%s)=%ld)",
@@ -178,6 +181,8 @@ int DataApplyBoustrophedonic::unpack(T* val, size_t* len)
     }
 
     grib_context_free(context_, values);
+
+    *len = numberOfPoints;
 
     return GRIB_SUCCESS;
 }
