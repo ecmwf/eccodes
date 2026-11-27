@@ -12,6 +12,7 @@
 
 label="grib_lam_bf_test"
 temp=temp.$label.txt
+tempGrib=temp.$label.grib
 
 if [ $ECCODES_ON_WINDOWS -eq 1 ]; then
     echo "$0: This test is currently disabled on Windows"
@@ -56,6 +57,19 @@ status=$?
 set -e
 [ $status -ne 0 ]
 grep -q "value out of range for the unpacked subset" $temp
+
+# Repacking when the packed part does not end on an octet boundary
+# -----------------------------------------------------------------
+# 861 packed coefficients (4 values each) at 15 bits need 6457.5 octets, i.e. 6458.
+# With 16 bits they need 6888, so section 7 must get 430 octets shorter
+infile=lam_bf_lambert_bf_rectangle_rectangle.grib
+${tools_dir}/grib_set -s setBitsPerValue=15 $infile $tempGrib
+grib_check_key_equals $tempGrib bitsPerValue 15
+dump_and_check $tempGrib 4096
+len16=`${tools_dir}/grib_get -p section7Length $infile`
+len15=`${tools_dir}/grib_get -p section7Length $tempGrib`
+[ `expr $len16 - $len15` -eq 430 ]
+${tools_dir}/grib_get_data $tempGrib > $temp
 
 # Clean up test outputs
 rm -f $temp $tempGrib
