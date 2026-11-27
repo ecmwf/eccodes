@@ -189,25 +189,31 @@ int LambertAzimuthalEqualArea::init_oblate(grib_handle* h,
                 xy_x /= Q__dd;
                 xy_y *= Q__dd;
                 rho = hypot(xy_x, xy_y);
-                ECCODES_ASSERT(rho >= EPS10); /* TODO(maee): check */
-                const double asin_arg = (0.5 * rho / Q__rq);
-                if (asin_arg < -1.0 || asin_arg > 1.0) {
-                    grib_context_log(h->context, GRIB_LOG_ERROR, "Invalid value: arcsin argument=%g", asin_arg);
-                    return GRIB_GEOCALCULUS_PROBLEM;
+                if (rho < EPS10) {
+                    /* The point is the centre of the projection */
+                    lp__lam = 0.0;
+                    lp__phi = standardParallelInRadians;
                 }
-                sCe = 2. * asin(asin_arg);
-                cCe = cos(sCe);
-                sCe = sin(sCe);
-                xy_x *= sCe;
-                /* if oblique */
-                ab = cCe * Q__sinb1 + xy_y * sCe * Q__cosb1 / rho;
-                xy_y = rho * Q__cosb1 * cCe - xy_y * Q__sinb1 * sCe;
-                /*  else
-                    ab = xy.y * sCe / rho;
-                    xy.y = rho * cCe;
-                */
-                lp__lam = atan2(xy_x, xy_y);         /* longitude */
-                lp__phi = pj_authlat(asin(ab), APA); /* latitude */
+                else {
+                    const double asin_arg = (0.5 * rho / Q__rq);
+                    if (!(asin_arg >= -1.0 && asin_arg <= 1.0)) { /* also rejects NaN */
+                        grib_context_log(h->context, GRIB_LOG_ERROR, "Invalid value: arcsin argument=%g", asin_arg);
+                        return GRIB_GEOCALCULUS_PROBLEM;
+                    }
+                    sCe = 2. * asin(asin_arg);
+                    cCe = cos(sCe);
+                    sCe = sin(sCe);
+                    xy_x *= sCe;
+                    /* if oblique */
+                    ab = cCe * Q__sinb1 + xy_y * sCe * Q__cosb1 / rho;
+                    xy_y = rho * Q__cosb1 * cCe - xy_y * Q__sinb1 * sCe;
+                    /*  else
+                        ab = xy.y * sCe / rho;
+                        xy.y = rho * cCe;
+                    */
+                    lp__lam = atan2(xy_x, xy_y);         /* longitude */
+                    lp__phi = pj_authlat(asin(ab), APA); /* latitude */
+                }
 
                 *lats = lp__phi * RAD2DEG;
                 *lons = (lp__lam + centralLongitudeInRadians) * RAD2DEG;
