@@ -222,6 +222,21 @@ if [ $HAVE_GEOGRAPHY -eq 1 ]; then
     ${tools_dir}/grib_ls -j -l46,1,1 $temp1 > $REDIRECT
 fi
 
+# data_g1second_order_row_by_row_packing
+# --------------------------------------
+# The number of groups must be equal to the number of rows
+input=row.grib
+grib_check_key_equals $input packingType,Nj,numberOfGroups 'grid_second_order_row_by_row 47 47'
+for nj in 46 48; do
+    ${tools_dir}/grib_set -s Nj=$nj $input $temp1
+    set +e
+    ${tools_dir}/grib_get -p max $temp1 > $tempText 2>&1
+    status=$?
+    set -e
+    [ $status -ne 0 ]
+    grep -q "numberOfGroups (47) is not equal to the number of rows ($nj)" $tempText
+done
+
 # Encoding
 input=second_ord_rbr.grib1
 ${tools_dir}/grib_set -s scaleValuesBy=1.01 $input $temp1

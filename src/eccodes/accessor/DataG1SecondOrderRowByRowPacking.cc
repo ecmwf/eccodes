@@ -74,6 +74,13 @@ int DataG1SecondOrderRowByRowPacking::value_count(long* count)
     }
     ret = 0;
 
+    if (plSize && pl && (size_t)numberOfRows > plSize) {
+        grib_context_log(context_, GRIB_LOG_ERROR, "%s: Number of rows (%ld) is greater than the size of pl (%zu)",
+                         accessor_type().c_str(), numberOfRows, plSize);
+        grib_context_free(c, pl);
+        return GRIB_DECODING_ERROR;
+    }
+
     n = 0;
     if (bitmapPresent) {
         size_t numberOfPoints = 0;
@@ -164,6 +171,20 @@ int DataG1SecondOrderRowByRowPacking::unpack_real(T* values, size_t* len)
         numberOfColumns = Ni;
     }
 
+    // Row by row packing has exactly one group per row: numbersPerRow is indexed by group below
+    if (numberOfGroups != numberOfRows) {
+        grib_context_log(context_, GRIB_LOG_ERROR, "%s: numberOfGroups (%ld) is not equal to the number of rows (%ld)",
+                         accessor_type().c_str(), numberOfGroups, numberOfRows);
+        grib_context_free(context_, pl);
+        return GRIB_DECODING_ERROR;
+    }
+    if (plSize && pl && (size_t)numberOfRows > plSize) {
+        grib_context_log(context_, GRIB_LOG_ERROR, "%s: Number of rows (%ld) is greater than the size of pl (%zu)",
+                         accessor_type().c_str(), numberOfRows, plSize);
+        grib_context_free(context_, pl);
+        return GRIB_DECODING_ERROR;
+    }
+
     numbersPerRow = (long*)grib_context_malloc_clear(context_, sizeof(long) * numberOfRows);
     if (!numbersPerRow)
         return GRIB_OUT_OF_MEMORY;
@@ -188,7 +209,7 @@ int DataG1SecondOrderRowByRowPacking::unpack_real(T* values, size_t* len)
         else {
             for (i = 0; i < numberOfRows; i++) {
                 numbersPerRow[i] = 0;
-                for (j = 0; j < Ni; j++) {
+                for (j = 0; j < numberOfColumns; j++) {
                     numbersPerRow[i] += *(bitmap++);
                 }
             }
