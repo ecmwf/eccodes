@@ -32,6 +32,8 @@ public:
     int unpack_double_subarray(double* val, size_t start, size_t len) override;
 
 protected:
+    int unpack_float_from_double(float* val, size_t* len);
+
     int edition_ = 0;
     const char* units_factor_ = nullptr;
     const char* units_bias_ = nullptr;

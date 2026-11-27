@@ -257,4 +257,9 @@ int DataShUnpacked::unpack_double(double* val, size_t* len)
     return ret;
 }
 
+int DataShUnpacked::unpack_float(float* val, size_t* len)
+{
+    return unpack_float_from_double(val, len);
+}
+
 }  // namespace eccodes::accessor

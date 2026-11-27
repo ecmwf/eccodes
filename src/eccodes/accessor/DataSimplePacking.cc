@@ -321,6 +321,43 @@ int DataSimplePacking::unpack_float(float* val, size_t* len)
     return unpack<float>(val, len);
 }
 
+// For the derived classes whose data is not a plain array of bits_per_value wide integers
+// at the offset of the accessor: they cannot use the unpack_float above and have to
+// decode with their own unpack_double and convert the result
+int DataSimplePacking::unpack_float_from_double(float* val, size_t* len)
+{
+    long count = 0;
+    int err = value_count(&count);
+    if (err)
+        return err;
+    size_t size = count;
+
+    if (*len < size) {
+        *len = size;
+        return GRIB_ARRAY_TOO_SMALL;
+    }
+    if (size == 0) {
+        *len = 0;
+        return GRIB_SUCCESS;
+    }
+
+    double* val8 = (double*)grib_context_malloc_clear(context_, size * sizeof(double));
+    if (!val8) return GRIB_OUT_OF_MEMORY;
+
+    err = unpack_double(val8, &size);
+    if (err) {
+        grib_context_free(context_, val8);
+        return err;
+    }
+
+    for (size_t i = 0; i < size; i++)
+        val[i] = val8[i];
+    *len = size;
+    grib_context_free(context_, val8);
+
+    return GRIB_SUCCESS;
+}
+
 int DataSimplePacking::_unpack_double(double* val, size_t* len, unsigned char* buf, long pos, size_t n_vals)
 {
     accessor::DataSimplePacking* self = (accessor::DataSimplePacking*)this;
