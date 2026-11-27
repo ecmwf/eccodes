@@ -131,7 +131,12 @@ int DataApplyBoustrophedonic::unpack(T* val, size_t* len)
         return ret;
 
     if (grib_get_size(get_enclosing_handle(), pl_, &plSize) == GRIB_SUCCESS) {
-        ECCODES_ASSERT(plSize == numberOfRows);
+        if (plSize != numberOfRows) {
+            grib_context_log(context_, GRIB_LOG_ERROR, "boustrophedonic ordering error: ( %s=%ld ) != (sizeOf(%s)=%ld)",
+                             numberOfRows_, numberOfRows, pl_, (long)plSize);
+            grib_context_free(context_, values);
+            return GRIB_DECODING_ERROR;
+        }
         pl = (long*)grib_context_malloc_clear(context_, sizeof(long) * plSize);
         ret = grib_get_long_array_internal(get_enclosing_handle(), pl_, pl, &plSize);
         if (ret)
@@ -281,7 +286,12 @@ int DataApplyBoustrophedonic::pack_double(const double* val, size_t* len)
         return ret;
 
     if (grib_get_size(get_enclosing_handle(), pl_, &plSize) == GRIB_SUCCESS) {
-        ECCODES_ASSERT(plSize == numberOfRows);
+        if (plSize != numberOfRows) {
+            grib_context_log(context_, GRIB_LOG_ERROR, "boustrophedonic ordering error: ( %s=%ld ) != (sizeOf(%s)=%ld)",
+                             numberOfRows_, numberOfRows, pl_, (long)plSize);
+            grib_context_free(context_, values);
+            return GRIB_ENCODING_ERROR;
+        }
         pl = (long*)grib_context_malloc_clear(context_, sizeof(long) * plSize);
         ret = grib_get_long_array_internal(get_enclosing_handle(), pl_, pl, &plSize);
         if (ret)
