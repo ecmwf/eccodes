@@ -109,7 +109,11 @@ int GlobalGaussian::unpack_long(long* val, size_t* /*len*/)
         long* pl = NULL; /* pl array */
         if ((ret = grib_get_size(h, pl_, &plsize)) != GRIB_SUCCESS)
             return ret;
-        ECCODES_ASSERT(plsize);
+        if (plsize == 0) {
+            grib_context_log(c, GRIB_LOG_ERROR, "Key %s (unpack_long): pl array cannot be empty!", name_);
+            grib_context_free(c, lats);
+            return GRIB_WRONG_GRID;
+        }
         pl = (long*)grib_context_malloc_clear(c, sizeof(long) * plsize);
         grib_get_long_array_internal(h, pl_, pl, &plsize);
 
@@ -198,7 +202,11 @@ int GlobalGaussian::pack_long(const long* val, size_t* /*len*/)
 
         if ((ret = grib_get_size(h, pl_, &plsize)) != GRIB_SUCCESS)
             return ret;
-        ECCODES_ASSERT(plsize);
+        if (plsize == 0) {
+            grib_context_log(c, GRIB_LOG_ERROR, "Key %s (pack_long): pl array cannot be empty!", name_);
+            grib_context_free(c, lats);
+            return GRIB_WRONG_GRID;
+        }
         pl = (long*)grib_context_malloc_clear(c, sizeof(long) * plsize);
         grib_get_long_array_internal(h, pl_, pl, &plsize);
 

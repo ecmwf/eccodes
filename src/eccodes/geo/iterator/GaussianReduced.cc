@@ -318,7 +318,11 @@ int GaussianReduced::init(grib_handle* h, grib_arguments* args)
     if ((ret = grib_get_size(h, spl, &plsize)) != GRIB_SUCCESS)
         return ret;
 
-    ECCODES_ASSERT(plsize);
+    if (plsize == 0) {
+        grib_context_log(h->context, GRIB_LOG_ERROR, "%s: Invalid grid: pl array cannot be empty!", ITER);
+        grib_context_free(h->context, lats);
+        return GRIB_WRONG_GRID;
+    }
     pl = (long*)grib_context_malloc(c, sizeof(long) * plsize);
     if (!pl)
         return GRIB_OUT_OF_MEMORY;

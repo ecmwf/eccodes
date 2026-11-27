@@ -50,6 +50,16 @@ set -e
 grep -q "Invalid pl array: entry at index=1" $tempText
 rm -f $tempFilt
 
+# Reduced Gaussian with an empty pl array
+# ---------------------------------------
+${tools_dir}/grib_set -s Nj=0 $samp_dir/reduced_gg_pl_32_grib2.tmpl $tempGrib
+set +e
+${tools_dir}/grib_get_data $tempGrib > $tempText 2>&1
+status=$?
+set -e
+[ $status -ne 0 ]
+grep -q "pl array cannot be empty" $tempText
+
 
 # Reduced Gaussian: more rows in the pl array than Gaussian latitudes (2N)
 # ------------------------------------------------------------------------
