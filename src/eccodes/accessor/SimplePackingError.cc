@@ -50,11 +50,17 @@ int SimplePackingError::unpack_double(double* val, size_t* len)
         return ret;
 
     if (!strcmp(floatType_, "ibm"))
-        *val = grib_ibmfloat_error(referenceValue);
+        ret = grib_ibmfloat_error(referenceValue, val);
     else if (!strcmp(floatType_, "ieee"))
-        *val = grib_ieeefloat_error(referenceValue);
+        ret = grib_ieeefloat_error(referenceValue, val);
     else
         ECCODES_ASSERT(1 == 0);
+
+    if (ret != GRIB_SUCCESS) {
+        grib_context_log(context_, GRIB_LOG_ERROR, "%s: %s=%g is out of range (%s float)",
+                         name_, referenceValue_, referenceValue, floatType_);
+        return ret;
+    }
 
     if (bitsPerValue != 0)
         *val = (*val + codes_power<double>(binaryScaleFactor, 2)) * codes_power<double>(-decimalScaleFactor, 10) * 0.5;

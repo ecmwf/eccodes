@@ -208,7 +208,7 @@ int grib_encode_signed_longb(unsigned char* p, long val, long* bitp, long nb);
 
 /* grib_ibmfloat.cc */
 unsigned long grib_ibm_to_long(double x);
-double grib_ibmfloat_error(double x);
+int grib_ibmfloat_error(double x, double* err);
 double grib_long_to_ibm(unsigned long x);
 double grib_ibm_table_e(unsigned long e);
 double grib_ibm_table_v(unsigned long e);
@@ -217,7 +217,7 @@ int grib_nearest_smaller_ibm_float(double a, double* ret);
 
 /* grib_ieeefloat.cc */
 unsigned long grib_ieee_to_long(double x);
-double grib_ieeefloat_error(double x);
+int grib_ieeefloat_error(double x, double* err);
 double grib_long_to_ieee(unsigned long x);
 unsigned long grib_ieee_nearest_smaller_to_long(double x);
 int grib_nearest_smaller_ieee_float(double a, double* ret);

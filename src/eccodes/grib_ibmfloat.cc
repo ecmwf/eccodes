@@ -92,7 +92,7 @@ unsigned long grib_ibm_to_long(double x)
     return (s << 31) | (e << 24) | m;
 }
 
-double grib_ibmfloat_error(double x)
+int grib_ibmfloat_error(double x, double* err)
 {
     unsigned long e = 0;
 
@@ -100,19 +100,19 @@ double grib_ibmfloat_error(double x)
         x = -x;
 
     /* Underflow */
-    if (x <= ibm_table.vmin)
-        return ibm_table.vmin;
-
-    /* Overflow */
-    if (x > ibm_table.vmax) {
-        fprintf(stderr, "grib_ibmfloat_error: Number is too large: x=%.20e > xmax=%.20e\n", x, ibm_table.vmax);
-        ECCODES_ASSERT(0);
-        return 0;
+    if (x <= ibm_table.vmin) {
+        *err = ibm_table.vmin;
+        return GRIB_SUCCESS;
     }
+
+    /* Overflow. The value can come from the message so do not assert */
+    if (x > ibm_table.vmax)
+        return GRIB_OUT_OF_RANGE;
 
     binary_search(ibm_table.v.data(), 127, x, &e);
 
-    return ibm_table.e[e];
+    *err = ibm_table.e[e];
+    return GRIB_SUCCESS;
 }
 
 double grib_long_to_ibm(unsigned long x)
