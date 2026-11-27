@@ -139,8 +139,7 @@ int DataApplyBoustrophedonicBitmap::unpack_double(double* val, size_t* len)
             val[i] = missing_value;
         }
         else {
-            val[i] = coded_vals[j++];
-            if (j > coded_n_vals) {
+            if (j >= coded_n_vals) {
                 grib_context_free(context_, coded_vals);
                 grib_context_log(context_, GRIB_LOG_ERROR,
                                  "grib_accessor_data_apply_boustrophedonic_bitmap [%s]:"
@@ -149,6 +148,7 @@ int DataApplyBoustrophedonicBitmap::unpack_double(double* val, size_t* len)
 
                 return GRIB_ARRAY_TOO_SMALL;
             }
+            val[i] = coded_vals[j++];
         }
     }
 
