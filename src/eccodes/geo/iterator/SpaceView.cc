@@ -200,6 +200,11 @@ int SpaceView::init(grib_handle* h, grib_arguments* args)
 
     lap = latOfSubSatellitePointInDegrees;
     lop = lonOfSubSatellitePointInDegrees;
+    if (lop == GRIB_MISSING_DOUBLE) {
+        /* Raw value 0x7fffffff is decoded as 'missing' (-1e100): the longitude normalisation below would never end */
+        grib_context_log(h->context, GRIB_LOG_ERROR, "%s: Key %s cannot be 'missing'", ITER, sLonOfSubSatellitePointInDegrees);
+        return GRIB_GEOCALCULUS_PROBLEM;
+    }
     if (lap != 0.0) {
         grib_context_log(h->context, GRIB_LOG_ERROR,
                          "%s: Key %s must be 0 (satellite must be located in the equator plane)",
