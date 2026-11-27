@@ -98,12 +98,23 @@ int LatlonReduced::find_global(grib_handle* h,
     if ((ret = grib_nearest_get_radius(h, &radiusInKm)) != GRIB_SUCCESS)
         return ret;
 
+    /* The cached neighbours (j_, k_ and distances_) are only valid for the same point on the same grid.
+     * Discard them before they are recomputed: the update can fail (e.g. GRIB_OUT_OF_AREA) and
+     * must not leave the neighbours of a previous point or grid behind for the next call */
+    if (distances_ && (!h_ || (flags & GRIB_NEAREST_SAME_POINT) == 0 || (flags & GRIB_NEAREST_SAME_GRID) == 0)) {
+        grib_context_free(h->context, distances_);
+        distances_ = NULL;
+    }
+
     /* Compute lat/lon info, create iterator etc if it's the 1st time or different grid.
      * This is for performance: if the grid has not changed, we only do this once
      * and reuse for other messages */
     if (!h_ || (flags & GRIB_NEAREST_SAME_GRID) == 0) {
         double olat = 1.e10;
         long n = 0;
+
+        /* The cached lats_ and lons_ are rebuilt below: they must not be reused if this fails */
+        h_ = NULL;
 
         h_ = NULL; /* Nothing to reuse until lats_ and lons_ have been rebuilt */
         /* j_, k_ and distances_ refer to the lats_ and lons_ being replaced: compute them again */
@@ -227,11 +238,6 @@ int LatlonReduced::find_global(grib_handle* h,
                 return GRIB_OUT_OF_AREA;
         }
 
-        if (!distances_)
-            distances_ = (double*)grib_context_malloc(h->context, 4 * sizeof(double));
-        if (!distances_)
-            return GRIB_OUT_OF_MEMORY;
-
         grib_binary_search(lats_, ilat - 1, inlat, &(j_[0]), &(j_[1]));
 
         nlon = 0;
@@ -326,6 +332,14 @@ int LatlonReduced::find_global(grib_handle* h,
 
         k_[2] += nlon;
         k_[3] += nlon;
+
+        /* Only now are the neighbours known: a non-NULL distances_ marks them as reusable */
+        if (!distances_)
+            distances_ = (double*)grib_context_malloc(h->context, 4 * sizeof(double));
+        if (!distances_) {
+            grib_context_free(h->context, pla);
+            return GRIB_OUT_OF_MEMORY;
+        }
 
         kk = 0;
         for (jj = 0; jj < 2; jj++) {
