@@ -154,6 +154,9 @@ input=${data_dir}/constant_field.grib2
 grib_check_key_equals $input "dataDate,dataTime,step" "20061205 1200 6"
 grib_check_key_equals $input "validityDate,validityTime" "20061205 1800"
 grib_check_key_equals $input "validityDateTime:s" "20061205 180000"
+# Step of zero whose unit is missing
+${tools_dir}/grib_set -s forecastTime=0,indicatorOfUnitOfTimeRange=255 $input $temp
+grib_check_key_equals $temp "validityDate,validityTime" "20061205 1200"
 
 # ECC-1704: Key validityTime as string
 # -------------------------------------

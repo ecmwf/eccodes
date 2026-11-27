@@ -74,14 +74,10 @@ int ValidityDate::unpack_long(long* val, size_t* len)
 
     date = grib_date_to_julian(date);
     /* does the new 'hours' exceed 24? if so increment julian */
-    while (hours >= 24) {
-        date++;
-        hours -= 24;
-    }
+    date += hours / 24;
     /* GRIB-29: Negative forecast time */
-    while (hours < 0) {
+    if (hours % 24 < 0) {
         date--;
-        hours += 24;
     }
 
     if (*len < 1)

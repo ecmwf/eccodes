@@ -58,6 +58,11 @@ grib_check_key_equals $temp 'validityDate,validityTime' '20080204 2200'
 ${tools_dir}/grib_set -s forecastTime=-185 $input $temp
 grib_check_key_equals $temp 'validityDate,validityTime' '20080129 1900'
 
+# Very large negative step (must not take long)
+# --------------------------
+${tools_dir}/grib_set -s indicatorOfUnitOfTimeRange=7,forecastTime=-2147483647 $input $temp
+${tools_dir}/grib_get -p validityDate,validityTime $temp
+
 
 # Clean up
 rm -f $temp

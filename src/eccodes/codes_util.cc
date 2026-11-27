@@ -292,7 +292,9 @@ long convert_to_minutes(long step, long stepUnits)
         return step * 60; /* unit=hours */
     if (stepUnits == 13)
         return step / 60; /* unit=seconds */
-    /* ECCODES_ASSERT( stepUnits < sizeof(u2m)/sizeof(u2m[0]) ); */
+    /* A unit which is not in the table e.g., 255 (missing), gives no offset */
+    if (stepUnits < 0 || stepUnits >= (long)(sizeof(u2m) / sizeof(u2m[0])))
+        return 0;
 
     result = step * u2m[stepUnits];
     return (long)result;
