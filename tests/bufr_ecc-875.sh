@@ -43,5 +43,13 @@ EOF
 
 diff $tempRef $tempOut
 
+# Case 2: input from a pipe
+# --------------------------------
+# The GTS headers cannot be re-read from a stream which is not seekable.
+# All messages must be copied, with nothing in front of them
+cat $input | ${tools_dir}/bufr_copy -g - $tempBufr
+${tools_dir}/bufr_copy $input $tempRef
+cmp $tempRef $tempBufr
+
 # Clean up
 rm -f $tempOut $tempRef $tempBufr

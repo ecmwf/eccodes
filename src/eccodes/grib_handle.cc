@@ -955,13 +955,21 @@ static grib_handle* grib_handle_new_from_file_multi(grib_context* c, FILE* f, in
             gm->message = NULL;
             return NULL;
         }
-        if (c->gts_header_on) {
+        // The GTS header is the data between the end of the previous message and the start of this one.
+        // It is re-read from the file, so the position must be known (not the case for pipes)
+        if (c->gts_header_on && gts_header_offset >= 0 &&
+            offset >= gts_header_offset && offset - gts_header_offset <= INT_MAX) {
             int g = 0;
-            grib_context_seek(c, gts_header_offset, SEEK_SET, f);
             gtslen = offset - gts_header_offset;
             gts_header = (char*)grib_context_malloc_clear(c, sizeof(unsigned char) * gtslen);
             save_gts_header = gts_header;
-            grib_context_read(c, gts_header, gtslen, f);
+            if (grib_context_seek(c, gts_header_offset, SEEK_SET, f) != 0 ||
+                grib_context_read(c, gts_header, gtslen, f) != (size_t)gtslen) {
+                // No header rather than one with undefined content
+                grib_context_free(c, save_gts_header);
+                gts_header = save_gts_header = NULL;
+                gtslen = 0;
+            }
             g = gtslen;
             while (gts_header != NULL && g != 0 && *gts_header != '\03') {
                 /*printf("--------%d %X \n",gtslen,*gts_header);*/
@@ -1286,13 +1294,21 @@ static grib_handle* bufr_new_from_file_(grib_context* c, FILE* f, int* error)
         return NULL;
     }
 
-    if (c->gts_header_on) {
+    // The GTS header is the data between the end of the previous message and the start of this one.
+    // It is re-read from the file, so the position must be known (not the case for pipes)
+    if (c->gts_header_on && gts_header_offset >= 0 &&
+        offset >= gts_header_offset && offset - gts_header_offset <= INT_MAX) {
         int g = 0;
-        grib_context_seek(c, gts_header_offset, SEEK_SET, f);
         gtslen = offset - gts_header_offset;
         gts_header = (char*)grib_context_malloc(c, sizeof(unsigned char) * gtslen);
         save_gts_header = gts_header;
-        grib_context_read(c, gts_header, gtslen, f);
+        if (grib_context_seek(c, gts_header_offset, SEEK_SET, f) != 0 ||
+            grib_context_read(c, gts_header, gtslen, f) != (size_t)gtslen) {
+            // No header rather than one with undefined content
+            grib_context_free(c, save_gts_header);
+            gts_header = save_gts_header = NULL;
+            gtslen = 0;
+        }
         g = gtslen;
         while (gts_header != NULL && g != 0 && *gts_header != '\03') {
             /*printf("--------%d %X \n",gtslen,*gts_header);*/
@@ -1413,13 +1429,21 @@ static grib_handle* grib_handle_new_from_file_no_multi(grib_context* c, FILE* f,
         return NULL;
     }
 
-    if (c->gts_header_on) {
+    // The GTS header is the data between the end of the previous message and the start of this one.
+    // It is re-read from the file, so the position must be known (not the case for pipes)
+    if (c->gts_header_on && gts_header_offset >= 0 &&
+        offset >= gts_header_offset && offset - gts_header_offset <= INT_MAX) {
         int g = 0;
-        grib_context_seek(c, gts_header_offset, SEEK_SET, f);
         gtslen = offset - gts_header_offset;
         gts_header = (char*)grib_context_malloc(c, sizeof(unsigned char) * gtslen);
         save_gts_header = gts_header;
-        grib_context_read(c, gts_header, gtslen, f);
+        if (grib_context_seek(c, gts_header_offset, SEEK_SET, f) != 0 ||
+            grib_context_read(c, gts_header, gtslen, f) != (size_t)gtslen) {
+            // No header rather than one with undefined content
+            grib_context_free(c, save_gts_header);
+            gts_header = save_gts_header = NULL;
+            gtslen = 0;
+        }
         g = gtslen;
         while (gts_header != NULL && g != 0 && *gts_header != '\03') {
             /*printf("--------%d %X \n",gtslen,*gts_header);*/
