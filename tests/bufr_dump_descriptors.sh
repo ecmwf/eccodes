@@ -32,5 +32,16 @@ for file in ${bufr_files}; do
   ${tools_dir}/bufr_dump -d ${data_dir}/bufr/$file >/dev/null
 done
 
+#==============================================
+# Descriptors which expand to nothing
+#==============================================
+# Operator 207000 (cancel 207YYY) leaves the list of expanded descriptors empty
+tempBufr=temp.$label.bufr
+tempFilt=temp.$label.filt
+${tools_dir}/bufr_set -s unexpandedDescriptors=207000 $samp_dir/BUFR4.tmpl $tempBufr
+${tools_dir}/bufr_dump -d $tempBufr >/dev/null
+echo 'print "[expandedAbbreviations] [expandedNames] [expandedUnits] [expandedOriginalWidths]";' > $tempFilt
+${tools_dir}/codes_bufr_filter $tempFilt $tempBufr >/dev/null
+rm -f $tempBufr $tempFilt
 
 rm -f $fLog

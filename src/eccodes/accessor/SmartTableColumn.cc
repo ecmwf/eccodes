@@ -63,10 +63,15 @@ int SmartTableColumn::unpack_string_array(char** buffer, size_t* len)
     if (*len < size) {
         return GRIB_BUFFER_TOO_SMALL;
     }
+    if (size == 0) {
+        // No codes e.g., BUFR operator descriptors which expand to nothing
+        *len = 0;
+        return GRIB_SUCCESS;
+    }
 
     code = (long*)grib_context_malloc_clear(context_, sizeof(long) * size);
     if (!code) {
-        grib_context_log(context_, GRIB_LOG_FATAL, "%s: Memory allocation error: %zu bytes", name_, size);
+        grib_context_log(context_, GRIB_LOG_ERROR, "%s: Memory allocation error: %zu bytes", name_, sizeof(long) * size);
         return GRIB_OUT_OF_MEMORY;
     }
 
@@ -118,6 +123,10 @@ int SmartTableColumn::unpack_long(long* val, size_t* len)
         return err;
     if (*len < size) {
         return GRIB_BUFFER_TOO_SMALL;
+    }
+    if (size == 0) {
+        *len = 0;
+        return GRIB_SUCCESS;
     }
 
     code = (long*)grib_context_malloc_clear(context_, sizeof(long) * size);
