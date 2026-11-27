@@ -197,7 +197,13 @@ int Regular::find(grib_handle* h,
 
         /* the longitude modulo 360 from the first longitude, as the iterator's longitudes may be of any 360 degree
            range (e.g. [348, 376] or [180.05, 539.95]) */
-        if (lons_[lons_count_ - 1] > lons_[0]) {
+        if (lons_count_ == 1) {
+            /* A single column: it is the only candidate, and there is no
+             * longitude increment (lons_[1]) for the global field test below */
+            i_[0] = i_[1] = 0;
+            nearest_lons_found = 1;
+        }
+        else if (lons_[lons_count_ - 1] > lons_[0]) {
             if (inlon < lons_[0] || inlon > lons_[lons_count_ - 1]) {
                 while (inlon < lons_[0])
                     inlon += 360;

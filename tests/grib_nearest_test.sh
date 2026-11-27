@@ -18,6 +18,7 @@ label="grib_nearest_test"
 temp=temp.$label.txt
 tempGrib=temp.$label.grib
 tempRef=temp.$label.ref
+tempFilt=temp.$label.filt
 input_grb=${data_dir}/reduced_gaussian_pressure_level.grib1
 
 # Nearest with decoding the data values
@@ -157,6 +158,37 @@ ${tools_dir}/grib_ls -l 11.91,366.3,1 $tempGrib > $temp
 grep -q "Grid Point chosen #1 index=43089 " $temp
 
 
+# Regular grid with a single column (Ni=1)
+# ----------------------------------------
+for sample1 in regular_ll_sfc_grib1.tmpl regular_gg_sfc_grib1.tmpl; do
+    ${tools_dir}/grib_set -s Ni=1 $ECCODES_SAMPLES_PATH/$sample1 $tempGrib
+    grib_check_key_equals $tempGrib Ni 1
+    ${tools_dir}/grib_ls -l 10,20,1 $tempGrib > $temp
+    grep -q "Grid Point chosen #1 index=" $temp
+done
+
+
+# Reduced lat/lon with a single point at the poles
+# ------------------------------------------------
+cat > $tempFilt <<EOF
+  set Nj = 5;
+  set pl = {1, 4, 8, 4, 1};
+  set numberOfDataPoints = 18;
+  set numberOfValues = 18;
+  set latitudeOfFirstGridPointInDegrees = 90;
+  set latitudeOfLastGridPointInDegrees = -90;
+  set longitudeOfFirstGridPointInDegrees = 0;
+  set longitudeOfLastGridPointInDegrees = 359.5;
+  set jDirectionIncrementInDegrees = 45;
+  write;
+EOF
+${tools_dir}/grib_filter -o $tempGrib $tempFilt $ECCODES_SAMPLES_PATH/reduced_ll_sfc_grib2.tmpl
+${tools_dir}/grib_ls -l 80,20,1 $tempGrib > $temp
+grep -q "Grid Point chosen #3 index=0 " $temp
+${tools_dir}/grib_ls -l -80,20,1 $tempGrib > $temp
+grep -q "Grid Point chosen #1 index=17 " $temp
+
+
 # Radius missing
 sample2=$ECCODES_SAMPLES_PATH/GRIB2.tmpl
 ${tools_dir}/grib_set -s shapeOfTheEarth=1 $sample2 $tempGrib
@@ -251,4 +283,4 @@ done
 
 
 # Clean up
-rm -f $temp $tempRef $tempGrib
+rm -f $temp $tempRef $tempGrib $tempFilt
