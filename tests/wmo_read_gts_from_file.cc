@@ -32,6 +32,18 @@ int main(int argc, char** argv)
         printf("end of file\n");
 
     printf("GTS: size: %zu err: %d (%s)\n", len, err, grib_get_error_message(err));
+    ECCODES_ASSERT(err == GRIB_SUCCESS);
+    ECCODES_ASSERT(len > 0 && len < SIZE);
 
+    // A buffer which is too small must not be written to: we get an error and the required length
+    char small_buffer[8];
+    size_t small_len = sizeof(small_buffer);
+    rewind(in);
+    err = wmo_read_gts_from_file(in, small_buffer, &small_len);
+    printf("GTS: size: %zu err: %d (%s)\n", small_len, err, grib_get_error_message(err));
+    ECCODES_ASSERT(err == GRIB_BUFFER_TOO_SMALL);
+    ECCODES_ASSERT(small_len == len);
+
+    fclose(in);
     return 0;
 }
