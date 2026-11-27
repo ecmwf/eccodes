@@ -134,6 +134,10 @@ double grib_long_to_ieee(unsigned long x)
     if (c == 0 && m == 0)
         return 0;
 
+    /* Exponent 255 (infinity or NaN) has no entry in the table. Return the largest value */
+    if (c == 255)
+        return s ? -ieee_table.vmax : ieee_table.vmax;
+
     if (c == 0) {
         m |= 0x800000;
         c = 1;

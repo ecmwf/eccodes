@@ -108,6 +108,27 @@ static void test_grib_nearest_smaller_ieeefloat()
     check_float_representation(7.85, 7.8499999046325, IEEE_FLOAT);
 }
 
+static void test_grib_long_to_ieee()
+{
+    printf("Running %s ...\n", __func__);
+
+    ECCODES_ASSERT(grib_long_to_ieee(0x3f800000) == 1.0);
+    ECCODES_ASSERT(grib_long_to_ieee(0xbf800000) == -1.0);
+    ECCODES_ASSERT(grib_long_to_ieee(0x7f7fffff) == FLT_MAX);
+
+    /* Exponent 255 (infinity or NaN) is not in the IEEE table: decoded as the largest value */
+    ECCODES_ASSERT(grib_long_to_ieee(0x7f800000) == FLT_MAX);
+    ECCODES_ASSERT(grib_long_to_ieee(0x7fffffff) == FLT_MAX);
+    ECCODES_ASSERT(grib_long_to_ieee(0xff800000) == -FLT_MAX);
+    ECCODES_ASSERT(grib_long_to_ieee(0xffffffff) == -FLT_MAX);
+    {
+        double e1 = 0, e2 = 0;
+        ECCODES_ASSERT(grib_ieeefloat_error(grib_long_to_ieee(0x7f800000), &e1) == GRIB_SUCCESS);
+        ECCODES_ASSERT(grib_ieeefloat_error(FLT_MAX, &e2) == GRIB_SUCCESS);
+        ECCODES_ASSERT(e1 == e2);
+    }
+}
+
 static void test_gaussian_latitudes(int order)
 {
     printf("Running %s ...\n", __func__);
@@ -1326,6 +1347,7 @@ int main(int /*argc*/, char** argv)
 
     test_grib_nearest_smaller_ibmfloat();
     test_grib_nearest_smaller_ieeefloat();
+    test_grib_long_to_ieee();
 
     test_string_splitting();
     test_string_ends_with();
