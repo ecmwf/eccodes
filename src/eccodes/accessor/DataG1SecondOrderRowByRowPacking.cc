@@ -95,7 +95,11 @@ int DataG1SecondOrderRowByRowPacking::value_count(long* count)
         }
         long* bitmap = (long*)grib_context_malloc_clear(context_, sizeof(long) * numberOfPoints);
         long* pbitmap = bitmap;
-        grib_get_long_array(gh, bitmap_, bitmap, &numberOfPoints);
+        // Fails if the bitmap has more entries than the grid has points (numberOfPoints is then its size)
+        if ((ret = grib_get_long_array(gh, bitmap_, bitmap, &numberOfPoints)) != GRIB_SUCCESS) {
+            grib_context_free(context_, pbitmap);
+            return ret;
+        }
         for (size_t ii = 0; ii < numberOfPoints; ii++)
             n += *(bitmap++);
 
@@ -198,7 +202,12 @@ int DataG1SecondOrderRowByRowPacking::unpack_real(T* values, size_t* len)
         }
         long* bitmap = (long*)grib_context_malloc_clear(context_, sizeof(long) * numberOfPoints);
         long* pbitmap = bitmap;
-        grib_get_long_array(gh, bitmap_, bitmap, &numberOfPoints);
+        if ((ret = grib_get_long_array(gh, bitmap_, bitmap, &numberOfPoints)) != GRIB_SUCCESS) {
+            grib_context_free(context_, pbitmap);
+            grib_context_free(context_, pl);
+            grib_context_free(context_, numbersPerRow);
+            return ret;
+        }
         if (plSize && pl) {
             for (i = 0; i < numberOfRows; i++) {
                 for (j = 0; j < pl[i]; j++) {
