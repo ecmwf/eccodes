@@ -128,45 +128,46 @@ grib_hash_array_value* HashArray::get_hash_array_impl(grib_handle* h)
         grib_recompose_name(h, NULL, buf, ecmf, sizeof(ecmf), 1);
     }
 
-    snprintf(key, 4096, "%s%s%s", master, local, ecmf);
+    // Only the files which exist may identify an entry in the cache of hash arrays.
+    // The names depend on the contents of the message (e.g. the centre and the versions of the
+    // tables), so the number of names without a file is not limited by the definitions
+    char* fullLocal = *local ? grib_context_full_defs_path(context, local) : NULL;
+    char* fullEcmf = (!fullLocal && *ecmf) ? grib_context_full_defs_path(context, ecmf) : NULL;
+    full = grib_context_full_defs_path(context, master);
+    if (!full) {
+        grib_context_log(context, GRIB_LOG_ERROR,
+                         "unable to find definition file %s in %s:%s:%s\nDefinition files path=\"%s\"",
+                         basename_, master, ecmf, local, context->grib_definition_files_path);
+        return NULL;
+    }
+
+    snprintf(key, 4096, "%s%s%s", master, fullLocal ? local : "", fullEcmf ? ecmf : "");
 
     id = grib_itrie_get_id(h->context->hash_array_index, key);
+    if (id < 0)
+        return NULL;  // The cache is full
     if ((c = h->context->hash_array[id]) != NULL)
         return c;
 
-    if (*local && (full = grib_context_full_defs_path(context, local)) != NULL) {
-        c = grib_parse_hash_array_file(context, full);
+    if (fullLocal) {
+        c = grib_parse_hash_array_file(context, fullLocal);
         grib_context_log(h->context, GRIB_LOG_DEBUG,
-                         "Loading hash_array %s from %s", name_, full);
+                         "Loading hash_array %s from %s", name_, fullLocal);
     }
-    else if (*ecmf && (full = grib_context_full_defs_path(context, ecmf)) != NULL) {
-        c = grib_parse_hash_array_file(context, full);
+    else if (fullEcmf) {
+        c = grib_parse_hash_array_file(context, fullEcmf);
         grib_context_log(h->context, GRIB_LOG_DEBUG,
-                         "Loading hash_array %s from %s", name_, full);
+                         "Loading hash_array %s from %s", name_, fullEcmf);
     }
-
-    full = grib_context_full_defs_path(context, master);
 
     if (c) {
-        if (!full) {
-            grib_context_log(context, GRIB_LOG_ERROR,
-                             "unable to find definition file %s in %s:%s:%s\nDefinition files path=\"%s\"",
-                             basename_, master, ecmf, local, context->grib_definition_files_path);
-            return NULL;
-        }
         grib_hash_array_value* last = c;
         while (last->next)
             last = last->next;
         last->next = grib_parse_hash_array_file(context, full);
     }
-    else if (full) {
-        c = grib_parse_hash_array_file(context, full);
-    }
     else {
-        grib_context_log(context, GRIB_LOG_ERROR,
-                         "unable to find definition file %s in %s:%s:%s\nDefinition files path=\"%s\"",
-                         basename_, master, ecmf, local, context->grib_definition_files_path);
-        return NULL;
+        c = grib_parse_hash_array_file(context, full);
     }
     full_path_ = full;
 
