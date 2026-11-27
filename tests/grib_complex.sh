@@ -47,5 +47,27 @@ infile=${data_dir}/gfs.c255.grib2
 grib_check_key_equals $infile 'missingValueManagementUsed,bitmapPresent' '0 1'
 grib_check_key_equals $infile 'numberOfMissing,numberOfMissingValues' '7665 7665'
 
+# Packed data which does not fit in the Data Section
+# --------------------------------------------------
+infile=${data_dir}/sample.grib2
+${tools_dir}/grib_set -r -s packingType=grid_complex $infile $temp
+# Group descriptors (references, widths and lengths) beyond the end of the section
+${tools_dir}/grib_set -s numberOfGroupsOfDataValues=100000 $temp $temp1
+set +e
+${tools_dir}/grib_get -p max $temp1 > $temp2 2>&1
+status=$?
+set -e
+[ $status -ne 0 ]
+grep -q "Data section size mismatch" $temp2
+
+# Group values beyond the end of the section
+${tools_dir}/grib_set -s referenceForGroupWidths=30 $temp $temp1
+set +e
+${tools_dir}/grib_get -p max $temp1 > $temp2 2>&1
+status=$?
+set -e
+[ $status -ne 0 ]
+grep -q "Data section size mismatch" $temp2
+
 # Clean up
 rm -f $temp $temp1 $temp2
