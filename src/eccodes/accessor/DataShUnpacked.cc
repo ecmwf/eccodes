@@ -161,6 +161,31 @@ int DataShUnpacked::unpack_double(double* val, size_t* len)
     ECCODES_ASSERT(pen_j == pen_k);
     ECCODES_ASSERT(pen_j == pen_m);
 
+    // Same checks as in DataComplexPacking::unpack_real
+    if (sub_j < 0 || sub_j > pen_j || pen_j > 0xFFFF) {
+        grib_context_log(context_, GRIB_LOG_ERROR, "%s: Invalid pentagonal resolution parameters (J=%ld, JS=%ld)",
+                         accessor_type().c_str(), pen_j, sub_j);
+        return GRIB_DECODING_ERROR;
+    }
+
+    // Check the data section holds the (JS+1)*(JS+2) unpacked coefficients
+    {
+        long seclen = 0, offsetsection = 0;
+        if ((ret = grib_get_long_internal(get_enclosing_handle(), seclen_, &seclen)) != GRIB_SUCCESS)
+            return ret;
+        if ((ret = grib_get_long_internal(get_enclosing_handle(), offsetsection_, &offsetsection)) != GRIB_SUCCESS)
+            return ret;
+        const size_t hsize = bytes * (size_t)(sub_j + 1) * (sub_j + 2);
+        const long dataSize = seclen - (offsetdata - offsetsection);
+        if (dataSize < 0 || offsetdata < 0 || hsize > (size_t)dataSize ||
+            offsetdata + hsize > get_enclosing_handle()->buffer->ulength) {
+            grib_context_log(context_, GRIB_LOG_ERROR,
+                             "%s: Data section size mismatch: size of data=%ld, size required=%zu (JS=%ld)",
+                             accessor_type().c_str(), dataSize, hsize, sub_j);
+            return GRIB_DECODING_ERROR;
+        }
+    }
+
     buf = get_enclosing_handle()->buffer->data;
 
     maxv = pen_j + 1;

@@ -171,6 +171,37 @@ int DataShPacked::unpack_double(double* val, size_t* len)
     ECCODES_ASSERT(pen_j == pen_k);
     ECCODES_ASSERT(pen_j == pen_m);
 
+    // Same checks as in DataComplexPacking::unpack_real
+    if (sub_j < 0 || sub_j > pen_j || pen_j > 0xFFFF) {
+        grib_context_log(context_, GRIB_LOG_ERROR, "%s: Invalid pentagonal resolution parameters (J=%ld, JS=%ld)",
+                         accessor_type().c_str(), pen_j, sub_j);
+        return GRIB_DECODING_ERROR;
+    }
+
+    // Check the data section holds all the coefficients implied by the truncation:
+    // (JS+1)*(JS+2) unpacked ones, the rest packed with bits_per_value bits each
+    {
+        long seclen = 0, offsetsection = 0;
+        if ((ret = grib_get_long_internal(get_enclosing_handle(), seclen_, &seclen)) != GRIB_SUCCESS)
+            return ret;
+        if ((ret = grib_get_long_internal(get_enclosing_handle(), offsetsection_, &offsetsection)) != GRIB_SUCCESS)
+            return ret;
+        const size_t n_sub = (size_t)(sub_j + 1) * (sub_j + 2);
+        const size_t hsize = bytes * n_sub;
+        const size_t lbits = ((size_t)(pen_j + 1) * (pen_j + 2) - n_sub) * bits_per_value;
+        const long dataSize = seclen - (offsetdata - offsetsection);
+        // The encoder drops the last incomplete octet of the packed part (see lsize in DataComplexPacking::pack_double),
+        // so accept that one after the data section but never read beyond the message
+        if (dataSize < 0 || offsetdata < 0 || hsize + lbits / 8 > (size_t)dataSize ||
+            offsetdata + hsize + (lbits + 7) / 8 > get_enclosing_handle()->buffer->ulength) {
+            grib_context_log(context_, GRIB_LOG_ERROR,
+                             "%s: Data section size mismatch: "
+                             "size of data=%ld, size required=%zu (J=%ld, JS=%ld, bits per value=%ld)",
+                             accessor_type().c_str(), dataSize, hsize + (lbits + 7) / 8, pen_j, sub_j, bits_per_value);
+            return GRIB_DECODING_ERROR;
+        }
+    }
+
     buf = get_enclosing_handle()->buffer->data;
 
     maxv = pen_j + 1;
