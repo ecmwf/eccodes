@@ -165,6 +165,28 @@ for nvals in 4 1000; do
     [ $status = 1 ]
     grep -q "number of values ($nvals) is not Ni\*Nj" $tempText
 done
+echo "Test sparse input ..."
+# ------------------------------------
+# This should fail as every field has its own level, step, ensemble member and class:
+# the 12 fields would be stored in a netCDF variable with 12*12*12*12 entries
+for i in 1 2 3 4 5 6 7 8 9 10 11 12; do
+    ${tools_dir}/grib_set -s marsType=pf,marsStream=enfo,marsClass=$i,perturbationNumber=$i,level=$i,step=$i \
+        $ECCODES_SAMPLES_PATH/regular_ll_pl_grib1.tmpl $tempGrib
+    cat $tempGrib >> $tempGrib2
+done
+set +e
+${tools_dir}/grib_to_netcdf -o $tempNetcdf $tempGrib2 > $tempText 2>&1
+status=$?
+set -e
+[ $status = 1 ]
+grep -q "Input is too sparse" $tempText
+
+# The check can be switched off
+export GRIB_TO_NETCDF_CHECKSPARSITY=0
+${tools_dir}/grib_to_netcdf -o $tempNetcdf $tempGrib2 >/dev/null
+unset GRIB_TO_NETCDF_CHECKSPARSITY
+
+rm -f $tempGrib2
 
 echo "Test directory traversal ..."
 # ------------------------------------
