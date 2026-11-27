@@ -54,6 +54,19 @@ airTemperature=$HIGH_TEMPERATURE, width=26
 EOF
 diff $tempRef $tempLog
 
+# The width of an element cannot become negative
+# blockNumber (001001) has a width of 7 bits: 7 + (1 - 128) = -120
+cat > $tempFilt <<EOF
+ set unexpandedDescriptors={201001, 1001};
+ write;
+EOF
+set +e
+${tools_dir}/codes_bufr_filter -o $tempBufr $tempFilt $ECCODES_SAMPLES_PATH/BUFR4.tmpl 2>$tempLog
+status=$?
+set -e
+[ $status -ne 0 ]
+grep -q "invalid bit width -120" $tempLog
+
 
 #-----------------------------------------------------------
 # Test: change reference val using operator 203YYY
