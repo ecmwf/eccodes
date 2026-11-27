@@ -64,4 +64,11 @@ printf '\000\000\000\000\057\176\052\015\042\055\000\000\000\000\000\000\000\000
 ${tools_dir}/grib_dump $tempGrib > $tempLog 2>&1
 grep -q "data_dummy_field: Invalid numberOfPoints" $tempLog
 
+
+# GRIB2 message with only section 0: the lookup of the next section number
+# is beyond the end of the message
+printf 'GRIB\000\000\000\002\000\000\000\000\000\000\000\0247777' > $tempGrib
+${tools_dir}/grib_ls $tempGrib > $tempLog 2>&1
+grep -q "Reading sectionNumber of lookup at offset 20-21 over message boundary" $tempLog
+
 rm -f $tempGrib $tempOut $tempLog
