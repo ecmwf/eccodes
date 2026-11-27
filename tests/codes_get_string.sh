@@ -35,10 +35,12 @@ $EXEC ${test_dir}/codes_get_string GRIB "$input" gridName 2> $tempText
 grep -q "Buffer too small" $tempText
 
 
-# shortName = swh
+# shortName = swh, marsParam = 229.140
 input=$data_dir/reduced_latlon_surface.grib1
-$EXEC ${test_dir}/codes_get_string GRIB "$input" shortName 2> $tempText
-grep -q "Buffer too small" $tempText
+for k in shortName marsParam; do
+    $EXEC ${test_dir}/codes_get_string GRIB "$input" $k 2> $tempText
+    grep -q "Buffer too small" $tempText
+done
 
 input=$data_dir/gts/EGRR20150317121020_00493212.DAT
 $EXEC ${test_dir}/codes_get_string GTS "$input" theMessage 2> $tempText
