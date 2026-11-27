@@ -42,7 +42,7 @@ size_t ToDouble::string_length()
     if (str_length_)
         return str_length_;
 
-    grib_get_string_length_acc(this, &size);
+    grib_get_string_length(get_enclosing_handle(), key_, &size);
     return size;
 }
 
