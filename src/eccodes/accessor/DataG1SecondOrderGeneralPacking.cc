@@ -119,6 +119,15 @@ int DataG1SecondOrderGeneralPacking::unpack_real(T* values, size_t* len)
             }
             i++;
         }
+        // The secondary bitmap must start a group before the first value and
+        // must not start more groups than there are group widths and first order values
+        if (i < 0 || i >= numberOfGroups) {
+            grib_context_log(context_, GRIB_LOG_ERROR,
+                             "%s: Secondary bitmap is inconsistent with %s=%ld",
+                             accessor_type().c_str(), numberOfGroups_, numberOfGroups);
+            ret = GRIB_DECODING_ERROR;
+            goto cleanup;
+        }
         if (groupWidths[i] > 0) {
             for (j = 0; j < groupLength; j++) {
                 X[n] = grib_decode_unsigned_long(buf, &pos, groupWidths[i]);
@@ -141,6 +150,8 @@ int DataG1SecondOrderGeneralPacking::unpack_real(T* values, size_t* len)
     }
 
     *len = numberOfSecondOrderPackedValues;
+
+cleanup:
     grib_context_free(context_, secondaryBitmap);
     grib_context_free(context_, firstOrderValues);
     grib_context_free(context_, X);
