@@ -33,6 +33,7 @@ public:
 
 protected:
     int unpack_float_from_double(float* val, size_t* len);
+    int unpack_double_element_set_from_array(const size_t* index_array, size_t len, double* val_array);
 
     int edition_ = 0;
     const char* units_factor_ = nullptr;

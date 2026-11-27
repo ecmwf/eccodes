@@ -12,6 +12,7 @@
 #include "grib_optimize_decimal_factor.h"
 #include "grib_bits_any_endian_simple.h"
 #include <float.h>
+#include <limits>
 #include <type_traits>
 
 namespace eccodes::accessor
@@ -166,6 +167,46 @@ int DataSimplePacking::unpack_double_element_set(const size_t* index_array, size
         if ((err = unpack_double_element(index_array[i], val_array + i)) != GRIB_SUCCESS)
             return err;
     }
+    return GRIB_SUCCESS;
+}
+
+// The function below is for the derived classes whose values are not a plain array of
+// bits_per_value wide integers starting at the offset of the accessor (e.g. data_sh_packed).
+// Such classes cannot inherit unpack_float and unpack_double_element(_set) from this class:
+// they have to decode all their values with their own unpack_double
+int DataSimplePacking::unpack_double_element_set_from_array(const size_t* index_array, size_t len, double* val_array)
+{
+    long count = 0;
+    size_t size = 0, i = 0;
+    double* values = NULL;
+
+    int err = value_count(&count);
+    if (err)
+        return err;
+    if (count < 0)
+        return GRIB_DECODING_ERROR;
+    size = count;
+
+    for (i = 0; i < len; i++) {
+        if (index_array[i] >= size) return GRIB_INVALID_ARGUMENT;
+    }
+    if (len == 0)
+        return GRIB_SUCCESS;
+    if (size > std::numeric_limits<size_t>::max() / sizeof(double))
+        return GRIB_OUT_OF_MEMORY;
+
+    values = (double*)grib_context_malloc(context_, size * sizeof(double));
+    if (!values)
+        return GRIB_OUT_OF_MEMORY;
+    err = unpack_double(values, &size);
+    if (err) {
+        grib_context_free(context_, values);
+        return err;
+    }
+    for (i = 0; i < len; i++) {
+        val_array[i] = values[index_array[i]];
+    }
+    grib_context_free(context_, values);
     return GRIB_SUCCESS;
 }
 

@@ -68,18 +68,6 @@ int DataShUnpacked::value_count(long* count)
     return ret;
 }
 
-/* The versions in the parent class decode simple packing from the offset of this accessor,
- * which is the end of the data section, so they must not be inherited */
-int DataShUnpacked::unpack_double_element(size_t /*i*/, double* /*val*/)
-{
-    return GRIB_NOT_IMPLEMENTED;
-}
-
-int DataShUnpacked::unpack_double_element_set(const size_t* /*index_array*/, size_t /*len*/, double* /*val_array*/)
-{
-    return GRIB_NOT_IMPLEMENTED;
-}
-
 int DataShUnpacked::unpack_double(double* val, size_t* len)
 {
     size_t i = 0;
@@ -281,6 +269,16 @@ int DataShUnpacked::unpack_double(double* val, size_t* len)
 int DataShUnpacked::unpack_float(float* val, size_t* len)
 {
     return unpack_float_from_double(val, len);
+}
+
+int DataShUnpacked::unpack_double_element(size_t idx, double* val)
+{
+    return unpack_double_element_set(&idx, 1, val);
+}
+
+int DataShUnpacked::unpack_double_element_set(const size_t* index_array, size_t len, double* val_array)
+{
+    return unpack_double_element_set_from_array(index_array, len, val_array);
 }
 
 }  // namespace eccodes::accessor
