@@ -48,8 +48,17 @@ dump_and_check lam_bf_lambert_bf_rectangle_rectangle.grib              4096
 dump_and_check lam_bf_mercator_bf_rectangle_rectangle.grib             4096
 dump_and_check lam_bf_polar_stereographic_bf_rectangle_rectangle.grib  4096
 
+# Values too large for the 32-bit floats of the unpacked subset
+tempGrib=temp.$label.grib
+set +e
+${tools_dir}/grib_set -s unpackedSubsetPrecision=1 -d 1e39 $ECCODES_SAMPLES_PATH/lambert_bf_grib2.tmpl $tempGrib >$temp 2>&1
+status=$?
+set -e
+[ $status -ne 0 ]
+grep -q "value out of range for the unpacked subset" $temp
+
 # Clean up test outputs
-rm -f $temp
+rm -f $temp $tempGrib
 rm -f lam_bf_lambert_bf_ellipse_diamond.grib
 rm -f lam_bf_mercator_bf_ellipse_diamond.grib
 rm -f lam_bf_polar_stereographic_bf_ellipse_diamond.grib

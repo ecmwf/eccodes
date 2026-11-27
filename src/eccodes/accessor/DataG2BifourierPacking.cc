@@ -10,6 +10,8 @@
 
 #include "DataG2BifourierPacking.h"
 #include "grib_scaling.h"
+#include "grib_ibmfloat.h"
+#include "grib_ieeefloat.h"
 #include <algorithm>
 
 namespace eccodes::accessor
@@ -639,7 +641,9 @@ int DataG2BifourierPacking::pack_double(const double* val, size_t* len)
     }
 
     /*
-     * Scan all values that will be truncated and find their minimum and maximum
+     * Scan all values that will be truncated and find their minimum and maximum.
+     * The values of the unpacked subset are stored as they are, so check they fit
+     * in its floating point format (the 32-bit encoders assert on overflow)
      */
     minmax_set = 0;
 
@@ -662,6 +666,19 @@ int DataG2BifourierPacking::pack_double(const double* val, size_t* len)
                     min = current_val;
                 if (current_val > max)
                     max = current_val;
+            }
+        }
+        else if (bt->bytes == 4) {
+            const double max_float = (bt->ieee_floats == 0) ? IbmTable::vmax : IeeeTable<double>::vmax;
+            for (k = 0; k < 4; k++) {
+                // Written this way so NaN is rejected too
+                if (!(val[isp + k] <= max_float && val[isp + k] >= -max_float)) {
+                    grib_context_log(gh->context, GRIB_LOG_ERROR,
+                                     "BIFOURIER_PACKING: value out of range for the unpacked subset: %g (max=%g)",
+                                     val[isp + k], max_float);
+                    ret = GRIB_ENCODING_ERROR;
+                    goto cleanup;
+                }
             }
         }
 
