@@ -13,6 +13,17 @@
 namespace eccodes::accessor
 {
 
+// The bitmap is reordered row by row, so the rows must cover exactly numberOfPoints entries.
+// This is not the case for a reduced grid, where numberOfPoints is the sum of the pl array
+static bool rows_match_number_of_points(long numberOfRows, long numberOfColumns, long numberOfPoints)
+{
+    if (numberOfRows < 0 || numberOfColumns < 0 || numberOfPoints < 0)
+        return false;
+    if (numberOfColumns == 0)
+        return numberOfPoints == 0;
+    return numberOfPoints % numberOfColumns == 0 && numberOfPoints / numberOfColumns == numberOfRows;
+}
+
 void DataApplyBoustrophedonicBitmap::init(const long v, grib_arguments* args)
 {
     Gen::init(v, args);
@@ -76,6 +87,13 @@ int DataApplyBoustrophedonicBitmap::unpack_double(double* val, size_t* len)
     if (err)
         return err;
     ECCODES_ASSERT(nn == numberOfPoints);
+
+    if (!rows_match_number_of_points(numberOfRows, numberOfColumns, numberOfPoints)) {
+        grib_context_log(context_, GRIB_LOG_ERROR, "%s: Wrong number of points: %s!=%s*%s (%ld!=%ld*%ld)",
+                         accessor_type().c_str(), numberOfPoints_, numberOfRows_, numberOfColumns_,
+                         numberOfPoints, numberOfRows, numberOfColumns);
+        return GRIB_DECODING_ERROR;
+    }
 
     if (!grib_find_accessor(gh, bitmap_))
         return grib_get_double_array_internal(gh, coded_values_, val, len);
@@ -315,6 +333,13 @@ int DataApplyBoustrophedonicBitmap::pack_double(const double* val, size_t* len)
     if (err)
         return err;
     ECCODES_ASSERT(numberOfPoints == bmaplen);
+
+    if (!rows_match_number_of_points(numberOfRows, numberOfColumns, numberOfPoints)) {
+        grib_context_log(context_, GRIB_LOG_ERROR, "%s: Wrong number of points: %s!=%s*%s (%ld!=%ld*%ld)",
+                         accessor_type().c_str(), numberOfPoints_, numberOfRows_, numberOfColumns_,
+                         numberOfPoints, numberOfRows, numberOfColumns);
+        return GRIB_ENCODING_ERROR;
+    }
 
     /* Create a copy of the incoming 'val' array because we're going to change it */
     values = (double*)grib_context_malloc_clear(context_, sizeof(double) * numberOfPoints);
