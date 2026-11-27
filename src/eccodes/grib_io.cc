@@ -71,6 +71,18 @@ static int read_the_rest(reader* r, size_t message_length, unsigned char* tmp, i
     if (message_length == 0)
         return GRIB_BUFFER_TOO_SMALL;
 
+    // The coded length must cover the octets already read, otherwise 'rest' wraps around
+    // and the copy of those octets overflows the buffer. Likewise for the final 7777 if we seek to it or check it
+    size_t min_length = already_read;
+    if (no_alloc || (check7777 && !r->headers_only))
+        min_length += 4;
+    if (message_length < min_length) {
+        if (c->debug)
+            fprintf(stderr, "ECCODES DEBUG %s: Coded length too small (Coded length=%zu, Already read=%d)\n",
+                    __func__, message_length, already_read);
+        return GRIB_INVALID_MESSAGE;
+    }
+
     buffer_size = message_length;  // store the whole message in the buffer
     if (no_alloc)
         buffer_size = 5;  // big enough to store the 7777

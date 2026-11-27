@@ -21,3 +21,20 @@ ${tools_dir}/grib_ls ${data_dir}/bad.grib 2> $REDIRECT > $REDIRECT
 status=$?
 set -e
 [ $status -ne 0 ]
+
+# Coded total length (1 octet) shorter than the header already read:
+# the message is rejected and the next one is still decoded
+tempGrib=temp.grib_bad.grib
+tempOut=temp.grib_bad.out
+printf 'GRIB\377\377\000\002\000\000\000\000\000\000\000\001' > $tempGrib
+cat $ECCODES_SAMPLES_PATH/GRIB2.tmpl >> $tempGrib
+set +e
+${tools_dir}/grib_copy $tempGrib $tempOut 2> $REDIRECT > $REDIRECT
+status=$?
+set -e
+[ $status -ne 0 ]
+count=`${tools_dir}/grib_count $tempOut`
+[ $count -eq 1 ]
+
+# Clean up
+rm -f $tempGrib $tempOut
