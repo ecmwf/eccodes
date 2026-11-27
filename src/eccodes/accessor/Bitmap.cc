@@ -25,8 +25,8 @@ void Bitmap::compute_size()
     if (slen == 0) {
         grib_accessor* seclen;
         size_t size;
-        /* Assume reparsing */
-        ECCODES_ASSERT(hand->loader != 0);
+        /* A zero length is expected when reparsing (the loader is set). */
+        /* Otherwise it was decoded from an invalid message: the bitmap is then empty (see below) */
         if (hand->loader != 0) {
             seclen = grib_find_accessor(hand, sLength_);
             ECCODES_ASSERT(seclen);
