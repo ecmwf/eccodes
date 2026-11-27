@@ -224,6 +224,12 @@ ${tools_dir}/grib_set -s centre=egrr,indicatorOfParameter=167 $sample1 $tempGrib
 grib_check_key_equals $tempGrib cfVarName t2m
 rm -f $tempGrib
 
+# Local concept with an empty shortName: cfVarName falls back to the paramId
+${tools_dir}/grib_set -s centre=eswi,table2Version=134,indicatorOfParameter=20 $sample1 $tempGrib
+grib_check_key_equals $tempGrib shortName ''
+grib_check_key_equals $tempGrib cfVarName p82134020
+rm -f $tempGrib
+
 
 rm -f $tempText $tempGrib
 
