@@ -286,5 +286,15 @@ if [ $HAVE_GEOGRAPHY -eq 1 ]; then
   grep -q "Wrong bitmap size" $tempOut
 fi
 
+# GRIB1 second-order field whose bitmap has more bits set (24) than there are coded values (22)
+printf '\107\122\111\102\000\000\156\001\000\000\034\003\142\000\377\300\202\001\000\000\002\001\001\000\000\000\000\000\000\000\000\000\025\000\000\000\000\000\040\000\377\000\000\010\000\003\000\000\000\000\000\000\200\000\000' > $tempData1
+printf '\000\000\000\000\003\350\003\350\000\000\000\000\000\000\000\012\010\000\000\377\377\377\000\000\000\034\120\000\000\101\020\000\000\010\000\000\034\000\000\000\001\000\000\000\010\010\000\000\000\026\007\067\067\067\067' >> $tempData1
+set +e
+${tools_dir}/grib_get -p max $tempData1 > $tempOut 2>&1
+status=$?
+set -e
+[ $status -ne 0 ]
+grep -q "number of coded values does not match bitmap 22 24" $tempOut
+
 # Clean up
 rm -f  $tempData1 $tempData2 $temp1 $temp2 $tempRules $tempOut
