@@ -188,5 +188,31 @@ set -e
 grep -q "Grid has 1 distinct latitudes and 16 distinct longitudes" $temp
 
 
+# Reduced grids: number of grid points out-of-sync with the Data Section or the pl array
+# ---------------------------------------------------------------------------------------
+sample2=$ECCODES_SAMPLES_PATH/reduced_gg_pl_32_grib2.tmpl
+grib_check_key_equals $sample2 numberOfDataPoints,numberOfValues "6114 6114"
+for keys in numberOfValues=16 numberOfValues=7000 numberOfDataPoints=7000,numberOfValues=7000; do
+    ${tools_dir}/grib_set -s $keys $sample2 $tempGrib
+    set +e
+    ${tools_dir}/grib_ls -l 0,0 $tempGrib > $temp 2>&1
+    status=$?
+    set -e
+    [ $status -ne 0 ]
+    grep -q "Grid description is wrong or inconsistent" $temp
+done
+
+sample2=$ECCODES_SAMPLES_PATH/reduced_ll_sfc_grib2.tmpl
+grib_check_key_equals $sample2 numberOfDataPoints,numberOfValues "313362 313362"
+for keys in numberOfValues=16 numberOfValues=400000; do
+    ${tools_dir}/grib_set -s $keys $sample2 $tempGrib
+    set +e
+    ${tools_dir}/grib_ls -l 0,0 $tempGrib > $temp 2>&1
+    status=$?
+    set -e
+    [ $status -ne 0 ]
+    grep -q "Grid description is wrong or inconsistent" $temp
+done
+
 # Clean up
 rm -f $temp $tempRef $tempGrib
