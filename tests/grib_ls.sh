@@ -238,6 +238,21 @@ set -e
 [ $status -ne 0 ]
 grep -q "Invalid type for key=shortName" $tempText
 
+# Order by a key which cannot be decoded in one of the messages: that message is skipped
+tempGrib1=temp.$label.1.grib
+tempGrib2=temp.$label.2.grib
+${tools_dir}/grib_set -s timeRangeIndicator=7 $sample_g1 $tempGrib1
+cat $sample_g1 $tempGrib1 $sample_g1 > $tempGrib2
+${tools_dir}/grib_ls -p offset -B step $tempGrib2 > $temp1 2> $tempText
+grep -q "Unknown stepType" $tempText
+cat > $temp2 <<EOF
+offset
+0
+214
+EOF
+diff -w $temp2 $temp1
+rm -f $tempGrib1 $tempGrib2
+
 # Do list after an offset
 file=tigge_pf_ecmwf.grib2
 ${tools_dir}/grib_ls -X 62414 $file
