@@ -969,7 +969,7 @@ static int is_valid_JSON_number(const char* input)
     return 1;
 }
 
-static int get_initial_element_of_array(grib_handle* h, const char* keyName, size_t num_vals, char* value)
+static int get_initial_element_of_array(grib_handle* h, const char* keyName, size_t num_vals, char* value, size_t value_size)
 {
     int err = 0, type = 0;
     size_t len = num_vals;
@@ -992,7 +992,7 @@ static int get_initial_element_of_array(grib_handle* h, const char* keyName, siz
                 free(sval);
                 return err;
             }
-            snprintf(value, len, "%s", sval);
+            snprintf(value, value_size, "%s", sval);
             free(sval);
             break;
         case GRIB_TYPE_LONG:
@@ -1058,7 +1058,7 @@ static void get_value_for_key(grib_handle* h, const char* key_name, int key_type
         if (fix_lstime && strcmp(pName, "time") == 0) pName = "ls.time";
         ret = grib_get_size(h, pName, &num_vals);
         if (ret == GRIB_SUCCESS && num_vals > 1) { /* See ECC-278 */
-            ret = get_initial_element_of_array(h, pName, num_vals, value_str);
+            ret = get_initial_element_of_array(h, pName, num_vals, value_str, MAX_STRING_LEN);
         }
         else {
             ret = grib_get_string(h, pName, value_str, &len);
@@ -1225,7 +1225,7 @@ void grib_print_key_values(grib_runtime_options* options, grib_handle* h)
                         }
                         ret = grib_get_size(h, pName, &num_vals);
                         if (ret == GRIB_SUCCESS && num_vals > 1) { /* See ECC-278 */
-                            ret = get_initial_element_of_array(h, pName, num_vals, value);
+                            ret = get_initial_element_of_array(h, pName, num_vals, value, MAX_STRING_LEN);
                         }
                         else {
                             ret = grib_get_string(h, pName, value, &len);
