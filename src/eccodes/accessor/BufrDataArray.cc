@@ -2310,6 +2310,11 @@ static int bitmap_init(grib_context* c, bitmap_s* bitmap,
     return ret;
 }
 
+/* Attributes with the same name are nested e.g., airTemperature->percentConfidence->percentConfidence.
+ * The depth must be limited because attributes are dumped, iterated, cloned and destroyed recursively */
+#define MAX_NESTED_ATTRIBUTES 128
+
+/* Returns NULL if the attributes called 'name' are already nested to the maximum depth */
 static grib_accessor* accessor_or_attribute_with_same_name(grib_accessor* a, const char* name)
 {
     if (a->has_attributes() == 0) {
@@ -2318,7 +2323,10 @@ static grib_accessor* accessor_or_attribute_with_same_name(grib_accessor* a, con
     else {
         grib_accessor* ok = a;
         grib_accessor* next;
+        int depth = 0;
         while ((next = ok->get_attribute(name)) != NULL) {
+            if (++depth >= MAX_NESTED_ATTRIBUTES)
+                return NULL;
             ok = next;
         }
         return ok;
@@ -2662,7 +2670,15 @@ int BufrDataArray::create_keys()
                 // err = grib_accessor_add_attribute(accessor_or_attribute_with_same_name(elementFromBitmap, elementAccessor->name), elementAccessor, 1);
                 /* The element is now owned by the accessor it is attached to, which can outlive 'section' */
                 grib_convert_to_attribute(elementAccessor);
-                err = accessor_or_attribute_with_same_name(elementFromBitmap, elementAccessor->name_)->add_attribute(elementAccessor, 1);
+                grib_accessor* owner = accessor_or_attribute_with_same_name(elementFromBitmap, elementAccessor->name_);
+                if (!owner) {
+                    grib_context_log(c, GRIB_LOG_ERROR, "Too many nested attributes '%s' for element '%s' (max=%d)",
+                                     elementAccessor->name_, elementFromBitmap->name_, MAX_NESTED_ATTRIBUTES);
+                    elementAccessor->destroy(c);
+                    delete elementAccessor;
+                    return GRIB_DECODING_ERROR;
+                }
+                err = owner->add_attribute(elementAccessor, 1);
             }
             else if (elementAccessor) {
                 int add_key = 1;
