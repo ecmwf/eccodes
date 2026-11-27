@@ -14,6 +14,7 @@ label="grib_complex_test"
 temp=${label}".grib.tmp"
 temp1=${label}".1.tmp"
 temp2=${label}".2.tmp"
+tempFilt=${label}".filt.tmp"
 
 files="sample.grib2"
 
@@ -68,6 +69,34 @@ status=$?
 set -e
 [ $status -ne 0 ]
 grep -q "Data section size mismatch" $temp2
+# Nearest point whose index is equal to the number of coded values
+# Make a 2x2 field with one missing point (3 coded values) and then drop its bitmap,
+# so the last grid point (index 3) has no coded value
+if [ $HAVE_GEOGRAPHY -eq 1 ]; then
+  cat > $tempFilt <<EOF
+    set Ni = 2; set Nj = 2;
+    set latitudeOfFirstGridPointInDegrees = 10; set longitudeOfFirstGridPointInDegrees = 0;
+    set latitudeOfLastGridPointInDegrees  = 0;  set longitudeOfLastGridPointInDegrees  = 10;
+    set iDirectionIncrementInDegrees = 10; set jDirectionIncrementInDegrees = 10;
+    set bitmapPresent = 1;
+    set values = { 9999, 1, 2, 3 };
+    set packingType = "grid_complex";
+    write;
+EOF
+  ${tools_dir}/grib_filter -o $temp $tempFilt $ECCODES_SAMPLES_PATH/GRIB2.tmpl
+  grib_check_key_equals $temp packingType,numberOfDataPoints,numberOfValues 'grid_complex 4 3'
+  result=`${tools_dir}/grib_get -F%.0f -l 0,10,1 $temp | tr -d ' '`
+  [ "$result" = "3" ]
+
+  ${tools_dir}/grib_set -s bitMapIndicator=255 $temp $temp1
+  grib_check_key_equals $temp1 numberOfDataPoints,numberOfValues,bitmapPresent '4 3 0'
+  set +e
+  ${tools_dir}/grib_get -l 0,10,1 $temp1 > $temp2 2>&1
+  status=$?
+  set -e
+  [ $status -ne 0 ]
+  grep -q "Invalid argument" $temp2
+fi
 
 # Clean up
-rm -f $temp $temp1 $temp2
+rm -f $temp $temp1 $temp2 $tempFilt
