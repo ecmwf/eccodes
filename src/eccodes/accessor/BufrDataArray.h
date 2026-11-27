@@ -47,7 +47,7 @@ public:
     void accessor_bufr_data_array_set_unpackMode(int);
     grib_accessors_list* accessor_bufr_data_array_get_dataAccessors();
     grib_trie_with_rank* accessor_bufr_data_array_get_dataAccessorsTrie();
-    grib_vsarray* accessor_bufr_data_array_get_stringValues();
+    grib_vsarray* accessor_bufr_data_array_get_stringValues(int* err);
 
 private:
     const char* bufrDataEncodedName_ = nullptr;
@@ -69,6 +69,7 @@ private:
     grib_vsarray* stringValues_ = nullptr;
     grib_viarray* elementsDescriptorsIndex_ = nullptr;
     int do_decode_ = 0;
+    int decode_error_ = 0;
     int bitmapStartElementsDescriptorsIndex_ = 0;
     int bitmapCurrentElementsDescriptorsIndex_ = 0;
     int bitmapSize_ = 0;
@@ -134,6 +135,7 @@ private:
     void set_input_replications(grib_handle*);
     void set_input_bitmap(grib_handle*);
     int process_elements(int, long, long, long);
+    int process_elements_helper(int, long, long, long);
     void self_clear();
     grib_darray* decode_numeric_array(grib_context* c, unsigned char* data, long* pos, bufr_descriptor* bd, int canBeMissing, int*);
 
