@@ -19,7 +19,7 @@ void Group::init(const long len, grib_arguments* arg)
     const grib_buffer* buffer = get_enclosing_handle()->buffer;
 
     size_t i = 0;
-    unsigned char* v;
+    const unsigned char* v;
     const char* s = arg ? arg->get_string(get_enclosing_handle(), 0) : nullptr;
 
     if (s && strlen(s) > 1) {
@@ -36,8 +36,6 @@ void Group::init(const long len, grib_arguments* arg)
     i = 0;
     if (s) {
         while (i < maxLength && *v != endCharacter_) {
-            if (*v > 126)
-                *v = 32;
             v++;
             i++;
         }
@@ -88,8 +86,12 @@ int Group::unpack_string(char* val, size_t* len)
         return GRIB_ARRAY_TOO_SMALL;
     }
 
-    for (i = 0; i < length_; i++)
-        val[i] = h->buffer->data[offset_ + i];
+    /* Replace unprintable characters with space in the returned string only:
+     * the message buffer may belong to the user and must not be modified */
+    for (i = 0; i < length_; i++) {
+        const unsigned char c = h->buffer->data[offset_ + i];
+        val[i] = (c > 126) ? 32 : c;
+    }
     val[i] = 0;
     *len = i;
     return GRIB_SUCCESS;
