@@ -43,5 +43,9 @@ input=$data_dir/gts/EGRR20150317121020_00493212.DAT
 $EXEC ${test_dir}/codes_get_string GTS "$input" theMessage 2> $tempText
 grep -q "Buffer too small" $tempText
 
+input=$data_dir/metar/metar.txt
+$EXEC ${test_dir}/codes_get_string METAR "$input" theMessage 2> $tempText
+grep -q "Buffer too small" $tempText
+
 # Clean up
 rm -f $tempText $tempGrib

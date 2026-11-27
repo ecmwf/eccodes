@@ -36,8 +36,13 @@ int MessageCopy::unpack_string(char* val, size_t* len)
     size_t i;
     unsigned char* v = 0;
 
-    if (*len < slen) {
-        return GRIB_ARRAY_TOO_SMALL;
+    /* The copy is null-terminated so needs one more byte than the message */
+    if (*len < slen + 1) {
+        grib_context_log(context_, GRIB_LOG_ERROR,
+                         "%s: Buffer too small for %s. It is %zu bytes long (len=%zu)",
+                         accessor_type().c_str(), name_, slen + 1, *len);
+        *len = slen + 1;
+        return GRIB_BUFFER_TOO_SMALL;
     }
     v = get_enclosing_handle()->buffer->data;
     /* replace unprintable characters with space */
