@@ -674,11 +674,11 @@ int DataG2BifourierPacking::pack_double(const double* val, size_t* len)
      * Encode values
      */
     hsize = bt->bytes * bt->n_vals_sub;
-    lsize = ((bt->n_vals_bif - bt->n_vals_sub) * bt->bits_per_value) / 8;
+    lsize = ((bt->n_vals_bif - bt->n_vals_sub) * bt->bits_per_value + 7) / 8;
 
     buflen = hsize + lsize;
 
-    buf = (unsigned char*)grib_context_malloc(gh->context, buflen);
+    buf = (unsigned char*)grib_context_malloc_clear(gh->context, buflen);
     if (!buf)
         return GRIB_OUT_OF_MEMORY;
 
@@ -719,13 +719,13 @@ int DataG2BifourierPacking::pack_double(const double* val, size_t* len)
         isp += 4;
     }
 
-    if (((hpos / 8) != hsize) && ((lpos / 8) != lsize)) {
+    if (((hpos / 8) != hsize) && (((lpos + 7) / 8) != lsize)) {
         grib_context_log(gh->context, GRIB_LOG_ERROR, "BIFOURIER_PACKING : Mismatch in packing between high resolution and low resolution part");
         ret = GRIB_INTERNAL_ERROR;
         goto cleanup;
     }
 
-    buflen = ((hpos + lpos) / 8);
+    buflen = ((hpos + lpos + 7) / 8);
 
     if ((ret = grib_set_double_internal(gh, reference_value_, bt->reference_value)) != GRIB_SUCCESS)
         goto cleanup;

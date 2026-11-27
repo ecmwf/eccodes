@@ -120,5 +120,16 @@ set -e
 [ $status -ne 0 ]
 grep -q "Passed array is too small" $tempText
 
+# Repacking when the packed values do not end on an octet boundary
+# The samples have J=63 and JS=20 i.e., 462 unpacked (4 octets each) and 3698 packed values.
+# With 18 bits per value the packed part needs 8320.5 octets
+for sample in $ECCODES_SAMPLES_PATH/sh_ml_grib1.tmpl $ECCODES_SAMPLES_PATH/sh_ml_grib2.tmpl; do
+    ${tools_dir}/grib_set -r -s bitsPerValue=18 $sample $tempGrib
+    grib_check_key_equals $tempGrib bitsPerValue 18
+    ${tools_dir}/grib_compare -c values -A 1e-3 $sample $tempGrib
+done
+grib_check_key_equals $tempGrib section7Length 10174   # 5 + 462*4 + 8321
+
+
 # Clean up
 rm -f $tempSimple $tempFilt $tempGrib $tempText

@@ -370,11 +370,11 @@ int DataComplexPacking::pack_double(const double* val, size_t* len)
     }
 
     hsize = bytes * (sub_k + 1) * (sub_k + 2);
-    lsize = ((n_vals - ((sub_k + 1) * (sub_k + 2))) * bits_per_value) / 8;
+    lsize = ((n_vals - ((sub_k + 1) * (sub_k + 2))) * bits_per_value + 7) / 8;
 
     buflen = hsize + lsize;
 
-    buf = (unsigned char*)grib_context_malloc(context_, buflen);
+    buf = (unsigned char*)grib_context_malloc_clear(context_, buflen);
     hres = buf;
     lres = buf + hsize;
 
@@ -539,7 +539,7 @@ int DataComplexPacking::pack_double(const double* val, size_t* len)
         mmax++;
     }
 
-    if (((hpos / 8) != hsize) && ((lpos / 8) != lsize)) {
+    if (((hpos / 8) != hsize) && (((lpos + 7) / 8) != lsize)) {
         grib_context_log(context_, GRIB_LOG_ERROR,
                          "%s: Mismatch in packing between high resolution and low resolution part", accessor_type().c_str());
         grib_context_free(context_, buf);
@@ -547,7 +547,7 @@ int DataComplexPacking::pack_double(const double* val, size_t* len)
         return GRIB_INTERNAL_ERROR;
     }
 
-    buflen = ((hpos + lpos) / 8);
+    buflen = ((hpos + lpos + 7) / 8);
 
     if ((ret = grib_set_double_internal(gh, reference_value_, reference_value)) != GRIB_SUCCESS)
         return ret;
