@@ -258,6 +258,34 @@ int DataG1SecondOrderRowByRowPacking::unpack_real(T* values, size_t* len)
     if ((ret = grib_get_long_array_internal(gh, groupWidths_, groupWidths, &groupWidthsSize)) != GRIB_SUCCESS)
         return ret;
 
+    // Each group is a row. The first-order values and the second-order values of
+    // all the rows must fit in the data section, otherwise we read beyond the message
+    if (numberOfGroups > numberOfRows) {
+        grib_context_log(context_, GRIB_LOG_ERROR,
+                         "%s: numberOfGroups=%ld is greater than the number of rows=%ld",
+                         accessor_type().c_str(), numberOfGroups, numberOfRows);
+        ret = GRIB_DECODING_ERROR;
+    }
+    else {
+        const long availableBits = 8 * byte_count();
+        long neededBits = 8 * ((numberOfGroups * widthOfFirstOrderValues + 7) / 8);
+        for (i = 0; i < numberOfGroups && neededBits <= availableBits; i++)
+            neededBits += numbersPerRow[i] * groupWidths[i];
+        if (neededBits > availableBits) {
+            grib_context_log(context_, GRIB_LOG_ERROR,
+                             "%s: Data section size mismatch: "
+                             "%ld bits available but more are needed (num groups=%ld, width of first order values=%ld)",
+                             accessor_type().c_str(), availableBits, numberOfGroups, widthOfFirstOrderValues);
+            ret = GRIB_DECODING_ERROR;
+        }
+    }
+    if (ret != GRIB_SUCCESS) {
+        grib_context_free(context_, groupWidths);
+        grib_context_free(context_, numbersPerRow);
+        grib_context_free(context_, pl);
+        return ret;
+    }
+
     firstOrderValues = (long*)grib_context_malloc_clear(context_, sizeof(long) * numberOfGroups);
     grib_decode_long_array(buf, &pos, widthOfFirstOrderValues, numberOfGroups, firstOrderValues);
     pos = 8 * ((pos + 7) / 8);

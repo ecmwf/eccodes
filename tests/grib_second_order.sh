@@ -98,6 +98,26 @@ grib_check_key_equals $tempGrib1 packingType grid_simple
 ${tools_dir}/grib_compare -c data:n second_ord_rbr.grib1 $tempGrib1
 rm -f $tempGrib1
 
+# Row-by-row data section too short for the grid: must fail to decode
+# and not read beyond the end of the message
+${tools_dir}/grib_set -s Ni=810 second_ord_rbr.grib1 $tempGrib1
+set +e
+${tools_dir}/grib_get -p max $tempGrib1 > $tempText 2>&1
+status=$?
+set -e
+[ $status -ne 0 ]
+grep -q "Data section size mismatch" $tempText
+
+# More groups than rows
+${tools_dir}/grib_set -s Nj=323 second_ord_rbr.grib1 $tempGrib1
+set +e
+${tools_dir}/grib_get -p max $tempGrib1 > $tempText 2>&1
+status=$?
+set -e
+[ $status -ne 0 ]
+grep -q "numberOfGroups (324) is not equal to the number of rows (323)" $tempText
+rm -f $tempGrib1
+
 # Test nearest neighbour on second order with a bitmap
 # GRIB-541
 sec_ord_bmp=sec_ord_bmp.$$.grib1
