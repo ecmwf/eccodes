@@ -347,5 +347,18 @@ set -e
 # The neighbours of the wide grid must not be used for the small one
 grep -E -q "out of the grid area|out of range" $temp
 
+# Reduced lat/lon: global grid and subarea in the same file, with a land-sea mask
+# --------------------------------------------------------------------------------
+# The subarea is done by the generic search. This must not change the results for the global grid
+tempGribSub=temp.$label.sub.grib
+sample2=$ECCODES_SAMPLES_PATH/reduced_ll_sfc_grib2.tmpl
+${tools_dir}/grib_set -s longitudeOfLastGridPointInDegrees=180 $sample2 $tempGribSub
+cat $sample2 $tempGribSub $sample2 > $tempGrib
+${tools_dir}/grib_ls -l 40,20,4,$sample2 $sample2 | grep 'index=' > $tempRef
+${tools_dir}/grib_ls -l 40,20,4,$sample2 $tempGrib | grep 'index=' > $temp
+diff $tempRef $temp
+grep -q "Grid Point chosen #1 index=54779 " $temp
+rm -f $tempGribSub
+
 # Clean up
 rm -f $temp $tempRef $tempGrib $tempFilt
