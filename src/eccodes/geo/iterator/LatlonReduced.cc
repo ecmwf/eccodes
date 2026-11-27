@@ -75,7 +75,14 @@ int LatlonReduced::init(grib_handle* h, grib_arguments* args)
     if ((ret = grib_get_double_internal(h, jdirec, &jdirinc)))
         return ret;
 
-    plsize = nlats;
+    /* nlats is used as an allocation size: it must agree with the pl array (one entry per row) */
+    if ((ret = grib_get_size(h, plac, &plsize)) != GRIB_SUCCESS)
+        return ret;
+    if (nlats < 1 || (size_t)nlats != plsize) {
+        grib_context_log(h->context, GRIB_LOG_ERROR,
+                         "Reduced lat/lon grid Geoiterator: Invalid grid: %s=%ld but size(%s)=%zu", nlats_name, nlats, plac, plsize);
+        return GRIB_WRONG_GRID;
+    }
     pl = (long*)grib_context_malloc(h->context, plsize * sizeof(long));
     if (!pl)
         return GRIB_OUT_OF_MEMORY;

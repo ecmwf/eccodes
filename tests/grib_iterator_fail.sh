@@ -69,6 +69,15 @@ set -e
 [ $status -ne 0 ]
 grep -q "Grid description is wrong or inconsistent" $tempText
 
+# Reduced lat/lon grid without a pl array
+${tools_dir}/grib_set -s numberOfOctectsForNumberOfPoints=4 $samp_dir/reduced_ll_sfc_grib2.tmpl $tempGrib
+set +e
+${tools_dir}/grib_get_data $tempGrib > $tempText 2>&1
+status=$?
+set -e
+[ $status -ne 0 ]
+grep -q "Error instantiating iterator latlon_reduced" $tempText
+
 
 # Regular Gaussian grid: N too large (2*N does not fit in 32 bits)
 ${tools_dir}/grib_set -s N=2147483652 $samp_dir/regular_gg_sfc_grib2.tmpl $tempGrib

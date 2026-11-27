@@ -226,6 +226,15 @@ status=$?
 set -e
 [ $status -ne 0 ]
 grep -q "Invalid grid point coordinates" $temp
+# Reduced lat/lon: huge Nj and no pl array
+sample2=$ECCODES_SAMPLES_PATH/reduced_ll_sfc_grib2.tmpl
+${tools_dir}/grib_set -s numberOfOctectsForNumberOfPoints=4,Nj=2147483648 $sample2 $tempGrib
+set +e
+${tools_dir}/grib_get -l0,0 $tempGrib > $temp 2>&1
+status=$?
+set -e
+[ $status -ne 0 ]
+grep -q "Key/value not found" $temp
 
 
 # Clean up
