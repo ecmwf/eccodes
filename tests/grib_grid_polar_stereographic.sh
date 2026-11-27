@@ -57,6 +57,14 @@ set -e
 [ $status -ne 0 ]
 grep -q "Wrong number of points" $tempOut
 
+# LoV with raw value 0x7fffffff is decoded as 'missing'. Used to hang
+set +e
+${tools_dir}/grib_get_data -s orientationOfTheGrid=2147483647 $input > $tempOut 2>&1
+status=$?
+set -e
+[ $status -ne 0 ]
+grep -q "Key orientationOfTheGridInDegrees cannot be 'missing'" $tempOut
+
 
 # Clean up
 rm -f $tempFilt $tempGrib $tempOut
