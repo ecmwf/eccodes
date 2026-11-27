@@ -175,5 +175,21 @@ grep -q "Invalid number of bits per value" $tempText
 ${tools_dir}/grib_dump -D $tempGrib >/dev/null 2>&1
 
 
+# Inconsistent truncation parameters (sub-set and pentagonal)
+echo 'print "[unpackedValues]";' > $tempFilt
+for s in $ECCODES_SAMPLES_PATH/sh_ml_grib1.tmpl $ECCODES_SAMPLES_PATH/sh_ml_grib2.tmpl; do
+    for k in KS=19 K=62; do
+        ${tools_dir}/grib_set -s $k $s $tempGrib
+        set +e
+        ${tools_dir}/grib_filter $tempFilt $tempGrib > $tempText 2>&1
+        status=$?
+        set -e
+        [ $status -ne 0 ]
+        grep -q "Decoding invalid" $tempText
+        ${tools_dir}/grib_dump -D $tempGrib > $tempText 2>&1
+    done
+done
+
+
 # Clean up
 rm -f $tempSimple $tempFilt $tempGrib $tempText

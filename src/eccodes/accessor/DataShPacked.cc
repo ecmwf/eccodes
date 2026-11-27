@@ -175,10 +175,10 @@ int DataShPacked::unpack_double(double* val, size_t* len)
             return GRIB_NOT_IMPLEMENTED;
     }
 
-    ECCODES_ASSERT(sub_j == sub_k);
-    ECCODES_ASSERT(sub_j == sub_m);
-    ECCODES_ASSERT(pen_j == pen_k);
-    ECCODES_ASSERT(pen_j == pen_m);
+    if (sub_j != sub_k || sub_j != sub_m || pen_j != pen_k || pen_j != pen_m) {
+        grib_context_log(context_, GRIB_LOG_ERROR, "%s: Invalid pentagonal resolution parameters", accessor_type().c_str());
+        return GRIB_DECODING_ERROR;
+    }
 
     // Same checks as in DataComplexPacking::unpack_real
     if (sub_j < 0 || sub_j > pen_j || pen_j > 0xFFFF) {
