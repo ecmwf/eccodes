@@ -221,5 +221,17 @@ for bad in "KS=1" "JS=64,KS=64,MS=64" "J=1500000000,K=1500000000,M=1500000000"; 
 done
 
 
+# GRIB1: Inconsistent sub-truncation (JS, KS, MS). Encoding the values should fail, not abort
+tempBad=temp.$label.bad.grib
+${tools_dir}/grib_set -s KS=19 $ECCODES_SAMPLES_PATH/sh_pl_grib1.tmpl $tempBad
+set +e
+echo 'set values = {1, 2, 3, 4};' | ${tools_dir}/grib_filter - $tempBad > $tempText 2>&1
+status=$?
+set -e
+[ $status -ne 0 ]
+grep -q "Invalid pentagonal resolution parameters" $tempText
+rm -f $tempBad
+
+
 # Clean up
 rm -f $tempSimple $tempFilt $tempGrib $tempText
