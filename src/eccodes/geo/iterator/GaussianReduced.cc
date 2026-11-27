@@ -175,6 +175,15 @@ int GaussianReduced::iterate_reduced_gaussian_subarea(grib_handle* h,
     double olon_first, olon_last;
     get_reduced_row_proc get_reduced_row = &grib_get_reduced_row;
 
+    /* Check the whole array first: grib_get_reduced_row needs at least two points */
+    /* on a parallel and count_subarea_points (below) visits every row */
+    for (j = 0; j < plsize; j++) {
+        if (pl[j] < 2) {
+            grib_context_log(h->context, GRIB_LOG_ERROR, "%s: Invalid pl array: entry at index=%zu", ITER, j);
+            return GRIB_WRONG_GRID;
+        }
+    }
+
     if (h->context->debug) {
         const size_t np = count_subarea_points(h, get_reduced_row, pl, lon_first, lon_last);
         fprintf(stderr, "ECCODES DEBUG grib_iterator_class_gaussian_reduced: sub-area num points=%zu\n", np);
@@ -201,10 +210,6 @@ int GaussianReduced::iterate_reduced_gaussian_subarea(grib_handle* h,
 
     e_ = 0;
     for (j = 0; j < plsize; j++) {
-        if (pl[j] <= 0) {
-            grib_context_log(h->context, GRIB_LOG_ERROR, "%s: Invalid pl array: entry at index=%zu", ITER, j);
-            return GRIB_WRONG_GRID;
-        }
         const double delta = 360.0 / pl[j];
         row_count = 0;
         grib_get_reduced_row_p(pl[j], lon_first, lon_last, &row_count, &olon_first, &olon_last);

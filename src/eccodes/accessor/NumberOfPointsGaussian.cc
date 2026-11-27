@@ -207,6 +207,11 @@ int NumberOfPointsGaussian::unpack_long_new(long* val)
                     grib_context_log(h->context, GRIB_LOG_ERROR, "Invalid pl array: entry at index=%ld is zero", j);
                     return GRIB_GEOCALCULUS_PROBLEM;
                 }
+                if (pl[j] < 2) {
+                    /* grib_get_reduced_row needs at least two points on a parallel */
+                    grib_context_log(h->context, GRIB_LOG_ERROR, "Invalid pl array: entry at index=%ld is %ld", j, pl[j]);
+                    return GRIB_GEOCALCULUS_PROBLEM;
+                }
                 grib_get_reduced_row(pl[j], lon_first, lon_last, &row_count, &ilon_first, &ilon_last);
                 // lon_first_row = ((ilon_first)*360.0) / pl[j];
                 // lon_last_row  = ((ilon_last)*360.0) / pl[j];
@@ -324,6 +329,11 @@ int NumberOfPointsGaussian::unpack_long_with_legacy_support(long* val)
 #endif
                 if (pl[j] == 0) {
                     grib_context_log(h->context, GRIB_LOG_ERROR, "Invalid pl array: entry at index=%ld is zero", j);
+                    return GRIB_GEOCALCULUS_PROBLEM;
+                }
+                if (pl[j] < 2) {
+                    /* grib_get_reduced_row needs at least two points on a parallel */
+                    grib_context_log(h->context, GRIB_LOG_ERROR, "Invalid pl array: entry at index=%ld is %ld", j, pl[j]);
                     return GRIB_GEOCALCULUS_PROBLEM;
                 }
                 grib_get_reduced_row(pl[j], lon_first, lon_last, &row_count, &ilon_first, &ilon_last);

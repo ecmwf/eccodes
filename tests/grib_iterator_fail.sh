@@ -34,6 +34,20 @@ status=$?
 set -e
 [ $status -ne 0 ]
 grep -q "pl array" $tempText
+
+# A parallel with a single point
+cat > $tempFilt <<EOF
+    meta pl1 element(pl, 1);
+    set pl1 = 1;
+    write;
+EOF
+${tools_dir}/grib_filter -o $tempGrib $tempFilt $input
+set +e
+${tools_dir}/grib_get_data $tempGrib > $tempText 2>&1
+status=$?
+set -e
+[ $status -ne 0 ]
+grep -q "Invalid pl array: entry at index=1" $tempText
 rm -f $tempFilt
 
 
