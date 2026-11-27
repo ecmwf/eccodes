@@ -120,6 +120,18 @@ set -e
 [ $status -ne 0 ]
 grep -q "Invalid numberOfDataPoints" $tempText
 rm -f $outfile
+# ------------------------------------------------------
+# GRIB1 reference value too large for an IEEE float
+# ------------------------------------------------------
+tempGrib=temp.$label.grib
+${tools_dir}/grib_set -d 3.5e38 $ECCODES_SAMPLES_PATH/GRIB1.tmpl $tempGrib
+set +e
+${tools_dir}/grib_get -p unpackedError $tempGrib > $tempText 2>&1
+status=$?
+set -e
+[ $status -ne 0 ]
+grep -q "Value out of coding range" $tempText
+rm -f $tempGrib
 
 
 # Clean up

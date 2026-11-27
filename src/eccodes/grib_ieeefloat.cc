@@ -93,7 +93,7 @@ unsigned long grib_ieee_to_long(double x)
     return (s << 31) | (e << 23) | (m & 0x7fffff);
 }
 
-double grib_ieeefloat_error(double x)
+int grib_ieeefloat_error(double x, double* err)
 {
     unsigned long e = 0;
 
@@ -101,19 +101,19 @@ double grib_ieeefloat_error(double x)
         x = -x;
 
     /* Underflow */
-    if (x < ieee_table.vmin)
-        return ieee_table.vmin;
-
-    /* Overflow */
-    if (x > ieee_table.vmax) {
-        fprintf(stderr, "grib_ieeefloat_error: Number is too large: x=%.20e > xmax=%.20e\n", x, ieee_table.vmax);
-        ECCODES_ASSERT(0);
-        return 0;
+    if (x < ieee_table.vmin) {
+        *err = ieee_table.vmin;
+        return GRIB_SUCCESS;
     }
+
+    /* Overflow. The value can come from the message so do not assert */
+    if (x > ieee_table.vmax)
+        return GRIB_OUT_OF_RANGE;
 
     binary_search(ieee_table.v.data(), 254, x, &e);
 
-    return ieee_table.e[e];
+    *err = ieee_table.e[e];
+    return GRIB_SUCCESS;
 }
 
 double grib_long_to_ieee(unsigned long x)
