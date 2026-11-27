@@ -222,6 +222,15 @@ if [ $HAVE_GEOGRAPHY -eq 1 ]; then
     ${tools_dir}/grib_ls -j -l46,1,1 $temp1 > $REDIRECT
 fi
 
+# Counts and widths which do not fit in the data section
+${tools_dir}/grib_set -s numberOfSecondOrderPackedValues=65535,groupWidth=255 $temp1 $temp2
+set +e
+${tools_dir}/grib_get -p max $temp2 > $tempText 2>&1
+status=$?
+set -e
+[ $status -ne 0 ]
+grep -q "Data section size mismatch" $tempText
+
 # data_g1second_order_row_by_row_packing
 # --------------------------------------
 # The number of groups must be equal to the number of rows
