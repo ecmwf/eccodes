@@ -197,6 +197,11 @@ static int read_GRIB(reader* r, int no_alloc)
 
                 sec1len = UINT3(tmp[i], tmp[i + 1], tmp[i + 2]);
                 i += 3;
+                if (sec1len < 8) { /* 3 = length, 5 = table,center,process,grid,flags */
+                    grib_buffer_delete(c, buf);
+                    return GRIB_INVALID_MESSAGE;
+                }
+                GROW_BUF_IF_REQUIRED(i + sec1len);
                 /* Read section 1. 3 = length */
                 if ((r->read(r->read_data, tmp + i, sec1len - 3, &err) != sec1len - 3) || err)
                     return err;
@@ -212,6 +217,10 @@ static int read_GRIB(reader* r, int no_alloc)
                         return err;
 
                     sec2len = UINT3(tmp[i], tmp[i + 1], tmp[i + 2]);
+                    if (sec2len < 3) {
+                        grib_buffer_delete(c, buf);
+                        return GRIB_INVALID_MESSAGE;
+                    }
                     GROW_BUF_IF_REQUIRED(i + sec2len);
                     i += 3;
                     /* Read section 2 */
@@ -233,6 +242,10 @@ static int read_GRIB(reader* r, int no_alloc)
                         i++;
                     }
 
+                    if (sec3len < 3) {
+                        grib_buffer_delete(c, buf);
+                        return GRIB_INVALID_MESSAGE;
+                    }
                     /* Read section 3 */
                     GROW_BUF_IF_REQUIRED(i + sec3len);
                     if ((r->read(r->read_data, tmp + i, sec3len - 3, &err) != sec3len - 3) || err)
@@ -295,6 +308,10 @@ static int read_GRIB(reader* r, int no_alloc)
 
                 /* fprintf(stderr," sec1len=%d i=%d flags=%x\n",sec1len,i,flags); */
 
+                if (sec1len < 8) { /* 3 = length, 5 = table,center,process,grid,flags */
+                    grib_buffer_delete(c, buf);
+                    return GRIB_INVALID_MESSAGE;
+                }
                 GROW_BUF_IF_REQUIRED(8 + sec1len + 4 + 3);
 
                 /* Read section 1. 3 = length, 5 = table,center,process,grid,flags */
@@ -312,6 +329,10 @@ static int read_GRIB(reader* r, int no_alloc)
                         sec2len <<= 8;
                         sec2len |= tmp[i];
                         i++;
+                    }
+                    if (sec2len < 3) {
+                        grib_buffer_delete(c, buf);
+                        return GRIB_INVALID_MESSAGE;
                     }
                     /* Read section 2 */
                     GROW_BUF_IF_REQUIRED(i + sec2len);
@@ -333,6 +354,10 @@ static int read_GRIB(reader* r, int no_alloc)
                         i++;
                     }
 
+                    if (sec3len < 3) {
+                        grib_buffer_delete(c, buf);
+                        return GRIB_INVALID_MESSAGE;
+                    }
                     /* Read section 3 */
                     GROW_BUF_IF_REQUIRED(sec1len + sec2len + sec3len + 4 + 3);
                     if ((r->read(r->read_data, tmp + i, sec3len - 3, &err) != sec3len - 3) || err)
@@ -447,6 +472,8 @@ static int read_PSEUDO(reader* r, const char* type, int no_alloc)
 
     /* fprintf(stderr,"%s sec1len=%d i=%d\n",type,sec1len,i); */
     CHECK_TMP_SIZE(sec1len + 4 + 3);
+    if (sec1len < 3)
+        return GRIB_INVALID_MESSAGE;
 
     /* Read sectoin1 */
     if ((r->read(r->read_data, tmp + i, sec1len - 3, &err) != sec1len - 3) || err)
@@ -762,6 +789,10 @@ static int read_BUFR(reader* r, int no_alloc)
                 return err;
             flags = tmp[i++];
 
+            if (sec1len < 8) { /* 3 = length, 5 = edition,table,center,update,flags */
+                grib_buffer_delete(c, buf);
+                return GRIB_INVALID_MESSAGE;
+            }
 
             GROW_BUF_IF_REQUIRED(sec1len + 4 + 3);
 
@@ -784,6 +815,10 @@ static int read_BUFR(reader* r, int no_alloc)
                     i++;
                 }
 
+                if (sec2len < 3) {
+                    grib_buffer_delete(c, buf);
+                    return GRIB_INVALID_MESSAGE;
+                }
                 GROW_BUF_IF_REQUIRED(sec1len + sec2len + 4 + 3);
 
                 /* Read section 2 */
