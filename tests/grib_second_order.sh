@@ -128,6 +128,17 @@ for f in gen.grib row.grib; do
     stats=`${tools_dir}/grib_get -F%.0f -p max,min $tempGrib1`
     [ "$stats" = "721393 698577" ]
 done
+
+# Row-by-row packing on a regular grid (no pl) needs Ni and Nj: decoding must fail, not abort
+${tools_dir}/grib_set -s Ni=missing,Nj=missing row.grib $tempGrib1
+grib_check_key_equals $tempGrib1 packingType grid_second_order_row_by_row
+set +e
+${tools_dir}/grib_get -p min,max $tempGrib1 > $tempText 2>&1
+status=$?
+set -e
+[ $status -ne 0 ]
+grep -q "Invalid Ni" $tempText
+grep -q "Decoding invalid" $tempText
 rm -f $tempGrib1
 
 # Test nearest neighbour on second order with a bitmap
