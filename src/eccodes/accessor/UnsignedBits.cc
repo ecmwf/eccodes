@@ -71,6 +71,13 @@ int UnsignedBits::unpack_long(long* val, size_t* len)
         return GRIB_SUCCESS;
     }
 
+    // The keys may have changed since length_ was computed: never read beyond our own bytes
+    if (numberOfBits < 0 || rlen > (length_ * 8) / numberOfBits) {
+        grib_context_log(context_, GRIB_LOG_ERROR, "%s: %ld values of %ld bits do not fit in %ld bytes",
+                         name_, rlen, numberOfBits, length_);
+        return GRIB_DECODING_ERROR;
+    }
+
     grib_decode_long_array(this->get_enclosing_handle()->buffer->data, &pos, numberOfBits, rlen, val);
 
     *len = rlen;
