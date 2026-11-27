@@ -1025,15 +1025,16 @@ static int read_any_gts(reader* r)
                 magic |= c;
                 magic &= 0xffffffff;
                 if (magic == theEnd) {
+                    size_t buffer_size = message_size;
                     r->seek(r->read_data, already_read - message_size);
-                    buffer = (unsigned char*)r->alloc(r->alloc_data, &message_size, &err);
-                    if (!buffer)
-                        return GRIB_OUT_OF_MEMORY;
+                    r->message_size = message_size;
+                    buffer = (unsigned char*)r->alloc(r->alloc_data, &buffer_size, &err);
                     if (err)
                         return err;
+                    if (buffer == NULL || buffer_size < message_size)
+                        return GRIB_BUFFER_TOO_SMALL;  // user-provided buffer cannot hold the message
                     memcpy(buffer, tmp, already_read);
                     r->read(r->read_data, buffer + already_read, message_size - already_read, &err);
-                    r->message_size = message_size;
                     return err;
                 }
             }
@@ -1076,15 +1077,16 @@ static int read_any_taf(reader* r)
             while (r->read(r->read_data, &c, 1, &err) == 1 && err == 0) {
                 message_size++;
                 if (c == '=') {
+                    size_t buffer_size = message_size;
                     r->seek(r->read_data, already_read - message_size);
-                    buffer = (unsigned char*)r->alloc(r->alloc_data, &message_size, &err);
-                    if (!buffer)
-                        return GRIB_OUT_OF_MEMORY;
+                    r->message_size = message_size;
+                    buffer = (unsigned char*)r->alloc(r->alloc_data, &buffer_size, &err);
                     if (err)
                         return err;
+                    if (buffer == NULL || buffer_size < message_size)
+                        return GRIB_BUFFER_TOO_SMALL;  // user-provided buffer cannot hold the message
                     memcpy(buffer, tmp, already_read);
                     r->read(r->read_data, buffer + already_read, message_size - already_read, &err);
-                    r->message_size = message_size;
                     return err;
                 }
             }
@@ -1131,15 +1133,16 @@ static int read_any_metar(reader* r)
                 while (r->read(r->read_data, &c, 1, &err) == 1 && err == 0) {
                     message_size++;
                     if (c == '=') {
+                        size_t buffer_size = message_size;
                         r->seek(r->read_data, already_read - message_size);
-                        buffer = (unsigned char*)r->alloc(r->alloc_data, &message_size, &err);
-                        if (!buffer)
-                            return GRIB_OUT_OF_MEMORY;
+                        r->message_size = message_size;
+                        buffer = (unsigned char*)r->alloc(r->alloc_data, &buffer_size, &err);
                         if (err)
                             return err;
+                        if (buffer == NULL || buffer_size < message_size)
+                            return GRIB_BUFFER_TOO_SMALL;  // user-provided buffer cannot hold the message
                         memcpy(buffer, tmp, already_read);
                         r->read(r->read_data, buffer + already_read, message_size - already_read, &err);
-                        r->message_size = message_size;
                         return err;
                     }
                 }
