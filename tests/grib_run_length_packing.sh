@@ -12,6 +12,7 @@
 
 label="grib_run_length_packing_test"
 tempGrib=temp.$label.grib
+tempGribBad=temp.$label.bad.grib
 tempLog=temp.$label.log
 
 # Decoding
@@ -58,6 +59,25 @@ grib_check_key_equals $tempGrib packingType grid_run_length
 stats=`${tools_dir}/grib_get -M -F%.1f -p min,max,avg $tempGrib`
 [ "$stats" = "10.1 10.3 10.2" ]
 
+# Array passed in is too small
+# -----------------------------
+set +e
+${tools_dir}/grib_get -p codedValues $tempGrib > $tempLog 2>&1
+status=$?
+set -e
+[ $status -ne 0 ]
+grep -q "Passed array is too small" $tempLog
+
+# More values encoded than numberOfValues
+# ----------------------------------------
+${tools_dir}/grib_set -s numberOfValues=3 $tempGrib $tempGribBad
+set +e
+${tools_dir}/grib_get -p avg $tempGribBad > $tempLog 2>&1
+status=$?
+set -e
+[ $status -ne 0 ]
+grep -q "numberOfValues mismatch: j=3, n=1, number_of_values=3" $tempLog
+
 
 # Clean up
-rm -f $tempGrib $tempLog
+rm -f $tempGrib $tempGribBad $tempLog
