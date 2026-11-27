@@ -148,6 +148,11 @@ int DataG2SimplePackingWithPreprocessing::pack_double(const double* val, size_t*
 
     dirty_ = 1;
 
+    /* IEEE packing: the base class changes the packingType to grid_ieee, which deletes this accessor, */
+    /* and stores the values as they are. So do not pre-process them and do not use any member afterwards */
+    if (context_->ieee_packing)
+        return DataG2SimplePacking::pack_double(val, len);
+
     if ((err = grib_get_long_internal(get_enclosing_handle(), pre_processing_, &pre_processing)) != GRIB_SUCCESS)
         return err;
 

@@ -136,6 +136,19 @@ for edition in $editions; do
     done
 done
 
+echo "Test ECCODES_GRIB_IEEE_PACKING on GRIB2 grid_simple_log_preprocessing..."
+# -----------------------------------------------------------------------------
+infile=${data_dir}/regular_latlon_surface.grib2
+tempLog=temp.grib_ieee.log_preprocessing.grib
+${tools_dir}/grib_set -r -s packingType=grid_simple_log_preprocessing $infile $tempLog
+grib_check_key_equals $tempLog packingType grid_simple_log_preprocessing
+for prec in $precisions; do
+    ECCODES_GRIB_IEEE_PACKING=$prec ${tools_dir}/grib_copy -r $tempLog $temp
+    grib_check_key_equals $temp packingType grid_ieee
+    ${tools_dir}/grib_compare -c data:n -R all=6e-8 $tempLog $temp
+done
+rm -f $tempLog
+
 echo "Test ECC-1345: env. var value should be checked..."
 # -------------------------------------------------------
 tempErr=temp.grib_ieee.txt
