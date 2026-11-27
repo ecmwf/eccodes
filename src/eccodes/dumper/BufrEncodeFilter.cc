@@ -18,6 +18,20 @@ eccodes::Dumper* grib_dumper_bufr_encode_filter = &_grib_dumper_bufr_encode_filt
 namespace eccodes::dumper
 {
 
+// Print a string value of the message as a string literal of the filter language.
+// The lexer takes a backslash as an escape of the character which follows it,
+// so the quote and the backslash are escaped and the value cannot end the literal
+static void print_string_literal(FILE* out, const char* s)
+{
+    fputc('"', out);
+    for (; *s; ++s) {
+        if (*s == '"' || *s == '\\')
+            fputc('\\', out);
+        fputc(*s, out);
+    }
+    fputc('"', out);
+}
+
 int BufrEncodeFilter::init()
 {
     grib_context* c = context_;
@@ -478,9 +492,13 @@ void BufrEncodeFilter::dump_string_array(grib_accessor* a, const char* comment)
     fprintf(out_, "{");
     depth += 2;
     for (i = 0; i < size - 1; i++) {
-        fprintf(out_, "    \"%s\",\n", values[i]);
+        fprintf(out_, "    ");
+        print_string_literal(out_, values[i]);
+        fprintf(out_, ",\n");
     }
-    fprintf(out_, "    \"%s\"\n", values[i]);
+    fprintf(out_, "    ");
+    print_string_literal(out_, values[i]);
+    fprintf(out_, "\n");
 
     depth -= 2;
 
@@ -556,7 +574,8 @@ void BufrEncodeFilter::dump_string(grib_accessor* a, const char* /*comment*/)
         else
             fprintf(out_, "set %s=", a->name_);
     }
-    fprintf(out_, "\"%s\";\n", value);
+    print_string_literal(out_, value);
+    fprintf(out_, ";\n");
 
 
     if (isLeaf_ == 0) {
