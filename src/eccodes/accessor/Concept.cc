@@ -559,6 +559,11 @@ int Concept::unpack_double(double* val, size_t* len)
     //     if (referenceValue > 0 && paramId == 129)
     // return GRIB_NOT_IMPLEMENTED
     int ret = 0;
+    if (*len < 1) {
+        grib_context_log(context_, GRIB_LOG_ERROR, "Wrong size for %s, it contains %d values", name_, 1);
+        *len = 0;
+        return GRIB_ARRAY_TOO_SMALL;
+    }
     if (flags_ & GRIB_ACCESSOR_FLAG_LONG_TYPE) {
         long lval = 0;
         ret = unpack_long(&lval, len);
@@ -571,25 +576,39 @@ int Concept::unpack_double(double* val, size_t* len)
 
         if (!p) {
             grib_handle* h = get_enclosing_handle();
-            if (creator_->defaultkey_)
+            if (creator_->defaultkey_) {
+                *len = 1;
                 return grib_get_double_internal(h, creator_->defaultkey_, val);
+            }
 
             return GRIB_NOT_FOUND;
         }
         *val = atof(p);
         *len = 1;
     }
+    else {
+        // String-valued concept: nothing is decoded
+        *len = 0;
+    }
     return ret;
 }
 
 int Concept::unpack_long(long* val, size_t* len)
 {
+    if (*len < 1) {
+        grib_context_log(context_, GRIB_LOG_ERROR, "Wrong size for %s, it contains %d values", name_, 1);
+        *len = 0;
+        return GRIB_ARRAY_TOO_SMALL;
+    }
+
     const char* p = concept_evaluate(this);
 
     if (!p) {
         grib_handle* h = get_enclosing_handle();
-        if (creator_->defaultkey_)
+        if (creator_->defaultkey_) {
+            *len = 1;
             return grib_get_long_internal(h, creator_->defaultkey_, val);
+        }
 
         return GRIB_NOT_FOUND;
     }
