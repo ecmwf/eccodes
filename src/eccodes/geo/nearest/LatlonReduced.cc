@@ -356,7 +356,8 @@ int LatlonReduced::find_global(grib_handle* h,
             outlats[kk] = lats_[j_[jj]];
             outlons[kk] = lons_[k_[kk]];
             if (values) { /* ECC-499 */
-                grib_get_double_element_internal(h, values_key_, k_[kk], &(values[kk]));
+                if ((ret = grib_get_double_element_internal(h, values_key_, k_[kk], &(values[kk]))) != GRIB_SUCCESS)
+                    return ret;
             }
             indexes[kk] = (int)k_[kk];
             kk++;
