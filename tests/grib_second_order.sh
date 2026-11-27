@@ -158,6 +158,19 @@ if [ $HAVE_GEOGRAPHY -eq 1 ]; then
     # GRIB-203 nearest on M-F second order boustrophedonic
     res=`${tools_dir}/grib_get -w count=1 -l 0,0,1 lfpw.grib1`
     [ "$res" = "20563.4  " ]
+
+    # Nearest on second order boustrophedonic with a bitmap:
+    # the indexes are those of the grid points, not of the coded values
+    ${tools_dir}/grib_set -r -s packingType=grid_second_order_boustrophedonic gen_bitmap.grib $sec_ord_bmp
+    grib_check_key_equals $sec_ord_bmp packingType,boustrophedonic 'grid_second_order 1'
+    nums=`${tools_dir}/grib_get -p numberOfDataPoints,numberOfCodedValues,numberOfMissing $sec_ord_bmp`
+    [ "$nums" = "5969 4 5965" ]
+
+    res=`${tools_dir}/grib_get -s missingValue=$mvalue -l 33,88.5 $sec_ord_bmp`
+    [ "$res" = "$mvalue 5.51552 $mvalue $mvalue " ]
+
+    res=`${tools_dir}/grib_get -s missingValue=$mvalue -l 28.5,90 $sec_ord_bmp`
+    [ "$res" = "3.51552 $mvalue 5.26552 $mvalue " ]
 fi
 
 # Unpack/pack test for second order grib1 data

@@ -205,14 +205,18 @@ int DataApplyBoustrophedonic::unpack_float(float* val, size_t* len)
 int DataApplyBoustrophedonic::unpack_double_element(size_t idx, double* val)
 {
     size_t size = 0;
+    long numberOfPoints = 0;
 
-    /* GRIB-564: The index idx relates to codedValues NOT values! */
-    int err = grib_get_size(parent_->h, "codedValues", &size);
+    /* The index idx relates to the values of this accessor (one per grid point) and NOT to codedValues: */
+    /* with a bitmap there are fewer codedValues, and they are not in the order of the grid points */
+    int err = value_count(&numberOfPoints);
     if (err) return err;
+    size = numberOfPoints;
     if (idx >= size) return GRIB_INVALID_NEAREST;
 
     double* values = (double*)grib_context_malloc_clear(parent_->h->context, size * sizeof(double));
-    err = grib_get_double_array(parent_->h, "codedValues", values, &size);
+    if (!values) return GRIB_OUT_OF_MEMORY;
+    err = unpack_double(values, &size);
     if (err) {
         grib_context_free(parent_->h->context, values);
         return err;
@@ -226,19 +230,23 @@ int DataApplyBoustrophedonic::unpack_double_element_set(const size_t* index_arra
 {
     size_t size = 0, i = 0;
     double* values;
+    long numberOfPoints = 0;
     int err = 0;
 
-    /* GRIB-564: The indexes in index_array relate to codedValues NOT values! */
-    err = grib_get_size(get_enclosing_handle(), "codedValues", &size);
+    /* The indexes in index_array relate to the values of this accessor (one per grid point) and NOT to codedValues: */
+    /* with a bitmap there are fewer codedValues, and they are not in the order of the grid points */
+    err = value_count(&numberOfPoints);
     if (err)
         return err;
+    size = numberOfPoints;
 
     for (i = 0; i < len; i++) {
         if (index_array[i] >= size) return GRIB_INVALID_ARGUMENT;
     }
 
     values = (double*)grib_context_malloc_clear(context_, size * sizeof(double));
-    err = grib_get_double_array(get_enclosing_handle(), "codedValues", values, &size);
+    if (!values) return GRIB_OUT_OF_MEMORY;
+    err = unpack_double(values, &size);
     if (err) {
         grib_context_free(context_, values);
         return err;
