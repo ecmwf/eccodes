@@ -1426,6 +1426,15 @@ int BufrDataArray::build_bitmap(unsigned char* data, long* pos,
                 ECCODES_ASSERT(descriptors[iDelayedReplication]->code == 31001 ||
                                descriptors[iDelayedReplication]->code == 31002);
                 i = iDelayedReplication;
+                /* The replication factor is only read ahead here (decode_replication consumes it later),
+                 * so check it lies inside the data section without updating bitsToEndData_ */
+                const long factorSize = descriptors[i]->width + (compressedData_ ? 6 : 0);
+                if (factorSize > bitsToEndData_) {
+                    grib_context_log(context_, GRIB_LOG_ERROR,
+                                     "BUFR data decoding: build_bitmap: Number of bits left=%d but delayed replication factor size=%ld",
+                                     bitsToEndData_, factorSize);
+                    return GRIB_DECODING_ERROR;
+                }
                 if (compressedData_) {
                     ppos = *pos;
                     if (err)
