@@ -165,6 +165,16 @@ set -e
 [ $status -ne 0 ]
 grep -q "Passed array is too small" $temp_err
 
+# Repack a field with a bitmap where all points are missing (no coded values)
+temp1=$temp.1
+${tools_dir}/grib_set -s bitmapPresent=1 -d 9999 $input $temp1
+grib_check_key_equals $temp1 numberOfValues,numberOfMissing '0 496'
+${tools_dir}/grib_set -r -s packingType=grid_simple_log_preprocessing $temp1 $temp 2> $temp_err
+grib_check_key_equals $temp packingType,numberOfValues,numberOfMissing 'grid_simple_log_preprocessing 0 496'
+${tools_dir}/grib_copy -r $temp $temp1
+${tools_dir}/grib_compare $temp $temp1
+rm -f $temp1
+
 ${tools_dir}/grib_set -r -s packingType=grid_simple_matrix $input $temp 2> $temp_err
 grep -q "ECCODES WARNING.*is experimental" $temp_err
 
