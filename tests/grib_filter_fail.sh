@@ -55,6 +55,33 @@ set -e
 [ $status -ne 0 ]
 grep -q "ECCODES ERROR.*Number is too large" $tempOut
 
+echo "Test IEEE float overflow (negative value)"
+# -----------------------------------------
+cat >$tempFilt <<EOF
+  set values={ -5.4e100 };
+  write;
+EOF
+set +e
+${tools_dir}/grib_filter $tempFilt $input 2> $tempOut
+status=$?
+set -e
+[ $status -ne 0 ]
+grep -q "ECCODES ERROR.*Number is too large" $tempOut
+
+echo "Test IBM float overflow (negative value)"
+# -----------------------------------------
+input="${samp_dir}/GRIB1.tmpl"
+cat >$tempFilt <<EOF
+  set values={ -5.4e100 };
+  write;
+EOF
+set +e
+${tools_dir}/grib_filter $tempFilt $input 2> $tempOut
+status=$?
+set -e
+[ $status -ne 0 ]
+grep -q "ECCODES ERROR.*nearest_smaller_value overflow" $tempOut
+
 # Assert statement
 # -----------------
 cat >$tempFilt <<EOF

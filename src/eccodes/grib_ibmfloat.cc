@@ -201,7 +201,7 @@ int grib_nearest_smaller_ibm_float(double a, double* ret)
 {
     unsigned long l = 0;
 
-    if (a > ibm_table.vmax)
+    if (fabs(a) > ibm_table.vmax)
         return GRIB_INTERNAL_ERROR;
 
     l = grib_ibm_nearest_smaller_to_long(a);
