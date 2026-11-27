@@ -118,6 +118,15 @@ int LatlonReduced::find_global(grib_handle* h,
 
         if ((ret = grib_get_long(h, Nj_, &n)) != GRIB_SUCCESS)
             return ret;
+        /* Nj is used as an allocation size below: it must agree with the pl array (one entry per row) */
+        size_t npl = 0;
+        if ((ret = grib_get_size(h, pl_, &npl)) != GRIB_SUCCESS)
+            return ret;
+        if (n < 1 || n > INT_MAX || (size_t)n != npl) {
+            grib_context_log(h->context, GRIB_LOG_ERROR,
+                             "grib_nearest_latlon_reduced: Invalid grid: %s=%ld but size(%s)=%zu", Nj_, n, pl_, npl);
+            return GRIB_WRONG_GRID;
+        }
         lats_count_ = n;
 
         if (lats_) grib_context_free(h->context, lats_);
