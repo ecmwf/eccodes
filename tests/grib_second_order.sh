@@ -272,6 +272,13 @@ res=`${tools_dir}/grib_filter $tempFilt $input`
 [ "$res" = "1014" ]
 ${tools_dir}/grib_compare -c countOfGroupLengths $input $input
 
+# Boustrophedonic ordering on a reduced grid (rows of different lengths, given by pl)
+# ----------------------------------------------------------------------------------
+input=reduced_latlon_surface.grib1
+${tools_dir}/grib_set -r -s packingType=grid_second_order_boustrophedonic $input $temp1
+grib_check_key_equals $temp1 packingType,boustrophedonicOrdering 'grid_second_order 1'
+${tools_dir}/grib_compare -c values $input $temp1
+
 
 # data_g1second_order_constant_width_packing
 # ------------------------------------------
