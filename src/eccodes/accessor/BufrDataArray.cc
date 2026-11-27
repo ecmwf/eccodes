@@ -2542,6 +2542,8 @@ int BufrDataArray::create_keys()
                 }
 
                 // err = grib_accessor_add_attribute(accessor_or_attribute_with_same_name(elementFromBitmap, elementAccessor->name), elementAccessor, 1);
+                /* The element is now owned by the accessor it is attached to, which can outlive 'section' */
+                grib_convert_to_attribute(elementAccessor);
                 err = accessor_or_attribute_with_same_name(elementFromBitmap, elementAccessor->name_)->add_attribute(elementAccessor, 1);
             }
             else if (elementAccessor) {
