@@ -64,6 +64,11 @@ int DataG1SecondOrderRowByRowPacking::value_count(long* count)
     else {
         numberOfRows = Nj;
     }
+    // Ni and Nj are used as counts and allocation sizes, but they can be negative (signed in some grids) or missing
+    if (Ni < 0 || Nj < 0 || numberOfRows == GRIB_MISSING_LONG) {
+        grib_context_log(c, GRIB_LOG_ERROR, "%s: Invalid %s=%ld, %s=%ld", accessor_type().c_str(), Ni_, Ni, Nj_, Nj);
+        return GRIB_DECODING_ERROR;
+    }
 
     plSize = 0;
     ret = grib_get_size(gh, pl_, &plSize);
@@ -77,6 +82,13 @@ int DataG1SecondOrderRowByRowPacking::value_count(long* count)
     if (plSize && pl && (size_t)numberOfRows > plSize) {
         grib_context_log(context_, GRIB_LOG_ERROR, "%s: Number of rows (%ld) is greater than the size of pl (%zu)",
                          accessor_type().c_str(), numberOfRows, plSize);
+        grib_context_free(c, pl);
+        return GRIB_DECODING_ERROR;
+    }
+    // Ni is missing in reduced grids, but without pl the number of points is Ni*Nj
+    if (!plSize && (Ni == GRIB_MISSING_LONG || Nj == GRIB_MISSING_LONG)) {
+        grib_context_log(c, GRIB_LOG_ERROR, "%s: %s and %s cannot be missing without %s",
+                         accessor_type().c_str(), Ni_, Nj_, pl_);
         grib_context_free(c, pl);
         return GRIB_DECODING_ERROR;
     }
@@ -153,15 +165,6 @@ int DataG1SecondOrderRowByRowPacking::unpack_real(T* values, size_t* len)
     if ((ret = grib_get_long_internal(gh, jPointsAreConsecutive_, &jPointsAreConsecutive)) != GRIB_SUCCESS)
         return ret;
 
-    if (bitmap_)
-        bitmapPresent = 1;
-    ret = grib_get_size(gh, pl_, &plSize);
-    if (ret == GRIB_SUCCESS) {
-        pl = (long*)grib_context_malloc_clear(context_, sizeof(long) * plSize);
-        if ((ret = grib_get_long_array(gh, pl_, pl, &plSize)) != GRIB_SUCCESS)
-            return ret;
-    }
-
     if ((ret = grib_get_long_internal(gh, Ni_, &Ni)) != GRIB_SUCCESS)
         return ret;
     if ((ret = grib_get_long_internal(gh, Nj_, &Nj)) != GRIB_SUCCESS)
@@ -173,6 +176,28 @@ int DataG1SecondOrderRowByRowPacking::unpack_real(T* values, size_t* len)
     else {
         numberOfRows = Nj;
         numberOfColumns = Ni;
+    }
+    // Ni and Nj are used as counts and allocation sizes, but they can be negative (signed in some grids) or missing
+    if (Ni < 0 || Nj < 0 || numberOfRows == GRIB_MISSING_LONG) {
+        grib_context_log(context_, GRIB_LOG_ERROR, "%s: Invalid %s=%ld, %s=%ld", accessor_type().c_str(), Ni_, Ni, Nj_, Nj);
+        return GRIB_DECODING_ERROR;
+    }
+
+    if (bitmap_)
+        bitmapPresent = 1;
+    ret = grib_get_size(gh, pl_, &plSize);
+    if (ret == GRIB_SUCCESS) {
+        pl = (long*)grib_context_malloc_clear(context_, sizeof(long) * plSize);
+        if ((ret = grib_get_long_array(gh, pl_, pl, &plSize)) != GRIB_SUCCESS)
+            return ret;
+    }
+
+    // Ni is missing in reduced grids, but without pl the number of points is Ni*Nj
+    if (!plSize && (Ni == GRIB_MISSING_LONG || Nj == GRIB_MISSING_LONG)) {
+        grib_context_log(context_, GRIB_LOG_ERROR, "%s: %s and %s cannot be missing without %s",
+                         accessor_type().c_str(), Ni_, Nj_, pl_);
+        grib_context_free(context_, pl);
+        return GRIB_DECODING_ERROR;
     }
 
     // Row by row packing has exactly one group per row: numbersPerRow is indexed by group below
