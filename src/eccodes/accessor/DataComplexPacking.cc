@@ -9,6 +9,7 @@
  */
 
 #include "DataComplexPacking.h"
+#include "grib_ibmfloat.h"
 
 namespace eccodes::accessor
 {
@@ -230,6 +231,7 @@ int DataComplexPacking::pack_double(const double* val, size_t* len)
     double current_val = 0;
     short mixmax_unset = 0;
     int bytes;
+    double max_float = 0;  // Largest value the 32-bit format of the unpacked subset can hold
 
     encode_float_proc encode_float = NULL;
 
@@ -276,10 +278,12 @@ int DataComplexPacking::pack_double(const double* val, size_t* len)
     switch (ieee_floats) {
         case 0:
             encode_float = grib_ibm_to_long;
+            max_float = IbmTable::vmax;
             bytes = 4;
             break;
         case 1:
             encode_float = grib_ieee_to_long;
+            max_float = IeeeTable<double>::vmax;
             bytes = 4;
             break;
         case 2:
@@ -479,17 +483,30 @@ int DataComplexPacking::pack_double(const double* val, size_t* len)
 
         if (sub_k >= 0) {
             for (hcount = 0; hcount < sub_k + 1; hcount++) {
+                double hval[2];
                 if (GRIBEX_sh_bug_present && hcount == sub_k) {
                     /* _test(val[i]*d*scals[lup],1); */
-                    grib_encode_unsigned_long(hres, encode_float((val[i++] * d) * scals[lup]), &hpos, 8 * bytes);
+                    hval[0] = (val[i++] * d) * scals[lup];
                     /* _test(val[i]*d*scals[lup],1); */
-                    grib_encode_unsigned_long(hres, encode_float((val[i++] * d) * scals[lup]), &hpos, 8 * bytes);
+                    hval[1] = (val[i++] * d) * scals[lup];
                 }
                 else {
                     /* _test(val[i]*d,0); */
-                    grib_encode_unsigned_long(hres, encode_float(val[i++]), &hpos, 8 * bytes);
+                    hval[0] = val[i++];
                     /* _test(val[i]*d,0); */
-                    grib_encode_unsigned_long(hres, encode_float(val[i++]), &hpos, 8 * bytes);
+                    hval[1] = val[i++];
+                }
+                for (const double hv : hval) {
+                    // The 32-bit encoders assert on overflow. Written this way so NaN is rejected too
+                    if (bytes == 4 && !(hv <= max_float && hv >= -max_float)) {
+                        grib_context_log(context_, GRIB_LOG_ERROR,
+                                         "%s: value out of range for the unpacked subset: %g (max=%g)",
+                                         accessor_type().c_str(), hv, max_float);
+                        grib_context_free(context_, buf);
+                        grib_context_free(context_, scals);
+                        return GRIB_ENCODING_ERROR;
+                    }
+                    grib_encode_unsigned_long(hres, encode_float(hv), &hpos, 8 * bytes);
                 }
                 lup++;
             }

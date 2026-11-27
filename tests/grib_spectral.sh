@@ -145,5 +145,14 @@ done
 grib_check_key_equals $tempGrib section7Length 10174   # 5 + 462*4 + 8321
 
 
+# Values too large for the 32-bit floats of the unpacked subset
+set +e
+${tools_dir}/grib_set -s scaleValuesBy=1e37 $sample2 $tempGrib >$tempText 2>&1
+status=$?
+set -e
+[ $status -ne 0 ]
+grep -q "value out of range for the unpacked subset" $tempText
+
+
 # Clean up
 rm -f $tempSimple $tempFilt $tempGrib $tempText
