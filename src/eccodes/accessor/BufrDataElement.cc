@@ -179,9 +179,14 @@ int BufrDataElement::unpack_string(char* val, size_t* len)
         err = unpack_double(&dval, &dlen);
         if (err) return err;
         snprintf(sval, sizeof(sval), "%g", dval);
-        slen = strlen(sval);
-        if (*len < slen)
+        slen = strlen(sval) + 1; /* include the terminating NUL */
+        if (*len < slen) {
+            grib_context_log(c, GRIB_LOG_ERROR,
+                             "%s: Buffer too small for %s. It is %zu bytes long (len=%zu)",
+                             accessor_type().c_str(), name_, slen, *len);
+            *len = slen;
             return GRIB_BUFFER_TOO_SMALL;
+        }
         strcpy(val, sval);
         return GRIB_SUCCESS;
     }
@@ -204,6 +209,10 @@ int BufrDataElement::unpack_string(char* val, size_t* len)
 
     if (str == NULL || strlen(str) == 0) {
         grib_context_free(c, str);
+        if (*len < 1) {
+            *len = 1;
+            return GRIB_BUFFER_TOO_SMALL;
+        }
         *len = 0;
         *val = 0;
         return GRIB_SUCCESS;
@@ -222,8 +231,14 @@ int BufrDataElement::unpack_string(char* val, size_t* len)
         p--;
     }
     slen = strlen(str);
-    if (slen > *len)
-        return GRIB_ARRAY_TOO_SMALL;
+    if (*len < slen + 1) { /* include the terminating NUL */
+        grib_context_log(c, GRIB_LOG_ERROR,
+                         "%s: Buffer too small for %s. It is %zu bytes long (len=%zu)",
+                         accessor_type().c_str(), name_, slen + 1, *len);
+        grib_context_free(c, str);
+        *len = slen + 1;
+        return GRIB_BUFFER_TOO_SMALL;
+    }
 
     strcpy(val, str);
     grib_context_free(c, str);

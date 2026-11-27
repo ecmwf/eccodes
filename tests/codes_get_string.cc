@@ -36,6 +36,11 @@ int main(int argc, char* argv[])
     assert(h);
     assert(!err);
 
+    if (productKind == PRODUCT_BUFR) {
+        // Decode the data section so its elements can be queried
+        CODES_CHECK(codes_set_long(h, "unpack", 1), 0);
+    }
+
     CODES_CHECK(codes_get_length(h, key, &len), 0);
     printf("Correct len=|%zu|\n", len);
     const size_t correct_len = len;

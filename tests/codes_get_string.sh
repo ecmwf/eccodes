@@ -12,6 +12,7 @@
 
 label="codes_get_string_test"
 tempGrib=temp.$label.grib
+tempBufr=temp.$label.bufr
 tempText=temp.$label.txt
 
 input=$ECCODES_SAMPLES_PATH/GRIB1.tmpl
@@ -45,7 +46,21 @@ grep -q "Buffer too small" $tempText
 
 input=$data_dir/metar/metar.txt
 $EXEC ${test_dir}/codes_get_string METAR "$input" theMessage 2> $tempText
+# BUFR data section elements
+# heightOfStation = 3: the value fits the buffer only without its terminating NUL
+input=$data_dir/bufr/syno_1.bufr
+$EXEC ${test_dir}/codes_get_string BUFR "$input" heightOfStation 2> $tempText
+grep -q "Buffer too small" $tempText
+
+# shipOrMobileLandStationIdentifier = WYM9567
+input=$data_dir/bufr/ship_9.bufr
+$EXEC ${test_dir}/codes_get_string BUFR "$input" shipOrMobileLandStationIdentifier 2> $tempText
+grep -q "Buffer too small" $tempText
+
+# A string with a single character also needs room for the terminating NUL
+${tools_dir}/bufr_set -s unpack=1,shipOrMobileLandStationIdentifier=A,pack=1 $input $tempBufr
+$EXEC ${test_dir}/codes_get_string BUFR $tempBufr shipOrMobileLandStationIdentifier 2> $tempText
 grep -q "Buffer too small" $tempText
 
 # Clean up
-rm -f $tempText $tempGrib
+rm -f $tempText $tempGrib $tempBufr
