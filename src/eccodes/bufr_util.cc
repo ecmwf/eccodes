@@ -774,8 +774,8 @@ static int count_bufr_messages(grib_context* c, FILE* f, int* n, int strict_mode
             if (strict_mode)
                 return GRIB_DECODING_ERROR;
         }
-        if (mesg && !err) {
-            grib_context_free(c, mesg);
+        if (mesg) {
+            grib_context_free(c, mesg);  // a failed read can still return an allocated buffer
         }
         (*n)++;
         if (*n >= INT_MAX / 100) {
@@ -843,9 +843,9 @@ static int codes_bufr_extract_headers_malloc_(grib_context* c, const char* filen
             grib_context_free(c, mesg);
         }
         if (mesg && err) {
+            grib_context_free(c, mesg);
             if (strict_mode) {
                 fclose(fp);
-                grib_context_free(c, mesg);
                 return GRIB_DECODING_ERROR;
             }
         }

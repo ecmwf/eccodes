@@ -150,6 +150,10 @@ static int split_file_by_subtype(FILE* in, const char* filename, unsigned long* 
             fclose(out);
             (*count)++;
         }
+        else {
+            /* A failed read can still return an allocated buffer */
+            grib_context_free(c, mesg);
+        }
     }
 
     if (err == GRIB_END_OF_FILE)
