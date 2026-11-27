@@ -99,8 +99,6 @@ EOF
   grep -q "Invalid argument" $temp2
 fi
 
-# Clean up
-rm -f $temp $temp1 $temp2 $tempFilt
 # Encoding of infinite values should fail
 infile=${data_dir}/sample.grib2
 ${tools_dir}/grib_set -r -s packingType=grid_ieee $infile $temp1
@@ -115,5 +113,28 @@ for pt in grid_complex grid_complex_spatial_differencing; do
   grep -q "value out of range" $tempLog
 done
 
+# Invalid bit widths in the Data Representation Section
+# ------------------------------------------------------
+infile=${data_dir}/sample.grib2
+${tools_dir}/grib_set -r -s packingType=grid_complex $infile $temp
+for key in bitsPerValue numberOfBitsUsedForTheGroupWidths numberOfBitsUsedForTheScaledGroupLengths referenceForGroupWidths; do
+  ${tools_dir}/grib_set -s $key=65 $temp $temp1
+  set +e
+  ${tools_dir}/grib_get -p max $temp1 2>$temp2
+  status=$?
+  set -e
+  [ $status -ne 0 ]
+  grep -q "Invalid" $temp2
+done
+
+${tools_dir}/grib_set -r -s packingType=grid_complex_spatial_differencing $infile $temp
+${tools_dir}/grib_set -s numberOfOctetsExtraDescriptors=9 $temp $temp1
+set +e
+${tools_dir}/grib_get -p max $temp1 2>$temp2
+status=$?
+set -e
+[ $status -ne 0 ]
+grep -q "Invalid numberOfOctetsExtraDescriptors" $temp2
+
 # Clean up
-rm -f $temp $temp1 $temp2 $tempLog
+rm -f $temp $temp1 $temp2 $tempLog $tempFilt
