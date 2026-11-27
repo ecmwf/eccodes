@@ -64,6 +64,7 @@ private:
     long* refOverrides_ = nullptr;
     int* hasRefOverride_ = nullptr;
     long numberOfSubsets_ = 0;
+    long numberOfDecodedSubsets_ = 0;  // number of subsets held by numericValues_ and stringValues_
     long compressedData_ = 0;
     grib_vdarray* numericValues_ = nullptr;
     grib_vsarray* stringValues_ = nullptr;

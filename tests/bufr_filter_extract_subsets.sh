@@ -39,6 +39,32 @@ grep -q "Could not extract subset" $fLog
 rm -f $fLog
 
 #-----------------------------------------------------------
+# Test:  extract subsets which do not exist
+#-----------------------------------------------------------
+# The first file has 12 subsets (uncompressed data) and the second has 18 (compressed data)
+for f in synop_multi_subset.bufr g2nd_208.bufr; do
+  for s in 'extractSubset=19' \
+           'extractSubsetIntervalStart=10; set extractSubsetIntervalEnd=19' \
+           'extractSubsetList={1,19}' 'extractSubsetList={1,0}'; do
+    # Request them after a successful extraction, which changes numberOfSubsets
+    cat > $fRules <<EOF
+ set unpack=1;
+ set extractSubset=2;
+ set doExtractSubsets=1;
+ set $s;
+ set doExtractSubsets=1;
+EOF
+    set +e
+    ${tools_dir}/codes_bufr_filter $fRules $f > $fLog 2>&1
+    status=$?
+    set -e
+    [ $status -ne 0 ]
+    grep -q "Invalid subset number" $fLog
+  done
+done
+rm -f $fLog $fRules
+
+#-----------------------------------------------------------
 # Test:  extract subsets uncompressed data
 #-----------------------------------------------------------
 cat > $fRules <<EOF
