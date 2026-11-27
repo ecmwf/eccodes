@@ -60,7 +60,12 @@ int NumberOfPoints::unpack_long(long* val, size_t* /*len*/)
         /*reduced*/
         plsize = nj;
         pl = (long*)grib_context_malloc(c, sizeof(long) * plsize);
-        grib_get_long_array_internal(hand, pl_, pl, &plsize);
+        if (!pl)
+            return GRIB_OUT_OF_MEMORY;
+        if ((ret = grib_get_long_array_internal(hand, pl_, pl, &plsize)) != GRIB_SUCCESS) {
+            grib_context_free(c, pl);
+            return ret;
+        }
         *val = 0;
         for (size_t i = 0; i < plsize; i++)
             *val += pl[i];
