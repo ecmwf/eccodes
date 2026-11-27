@@ -242,6 +242,19 @@ ${tools_dir}/grib_get -n statistics boustrophedonic.grib1
 ${tools_dir}/grib_set -s scaleValuesBy=1.1 boustrophedonic.grib1 $temp1
 unset ECCODES_GRIBEX_BOUSTROPHEDONIC
 
+# Boustrophedonic ordering on a reduced grid scanned column by column:
+# numberOfRows (=Ni) is missing so cannot match the number of entries in pl
+input=reduced_gaussian_pressure_level.grib2
+${tools_dir}/grib_set -r -s packingType=grid_second_order $input $temp1
+${tools_dir}/grib_set -s boustrophedonicOrdering=1,jPointsAreConsecutive=1 $temp1 $temp2
+grib_check_key_equals $temp2 packingType,boustrophedonicOrdering,numberOfRows 'grid_second_order 1 MISSING'
+set +e
+${tools_dir}/grib_get -p max $temp2 > $tempText 2>&1
+status=$?
+set -e
+[ $status -ne 0 ]
+grep -q "boustrophedonic ordering error" $tempText
+
 
 # data_g1second_order_constant_width_packing
 # ------------------------------------------
