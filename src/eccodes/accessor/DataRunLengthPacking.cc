@@ -79,6 +79,13 @@ int DataRunLengthPacking::unpack_double(double* val, size_t* len)
         return GRIB_ARRAY_TOO_SMALL;
     }
 
+    // The section length comes from the message: it cannot be less than the section header (5 octets)
+    if (seclen < 5) {
+        grib_context_log(context_, GRIB_LOG_ERROR, "%s: Invalid section length %ld (should be at least 5)",
+                         accessor_type().c_str(), seclen);
+        return GRIB_DECODING_ERROR;
+    }
+
     level_values = (long*)grib_context_malloc_clear(context_, sizeof(long) * number_of_level_values);
     level_values_size = number_of_level_values;
     if ((err = grib_get_long_array_internal(gh, level_values_, level_values, &level_values_size)) != GRIB_SUCCESS)
