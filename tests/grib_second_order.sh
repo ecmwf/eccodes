@@ -253,6 +253,21 @@ done
 # ${tools_dir}/grib_dump -O -p section_5 $temp1 > $temp2
 # grep -q "dataRepresentationTemplateNumber = 50001 .*Second order packing.*/5.0.table" $temp2
 
+# Boustrophedonic ordering: rows x columns must match the number of data points
+# ------------------------------------------------------------------------------
+${tools_dir}/grib_set -r -s packingType=grid_second_order sample.grib2 $temp1
+${tools_dir}/grib_set -s boustrophedonic=1 $temp1 $temp2
+grib_check_key_equals $temp2 Ni,Nj,numberOfDataPoints "16 31 496"
+${tools_dir}/grib_get -p max $temp2 > $REDIRECT
+${tools_dir}/grib_set -s boustrophedonic=1,Ni=17 $temp1 $temp2
+grib_check_key_equals $temp2 Ni,Nj,numberOfDataPoints "17 31 496"
+set +e
+${tools_dir}/grib_get -p max $temp2 > $tempText 2>&1
+status=$?
+set -e
+[ $status -ne 0 ]
+grep -q "Grid description is wrong or inconsistent" $tempText
+
 # Clean up
 rm -f $temp_stat1 $temp_stat2
 rm -f $temp1 $temp2 $temp3 $sec_ord_bmp

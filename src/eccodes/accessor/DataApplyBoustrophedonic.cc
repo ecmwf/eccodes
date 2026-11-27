@@ -13,6 +13,45 @@
 namespace eccodes::accessor
 {
 
+// The rows must hold exactly numberOfPoints values: numberOfRows x numberOfColumns,
+// or the sum of the pl array (one entry per row) on a reduced grid
+static int check_number_of_points(const grib_context* c, const long* pl,
+                                  long numberOfRows, long numberOfColumns, long numberOfPoints)
+{
+    if (pl) {
+        long remaining = numberOfPoints;
+        for (long j = 0; j < numberOfRows; j++) {
+            if (pl[j] < 0 || pl[j] > remaining) {
+                remaining = -1;
+                break;
+            }
+            remaining -= pl[j];
+        }
+        if (remaining != 0) {
+            grib_context_log(c, GRIB_LOG_ERROR, "boustrophedonic ordering error: sum of pl != numberOfPoints (%ld)",
+                             numberOfPoints);
+            return GRIB_WRONG_GRID;
+        }
+        return GRIB_SUCCESS;
+    }
+
+    bool consistent = false;
+    if (numberOfRows >= 0 && numberOfColumns > 0) {
+        /* Divide instead of multiplying: the product of two coded values can overflow */
+        consistent = (numberOfPoints % numberOfColumns == 0 && numberOfPoints / numberOfColumns == numberOfRows);
+    }
+    else if (numberOfRows >= 0 && numberOfColumns == 0) {
+        consistent = (numberOfPoints == 0);
+    }
+    if (!consistent) {
+        grib_context_log(c, GRIB_LOG_ERROR,
+                         "boustrophedonic ordering error: numberOfRows*numberOfColumns != numberOfPoints (%ld*%ld!=%ld)",
+                         numberOfRows, numberOfColumns, numberOfPoints);
+        return GRIB_WRONG_GRID;
+    }
+    return GRIB_SUCCESS;
+}
+
 void DataApplyBoustrophedonic::init(const long v, grib_arguments* args)
 {
     Gen::init(v, args);
@@ -95,12 +134,19 @@ int DataApplyBoustrophedonic::unpack(T* val, size_t* len)
         if (ret)
             return ret;
 
+        ret = check_number_of_points(context_, pl, numberOfRows, numberOfColumns, numberOfPoints);
+        if (ret) {
+            grib_context_free(context_, pl);
+            grib_context_free(context_, values);
+            return ret;
+        }
+
         for (j = 0; j < numberOfRows; j++) {
             if (j % 2) {
-                pval += pl[j];
+                pval += pl[j] - 1;
                 for (i = 0; i < pl[j]; i++)
                     *(pval--) = *(pvalues++);
-                pval += pl[j];
+                pval += pl[j] + 1;
             }
             else {
                 for (i = 0; i < pl[j]; i++)
@@ -111,6 +157,12 @@ int DataApplyBoustrophedonic::unpack(T* val, size_t* len)
         grib_context_free(context_, pl);
     }
     else {
+        ret = check_number_of_points(context_, NULL, numberOfRows, numberOfColumns, numberOfPoints);
+        if (ret) {
+            grib_context_free(context_, values);
+            return ret;
+        }
+
         for (j = 0; j < numberOfRows; j++) {
             if (j % 2) {
                 pval += numberOfColumns - 1;
@@ -230,6 +282,13 @@ int DataApplyBoustrophedonic::pack_double(const double* val, size_t* len)
         if (ret)
             return ret;
 
+        ret = check_number_of_points(context_, pl, numberOfRows, numberOfColumns, numberOfPoints);
+        if (ret) {
+            grib_context_free(context_, pl);
+            grib_context_free(context_, values);
+            return ret;
+        }
+
         for (j = 0; j < numberOfRows; j++) {
             if (j % 2) {
                 pvalues += pl[j];
@@ -247,6 +306,12 @@ int DataApplyBoustrophedonic::pack_double(const double* val, size_t* len)
         grib_context_free(context_, pl);
     }
     else {
+        ret = check_number_of_points(context_, NULL, numberOfRows, numberOfColumns, numberOfPoints);
+        if (ret) {
+            grib_context_free(context_, values);
+            return ret;
+        }
+
         for (j = 0; j < numberOfRows; j++) {
             if (j % 2) {
                 pvalues += numberOfColumns;
