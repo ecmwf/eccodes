@@ -80,7 +80,7 @@ static void png_flush_callback(png_structp /*png*/)
 int DataPngPacking::unpack_double(double* val, size_t* len)
 {
     int err = GRIB_SUCCESS;
-    int i, j;
+    size_t i, j;
     size_t buflen = byte_count();
     double bscale = 0;
     double dscale = 0;
@@ -183,6 +183,16 @@ int DataPngPacking::unpack_double(double* val, size_t* len)
                  &interlace,
                  &compression,
                  &filter);
+
+    /* The image dimensions come from the PNG stream, i.e. from the message. The output array is sized for n_vals */
+    if ((size_t)width * height != n_vals) {
+        grib_context_log(context_, GRIB_LOG_ERROR,
+                         "%s %s: width=%lu height=%lu %s=%zu. width*height should equal %s!",
+                         accessor_type().c_str(), __func__, (unsigned long)width, (unsigned long)height,
+                         number_of_values_, n_vals, number_of_values_);
+        err = GRIB_DECODING_ERROR;
+        goto cleanup;
+    }
 
     if (colour == PNG_COLOR_TYPE_RGB)
         depth = 24;

@@ -81,5 +81,21 @@ grib_check_key_equals $temp packingType grid_png
 grib_check_key_equals $temp accuracy 0
 
 
+# Image size different from numberOfValues
+# -----------------------------------------
+infile=${data_dir}/regular_gaussian_model_level.grib2
+${tools_dir}/grib_set -r -s packingType=grid_png $infile $temp
+nvals=`${tools_dir}/grib_get -p numberOfValues $temp`
+for n in 1 $((nvals + 1)); do
+  ${tools_dir}/grib_set -s numberOfValues=$n $temp $temp1
+  set +e
+  ${tools_dir}/grib_get -p max $temp1 > $tempErr 2>&1
+  status=$?
+  set -e
+  [ $status -ne 0 ]
+  grep -q "width\*height should equal numberOfValues" $tempErr
+done
+
+
 # Clean up
 rm -f $temp $temp1 $temp2 $tempErr
