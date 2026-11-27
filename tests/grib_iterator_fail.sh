@@ -74,6 +74,26 @@ for sets in "N=8" "N=8,latitudeOfFirstGridPointInDegrees=0"; do
 done
 
 
+# Badly encoded reduced lat/lon grid
+# -----------------------------------
+# The pl array has more points than numberOfDataPoints
+tempFilt=temp.${label}.filt
+cat > $tempFilt <<EOF
+    meta pl0 element(pl, 0);
+    set pl0 = 1000;
+    write;
+EOF
+input=$samp_dir/reduced_ll_sfc_grib2.tmpl
+${tools_dir}/grib_filter -o $tempGrib $tempFilt $input
+set +e
+${tools_dir}/grib_get_data $tempGrib > $tempText 2>&1
+status=$?
+set -e
+[ $status -ne 0 ]
+grep -q "Sum of pl array" $tempText
+rm -f $tempFilt
+
+
 # ECC-1642: badly encoded regular grids
 # -------------------------------------
 ${tools_dir}/grib_set -s Ni=33 $samp_dir/GRIB2.tmpl $tempGrib
