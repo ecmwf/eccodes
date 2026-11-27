@@ -137,7 +137,7 @@ int DataPngPacking::unpack_double(double* val, size_t* len)
     buf = get_enclosing_handle()->buffer->data;
     buf += byte_offset();
 
-    if (png_sig_cmp(buf, 0, 8) != 0)
+    if (buflen < 8 || png_sig_cmp(buf, 0, 8) != 0)
         return GRIB_INVALID_MESSAGE;
 
     png = png_create_read_struct(PNG_LIBPNG_VER_STRING, NULL,
