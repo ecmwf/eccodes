@@ -45,6 +45,13 @@ result=$( ${tools_dir}/metar_get -p visibilityInMetres:i,visibilityInMetres:d -w
 result=$(${tools_dir}/metar_get -w count=1 -p na:i,na:d $metar_file)
 [ "$result" = "0 0" ]
 
+# Malformed METAR: a long first group (which stays as the key 'identifier')
+# followed by a group which is too long to be decoded.
+# The product kind of the handle is determined from 'identifier'
+# ----------------
+printf 'METAR%0200d %01024d=' 0 0 > $fTmp
+${tools_dir}/metar_get -p identifier $fTmp > /dev/null 2>&1
+
 
 # Clean up
-rm -f $fLog
+rm -f $fLog $fTmp
