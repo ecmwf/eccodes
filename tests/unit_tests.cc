@@ -1282,6 +1282,27 @@ void test_grib_is_all_bits_one()
     ECCODES_ASSERT(!grib_is_all_bits_one(0x1FFFFFFFFFFFFE, 53));
 }
 
+static void test_grib_multi_handle_append()
+{
+    printf("Running %s ...\n", __func__);
+    grib_context* c = grib_context_get_default();
+
+    // The GRIB2 sample has sections 1,3,4,5,6,7 but no local section (section 2)
+    grib_handle* h = grib_handle_new_from_samples(c, "GRIB2");
+    ECCODES_ASSERT(h);
+    grib_multi_handle* mh = grib_multi_handle_new(c);
+    ECCODES_ASSERT(mh);
+
+    ECCODES_ASSERT(grib_multi_handle_append(h, 4, mh) == GRIB_SUCCESS);
+    ECCODES_ASSERT(grib_multi_handle_append(h, 4, mh) == GRIB_SUCCESS);
+    ECCODES_ASSERT(grib_multi_handle_append(h, 2, mh) == GRIB_INVALID_SECTION_NUMBER);
+    ECCODES_ASSERT(grib_multi_handle_append(h, -1, mh) == GRIB_INVALID_SECTION_NUMBER);
+    ECCODES_ASSERT(grib_multi_handle_append(h, 9, mh) == GRIB_INVALID_SECTION_NUMBER);
+
+    grib_multi_handle_delete(mh);
+    grib_handle_delete(h);
+}
+
 int main(int /*argc*/, char** argv)
 {
     printf("Doing unit tests. ecCodes version = %ld\n", grib_get_api_version());
@@ -1364,6 +1385,7 @@ int main(int /*argc*/, char** argv)
     test_filepool();
     test_expressions();
     test_grib_is_all_bits_one();
+    test_grib_multi_handle_append();
 
     test_stl_exceptions();
 

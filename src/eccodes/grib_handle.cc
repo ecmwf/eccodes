@@ -1592,10 +1592,15 @@ int grib_get_partial_message(grib_handle* h, const void** msg, size_t* len, int 
     if (!h)
         return GRIB_NULL_HANDLE;
 
-    if (start_section > h->sections_count)
+    // sections_count is the highest section number present. A lower section can be absent from the message
+    if (start_section < 0 || start_section > h->sections_count || !h->section_offset[start_section])
         return GRIB_INVALID_SECTION_NUMBER;
 
-    grib_get_long(h, h->section_offset[start_section], &section_offset);
+    int err = grib_get_long(h, h->section_offset[start_section], &section_offset);
+    if (err)
+        return err;
+    if (section_offset < 0 || (size_t)section_offset > h->buffer->ulength)
+        return GRIB_INVALID_MESSAGE;
     partial_len = h->buffer->ulength - section_offset;
 
     *len = partial_len;
@@ -1612,10 +1617,15 @@ int grib_get_partial_message_copy(grib_handle* h, void* message, size_t* len,
     if (!h)
         return GRIB_NULL_HANDLE;
 
-    if (start_section > h->sections_count)
+    // sections_count is the highest section number present. A lower section can be absent from the message
+    if (start_section < 0 || start_section > h->sections_count || !h->section_offset[start_section])
         return GRIB_INVALID_SECTION_NUMBER;
 
-    grib_get_long(h, h->section_offset[start_section], &section_offset);
+    int err = grib_get_long(h, h->section_offset[start_section], &section_offset);
+    if (err)
+        return err;
+    if (section_offset < 0 || (size_t)section_offset > h->buffer->ulength)
+        return GRIB_INVALID_MESSAGE;
     partial_len = h->buffer->ulength - section_offset;
 
     if (*len < partial_len)
