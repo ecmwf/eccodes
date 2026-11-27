@@ -15,7 +15,8 @@ tempLog=temp.$label.log
 temp1=temp.$label.1.txt
 temp2=temp.$label.2.txt
 tempText=temp.$label.txt
-rm -f $temp1 $temp2 $tempText $tempLog
+tempGrib=temp.$label.grib
+rm -f $temp1 $temp2 $tempText $tempLog $tempGrib
 
 sample_g1="$ECCODES_SAMPLES_PATH/GRIB1.tmpl"
 sample_g2="$ECCODES_SAMPLES_PATH/GRIB2.tmpl"
@@ -260,6 +261,16 @@ if [ $HAVE_GEOGRAPHY -eq 1 ]; then
   grep -q "invalid_type" $tempText
   ${tools_dir}/grib_ls -j -l0,0 -p nosuchkey $data_dir/sample.grib2 > $tempText 2>&1
   grep -q "nosuchkey.* null" $tempText
+
+  # A key which cannot be decoded (step of 1 minute) is printed as null and the tool fails
+  ${tools_dir}/grib_set -s indicatorOfUnitOfTimeRange=0,P1=1 $sample_g1 $tempGrib
+  set +e
+  ${tools_dir}/grib_ls -j -l0,0 -p dataDate,stepRange $tempGrib > $tempText 2>$tempLog
+  status=$?
+  set -e
+  [ $status -ne 0 ]
+  grep -q '"stepRange" : null' $tempText
+  grep -q "Failed to get value for key 'stepRange'" $tempLog
 fi
 
 # -M and -g options
@@ -303,4 +314,4 @@ grep -q "Hint: Tool grib_ls cannot print keys of array type" $tempText
 
 
 # Clean up
-rm -f $temp1 $temp2 $tempText $tempLog
+rm -f $temp1 $temp2 $tempText $tempLog $tempGrib
