@@ -445,15 +445,18 @@ static void grib_split_long_groups(grib_handle* hand, grib_context* c, long* num
         return;
     }
 
-    localWidthsOfLengths = (long*)grib_context_malloc_clear(c, sizeof(long) * maxNumberOfGroups);
-    localLengths = (long*)grib_context_malloc_clear(c, sizeof(long) * maxNumberOfGroups);
-    localWidths = (long*)grib_context_malloc_clear(c, sizeof(long) * maxNumberOfGroups);
-    localFirstOrderValues = (long*)grib_context_malloc_clear(c, sizeof(long) * maxNumberOfGroups);
+    /* A pass of the loop below is abandoned as soon as it has produced more than maxNumberOfGroups groups.
+       The group which crosses that limit can start at index maxNumberOfGroups and be split into 3,
+       hence the 3 extra elements */
+    localWidthsOfLengths = (long*)grib_context_malloc_clear(c, sizeof(long) * (maxNumberOfGroups + 3));
+    localLengths = (long*)grib_context_malloc_clear(c, sizeof(long) * (maxNumberOfGroups + 3));
+    localWidths = (long*)grib_context_malloc_clear(c, sizeof(long) * (maxNumberOfGroups + 3));
+    localFirstOrderValues = (long*)grib_context_malloc_clear(c, sizeof(long) * (maxNumberOfGroups + 3));
 
     while (newWidth > 0) {
         /* it is worth to split big groups */
         j = 0;
-        for (i = 0; i < *numberOfGroups; i++) {
+        for (i = 0; i < *numberOfGroups && j <= maxNumberOfGroups; i++) {
             if (newWidth < widthsOfLengths[i]) {
                 localLengths[j] = groupLengths[i] / 2;
                 localWidthsOfLengths[j] = number_of_bits(hand, localLengths[j]);
