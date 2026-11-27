@@ -13,6 +13,7 @@
  **************************************************************************/
 #include "grib_api_internal.h"
 #include "accessor/BufrDataArray.h"
+#include <vector>
 
 /* Note: A fast cut-down version of strcmp which does NOT return -1 */
 /* 0 means input strings are equal and 1 means not equal */
@@ -442,10 +443,14 @@ static grib_accessors_list* search_by_condition(grib_handle* h, const char* name
 
 static void grib_find_same_and_push(grib_accessors_list* al, grib_accessor* a)
 {
-    if (a) {
-        grib_find_same_and_push(al, a->same_);
-        al->push(a, al->rank());
-    }
+    // Collect the same_ chain into a list to avoid stack overflow from deep recursion
+    std::vector<grib_accessor*> chain;
+    for (grib_accessor* curr = a; curr; curr = curr->same_)
+        chain.push_back(curr);
+
+    // Process in reverse order (tail first) to match original recursive semantics
+    for (size_t i = chain.size(); i > 0; i--)
+        al->push(chain[i - 1], al->rank());
 }
 
 grib_accessors_list* grib_find_accessors_list(const grib_handle* ch, const char* name)
