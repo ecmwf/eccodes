@@ -491,28 +491,29 @@ static int navigate(grib_field_tree* fields, grib_runtime_options* options)
             exit(1);
     }
 
-    if (fields->field) {
-        grib_handle* h = codes_index_get_handle(fields->field, message_type, &err);
-        if (!options->index2->current)
-            options->index2->current = (grib_field_list*)grib_context_malloc_clear(options->context, sizeof(grib_field_list));
-        options->index2->current->field = fields->field;
-        if (!h)
+    /* Recursion only for the next level (as deep as the number of keys); a loop for the siblings */
+    for (; fields && !options->stop; fields = fields->next) {
+        if (fields->field) {
+            grib_handle* h = codes_index_get_handle(fields->field, message_type, &err);
+            if (!options->index2->current)
+                options->index2->current = (grib_field_list*)grib_context_malloc_clear(options->context, sizeof(grib_field_list));
+            options->index2->current->field = fields->field;
+            if (!h)
+                return err;
+            grib_skip_check(options, h);
+            if (options->skip && options->strict) {
+                grib_tool_skip_handle(options, h);
+            }
+            else {
+                grib_tool_new_handle_action(options, h);
+                grib_handle_delete(h);
+            }
+        }
+
+        err = navigate(fields->next_level, options);
+        if (err)
             return err;
-        grib_skip_check(options, h);
-        if (options->skip && options->strict) {
-            grib_tool_skip_handle(options, h);
-        }
-        else {
-            grib_tool_new_handle_action(options, h);
-            grib_handle_delete(h);
-        }
     }
-
-    err = navigate(fields->next_level, options);
-    if (err)
-        return err;
-
-    err = navigate(fields->next, options);
 
     return err;
 }

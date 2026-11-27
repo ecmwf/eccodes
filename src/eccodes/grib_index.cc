@@ -163,10 +163,11 @@ static int grib_index_fields_compress(grib_context* c,
         return 0;
 
     if (!prev) {
-        if (fields->next)
-            grib_index_fields_compress(c, fields->next, 0, level, compress);
+        /* Top level: the siblings are independent. Use a loop, there can be very many of them */
         level++;
-        return grib_index_fields_compress(c, fields->next_level, fields, level, compress);
+        for (grib_field_tree* f = fields; f; f = f->next)
+            grib_index_fields_compress(c, f->next_level, f, level, compress);
+        return 0;
     }
 
     if (compress[level]) {
@@ -378,137 +379,148 @@ static char* grib_read_string(grib_context* c, FILE* fh, int* err)
 static int grib_write_field(FILE* fh, grib_field* field)
 {
     int err;
-    if (!field)
-        return grib_write_null_marker(fh);
+    for (; field; field = field->next) {
+        err = grib_write_not_null_marker(fh);
+        if (err)
+            return err;
 
-    err = grib_write_not_null_marker(fh);
-    if (err)
-        return err;
+        err = grib_write_short(fh, field->file->id);
+        if (err)
+            return err;
 
-    err = grib_write_short(fh, field->file->id);
-    if (err)
-        return err;
+        err = grib_write_unsigned_long(fh, field->offset);
+        if (err)
+            return err;
 
-    err = grib_write_unsigned_long(fh, field->offset);
-    if (err)
-        return err;
-
-    err = grib_write_unsigned_long(fh, field->length);
-    if (err)
-        return err;
-
-    err = grib_write_field(fh, field->next);
-    if (err)
-        return err;
-
-    return GRIB_SUCCESS;
+        err = grib_write_unsigned_long(fh, field->length);
+        if (err)
+            return err;
+    }
+    return grib_write_null_marker(fh);
 }
 
 static grib_field* grib_read_field(grib_context* c, FILE* fh, grib_file** files, int nfiles, int* err)
 {
-    grib_field* field = NULL;
-    short file_id;
-    unsigned char marker = 0;
-    unsigned long offset = 0;
-    unsigned long length = 0;
+    grib_field* first = NULL;
+    grib_field** plast = &first;
 
-    *err = grib_read_uchar(fh, &marker);
-    if (marker == NULL_MARKER)
-        return NULL;
-    if (marker != NOT_NULL_MARKER) {
-        *err = GRIB_CORRUPTED_INDEX;
-        return NULL;
+    while (1) {
+        grib_field* field;
+        short file_id;
+        unsigned char marker = 0;
+        unsigned long offset = 0;
+        unsigned long length = 0;
+
+        *err = grib_read_uchar(fh, &marker);
+        if (marker == NULL_MARKER)
+            return first;
+        if (marker != NOT_NULL_MARKER) {
+            *err = GRIB_CORRUPTED_INDEX;
+            return NULL;
+        }
+
+        index_count++;
+        field = (grib_field*)grib_context_malloc(c, sizeof(grib_field));
+        field->next = NULL;
+        *err = grib_read_short(fh, &file_id);
+        if (*err)
+            return NULL;
+
+        /* The file id must refer to one of the files listed in the index */
+        if (file_id < 0 || file_id >= nfiles || !files[file_id]) {
+            grib_context_free(c, field);
+            *err = GRIB_CORRUPTED_INDEX;
+            return NULL;
+        }
+        field->file = files[file_id];
+
+        *err = grib_read_unsigned_long(fh, &offset);
+        field->offset = offset;
+        if (*err)
+            return NULL;
+
+        *err = grib_read_unsigned_long(fh, &length);
+        field->length = length;
+        if (*err)
+            return NULL;
+
+        *plast = field;
+        plast = &field->next;
     }
-
-    index_count++;
-    field = (grib_field*)grib_context_malloc(c, sizeof(grib_field));
-    *err = grib_read_short(fh, &file_id);
-    if (*err)
-        return NULL;
-
-    /* The file id must refer to one of the files listed in the index */
-    if (file_id < 0 || file_id >= nfiles || !files[file_id]) {
-        grib_context_free(c, field);
-        *err = GRIB_CORRUPTED_INDEX;
-        return NULL;
-    }
-    field->file = files[file_id];
-
-    *err = grib_read_unsigned_long(fh, &offset);
-    field->offset = offset;
-    if (*err)
-        return NULL;
-
-    *err = grib_read_unsigned_long(fh, &length);
-    field->length = length;
-    if (*err)
-        return NULL;
-
-    field->next = grib_read_field(c, fh, files, nfiles, err);
-
-    return field;
 }
 
 static int grib_write_field_tree(FILE* fh, grib_field_tree* tree)
 {
     int err = 0;
 
-    if (!tree)
-        return grib_write_null_marker(fh);
+    /* Recursion only for the next level (as deep as the number of keys); a loop for the siblings */
+    for (; tree; tree = tree->next) {
+        err = grib_write_not_null_marker(fh);
+        if (err)
+            return err;
 
-    err = grib_write_not_null_marker(fh);
-    if (err)
-        return err;
+        err = grib_write_field(fh, tree->field);
+        if (err)
+            return err;
 
-    err = grib_write_field(fh, tree->field);
-    if (err)
-        return err;
+        err = grib_write_string(fh, tree->value);
+        if (err)
+            return err;
 
-    err = grib_write_string(fh, tree->value);
-    if (err)
-        return err;
-
-    err = grib_write_field_tree(fh, tree->next_level);
-    if (err)
-        return err;
-
-    err = grib_write_field_tree(fh, tree->next);
-    if (err)
-        return err;
-    return GRIB_SUCCESS;
+        err = grib_write_field_tree(fh, tree->next_level);
+        if (err)
+            return err;
+    }
+    return grib_write_null_marker(fh);
 }
 
-grib_field_tree* grib_read_field_tree(grib_context* c, FILE* fh, grib_file** files, int nfiles, int* err)
-{
-    grib_field_tree* tree = NULL;
-    unsigned char marker = 0;
-    *err = grib_read_uchar(fh, &marker);
+/* There is one level per key: a deeper tree is not a valid index (and would overflow the stack) */
+#define MAX_FIELD_TREE_DEPTH 1024
 
-    if (marker == NULL_MARKER)
-        return NULL;
-    if (marker != NOT_NULL_MARKER) {
+static grib_field_tree* grib_read_field_tree_depth(grib_context* c, FILE* fh, grib_file** files, int nfiles, int depth, int* err)
+{
+    grib_field_tree* first = NULL;
+    grib_field_tree** plast = &first;
+
+    if (depth > MAX_FIELD_TREE_DEPTH) {
         *err = GRIB_CORRUPTED_INDEX;
         return NULL;
     }
 
-    tree = (grib_field_tree*)grib_context_malloc(c, sizeof(grib_field_tree));
-    tree->field = grib_read_field(c, fh, files, nfiles, err);
-    if (*err)
-        return NULL;
+    while (1) {
+        grib_field_tree* tree = NULL;
+        unsigned char marker = 0;
+        *err = grib_read_uchar(fh, &marker);
 
-    tree->value = grib_read_string(c, fh, err);
-    if (*err)
-        return NULL;
+        if (marker == NULL_MARKER)
+            return first;
+        if (marker != NOT_NULL_MARKER) {
+            *err = GRIB_CORRUPTED_INDEX;
+            return NULL;
+        }
 
-    tree->next_level = grib_read_field_tree(c, fh, files, nfiles, err);
-    if (*err)
-        return NULL;
+        tree = (grib_field_tree*)grib_context_malloc(c, sizeof(grib_field_tree));
+        tree->next = NULL;
+        tree->field = grib_read_field(c, fh, files, nfiles, err);
+        if (*err)
+            return NULL;
 
-    tree->next = grib_read_field_tree(c, fh, files, nfiles, err);
-    if (*err)
-        return NULL;
+        tree->value = grib_read_string(c, fh, err);
+        if (*err)
+            return NULL;
 
-    return tree;
+        tree->next_level = grib_read_field_tree_depth(c, fh, files, nfiles, depth + 1, err);
+        if (*err)
+            return NULL;
+
+        *plast = tree;
+        plast = &tree->next;
+    }
+}
+
+grib_field_tree* grib_read_field_tree(grib_context* c, FILE* fh, grib_file** files, int nfiles, int* err)
+{
+    return grib_read_field_tree_depth(c, fh, files, nfiles, 0, err);
 }
 
 static grib_index* grib_index_new_(grib_context* c, const char* key, int* err)
@@ -565,179 +577,164 @@ grib_index* grib_index_new(grib_context* c, const char* key, int* err)
 
 static void grib_index_values_delete(grib_context* c, grib_string_list* values)
 {
-    if (!values)
-        return;
-
-    grib_index_values_delete(c, values->next);
-    grib_context_free(c, values->value);
-    grib_context_free(c, values);
-
-    return;
+    while (values) {
+        grib_string_list* next = values->next;
+        grib_context_free(c, values->value);
+        grib_context_free(c, values);
+        values = next;
+    }
 }
 
 static void grib_index_key_delete(grib_context* c, grib_index_key* keys)
 {
-    if (!keys)
-        return;
-
-    grib_index_key_delete(c, keys->next);
-
-    grib_index_values_delete(c, keys->values);
-    grib_index_values_delete(c, keys->current);
-    grib_context_free(c, keys->name);
-    grib_context_free(c, keys);
+    while (keys) {
+        grib_index_key* next = keys->next;
+        grib_index_values_delete(c, keys->values);
+        grib_index_values_delete(c, keys->current);
+        grib_context_free(c, keys->name);
+        grib_context_free(c, keys);
+        keys = next;
+    }
 }
 
 static grib_string_list* grib_read_key_values(grib_context* c, FILE* fh, int* err)
 {
-    grib_string_list* values;
-    unsigned char marker = 0;
+    grib_string_list* first = NULL;
+    grib_string_list** plast = &first;
 
-    *err = grib_read_uchar(fh, &marker);
-    if (marker == NULL_MARKER)
-        return NULL;
-    if (marker != NOT_NULL_MARKER) {
-        *err = GRIB_CORRUPTED_INDEX;
-        return NULL;
+    while (1) {
+        grib_string_list* values;
+        unsigned char marker = 0;
+
+        *err = grib_read_uchar(fh, &marker);
+        if (marker == NULL_MARKER)
+            return first;
+        if (marker != NOT_NULL_MARKER) {
+            *err = GRIB_CORRUPTED_INDEX;
+            return NULL;
+        }
+
+        values_count++;
+
+        values = (grib_string_list*)grib_context_malloc_clear(c, sizeof(grib_string_list));
+        values->value = grib_read_string(c, fh, err);
+        if (*err)
+            return NULL;
+
+        *plast = values;
+        plast = &values->next;
     }
-
-    values_count++;
-
-    values = (grib_string_list*)grib_context_malloc_clear(c, sizeof(grib_string_list));
-    values->value = grib_read_string(c, fh, err);
-    if (*err)
-        return NULL;
-
-    values->next = grib_read_key_values(c, fh, err);
-    if (*err)
-        return NULL;
-
-    return values;
 }
 
 static int grib_write_key_values(FILE* fh, grib_string_list* values)
 {
     int err = 0;
 
-    if (!values)
-        return grib_write_null_marker(fh);
+    for (; values; values = values->next) {
+        err = grib_write_not_null_marker(fh);
+        if (err)
+            return err;
 
-    err = grib_write_not_null_marker(fh);
-    if (err)
-        return err;
-
-    err = grib_write_string(fh, values->value);
-    if (err)
-        return err;
-
-    err = grib_write_key_values(fh, values->next);
-    if (err)
-        return err;
-
-    return GRIB_SUCCESS;
+        err = grib_write_string(fh, values->value);
+        if (err)
+            return err;
+    }
+    return grib_write_null_marker(fh);
 }
 
 static grib_index_key* grib_read_index_keys(grib_context* c, FILE* fh, int* err)
 {
-    grib_index_key* keys = NULL;
-    unsigned char marker = 0;
-    unsigned char type = 0;
+    grib_index_key* first = NULL;
+    grib_index_key** plast = &first;
 
     if (!c)
         c = grib_context_get_default();
 
-    *err = grib_read_uchar(fh, &marker);
-    if (marker == NULL_MARKER)
-        return NULL;
-    if (marker != NOT_NULL_MARKER) {
-        *err = GRIB_CORRUPTED_INDEX;
-        return NULL;
+    while (1) {
+        grib_index_key* keys = NULL;
+        unsigned char marker = 0;
+        unsigned char type = 0;
+
+        *err = grib_read_uchar(fh, &marker);
+        if (marker == NULL_MARKER)
+            return first;
+        if (marker != NOT_NULL_MARKER) {
+            *err = GRIB_CORRUPTED_INDEX;
+            return NULL;
+        }
+
+        keys = (grib_index_key*)grib_context_malloc_clear(c, sizeof(grib_index_key));
+        keys->name = grib_read_string(c, fh, err);
+        if (*err)
+            return NULL;
+
+        *err = grib_read_uchar(fh, &type);
+        keys->type = type;
+        if (*err)
+            return NULL;
+
+        values_count = 0;
+        keys->values = grib_read_key_values(c, fh, err);
+        if (*err)
+            return NULL;
+
+        keys->values_count = values_count;
+
+        *plast = keys;
+        plast = &keys->next;
     }
-
-    keys = (grib_index_key*)grib_context_malloc_clear(c, sizeof(grib_index_key));
-    keys->name = grib_read_string(c, fh, err);
-    if (*err)
-        return NULL;
-
-    *err = grib_read_uchar(fh, &type);
-    keys->type = type;
-    if (*err)
-        return NULL;
-
-    values_count = 0;
-    keys->values = grib_read_key_values(c, fh, err);
-    if (*err)
-        return NULL;
-
-    keys->values_count = values_count;
-
-    keys->next = grib_read_index_keys(c, fh, err);
-    if (*err)
-        return NULL;
-
-    return keys;
 }
 
 static int grib_write_index_keys(FILE* fh, grib_index_key* keys)
 {
     int err = 0;
 
-    if (!keys)
-        return grib_write_null_marker(fh);
+    for (; keys; keys = keys->next) {
+        err = grib_write_not_null_marker(fh);
+        if (err)
+            return err;
 
-    err = grib_write_not_null_marker(fh);
-    if (err)
-        return err;
+        err = grib_write_string(fh, keys->name);
+        if (err)
+            return err;
 
-    err = grib_write_string(fh, keys->name);
-    if (err)
-        return err;
+        err = grib_write_uchar(fh, (unsigned char)keys->type);
+        if (err)
+            return err;
 
-    err = grib_write_uchar(fh, (unsigned char)keys->type);
-    if (err)
-        return err;
-
-    err = grib_write_key_values(fh, keys->values);
-    if (err)
-        return err;
-
-    err = grib_write_index_keys(fh, keys->next);
-    if (err)
-        return err;
-
-    return GRIB_SUCCESS;
+        err = grib_write_key_values(fh, keys->values);
+        if (err)
+            return err;
+    }
+    return grib_write_null_marker(fh);
 }
 
 static void grib_field_delete(grib_context* c, grib_field* field)
 {
     int err = 0;
 
-    if (!field)
-        return;
-
-    grib_field_delete(c, field->next);
-
-    if (field->file) {
-        grib_file_close(field->file->name, 0, &err);
-        field->file = NULL;
+    while (field) {
+        grib_field* next = field->next;
+        if (field->file) {
+            grib_file_close(field->file->name, 0, &err);
+            field->file = NULL;
+        }
+        grib_context_free(c, field);
+        field = next;
     }
-
-    grib_context_free(c, field);
 }
 
 static void grib_field_tree_delete(grib_context* c, grib_field_tree* tree)
 {
-    if (!tree)
-        return;
-
-    grib_field_delete(c, tree->field);
-    grib_context_free(c, tree->value);
-
-    grib_field_tree_delete(c, tree->next_level);
-
-    grib_field_tree_delete(c, tree->next);
-
-    grib_context_free(c, tree);
+    /* Recursion only for the next level (as deep as the number of keys); a loop for the siblings */
+    while (tree) {
+        grib_field_tree* next = tree->next;
+        grib_field_delete(c, tree->field);
+        grib_context_free(c, tree->value);
+        grib_field_tree_delete(c, tree->next_level);
+        grib_context_free(c, tree);
+        tree = next;
+    }
 }
 
 static void grib_field_list_delete(grib_context* c, grib_field_list* field_list)
@@ -780,57 +777,58 @@ void grib_index_delete(grib_index* index)
 static int grib_write_files(FILE* fh, grib_file* files)
 {
     int err;
-    if (!files)
-        return grib_write_null_marker(fh);
+    for (; files; files = files->next) {
+        err = grib_write_not_null_marker(fh);
+        if (err)
+            return err;
 
-    err = grib_write_not_null_marker(fh);
-    if (err)
-        return err;
+        err = grib_write_string(fh, files->name);
+        if (err)
+            return err;
 
-    err = grib_write_string(fh, files->name);
-    if (err)
-        return err;
-
-    err = grib_write_short(fh, (short)files->id);
-    if (err)
-        return err;
-
-    return grib_write_files(fh, files->next);
+        err = grib_write_short(fh, (short)files->id);
+        if (err)
+            return err;
+    }
+    return grib_write_null_marker(fh);
 }
 
 static grib_file* grib_read_files(grib_context* c, FILE* fh, int* err)
 {
-    unsigned char marker = 0;
-    short id = 0;
-    grib_file* file;
-    *err = grib_read_uchar(fh, &marker);
-    if (marker == NULL_MARKER)
-        return NULL;
-    if (marker != NOT_NULL_MARKER) {
-        *err = GRIB_CORRUPTED_INDEX;
-        return NULL;
+    grib_file* first = NULL;
+    grib_file** plast = &first;
+
+    while (1) {
+        unsigned char marker = 0;
+        short id = 0;
+        grib_file* file;
+        *err = grib_read_uchar(fh, &marker);
+        if (marker == NULL_MARKER)
+            return first;
+        if (marker != NOT_NULL_MARKER) {
+            *err = GRIB_CORRUPTED_INDEX;
+            return NULL;
+        }
+
+        file = (grib_file*)grib_context_malloc(c, sizeof(grib_file));
+        file->next = NULL;
+        file->name = grib_read_string(c, fh, err);
+        if (*err)
+            return NULL;
+
+        *err = grib_read_short(fh, &id);
+        file->id = id;
+        if (*err)
+            return NULL;
+        if (id < 0) {
+            /* The id is used as an index into the table of files */
+            *err = GRIB_CORRUPTED_INDEX;
+            return NULL;
+        }
+
+        *plast = file;
+        plast = &file->next;
     }
-
-    file = (grib_file*)grib_context_malloc(c, sizeof(grib_file));
-    file->name = grib_read_string(c, fh, err);
-    if (*err)
-        return NULL;
-
-    *err = grib_read_short(fh, &id);
-    file->id = id;
-    if (*err)
-        return NULL;
-    if (id < 0) {
-        /* The id is used as an index into the table of files */
-        *err = GRIB_CORRUPTED_INDEX;
-        return NULL;
-    }
-
-    file->next = grib_read_files(c, fh, err);
-    if (*err)
-        return NULL;
-
-    return file;
 }
 
 static int grib_index_write_(grib_index* index, const char* filename)

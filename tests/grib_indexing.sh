@@ -266,6 +266,19 @@ set -e
 grep -q "Index is corrupted" $tempOut
 
 
+# Index with a very long list of values (the lists must not be read by recursion: stack overflow)
+# -----------------------------------------------------------------------------------------------
+# Layout: identifier, no files, one key "k" (string) with the value "A" 300000 times, no fields
+printf '\007GRBIDX1\377\000\377\001k\003' > $tempIndex
+printf '\377\001A%.0s' $(seq 300000) >> $tempIndex
+printf '\000\000\000' >> $tempIndex
+set +e
+(ulimit -s 1024; ${tools_dir}/grib_dump $tempIndex > $tempOut 2>&1)
+status=$?
+set -e
+[ $status -eq 0 ]
+grep -q "key name = k" $tempOut
+
 # Clean up
 rm -f $temp $tempOut $tempRef
 rm -f $tempIndex $tempIndex1 $tempIndex2 $tempGribFile1 $tempGribFile2
