@@ -110,5 +110,17 @@ set -e
 grep -q "Invalid number of bits per value" $tempLog
 
 
+# Section 7 length below the size of its header
+# ----------------------------------------------
+offset=`${tools_dir}/grib_get -p offsetSection7 $input`
+cp $input $tempGribBad
+printf '\000\000\000\004' | dd of=$tempGribBad bs=1 seek=$offset conv=notrunc 2>/dev/null
+set +e
+${tools_dir}/grib_get -M -p max $tempGribBad > $tempLog 2>&1
+status=$?
+set -e
+[ $status -ne 0 ]
+grep -q "Invalid section length 4" $tempLog
+
 # Clean up
 rm -f $tempGrib $tempGribBad $tempOut $tempFilt $tempLog
