@@ -997,7 +997,7 @@ int decode_element(grib_context* c, BufrDataArray* self, int /*subsetIndex*/,
             self->refOverrides_[i] = overridden_ref;
         }
 
-        if (bd->width > 64) {
+        if (bd->width < 0 || bd->width > 64) {
             grib_context_log(c, GRIB_LOG_ERROR, "Descriptor %6.6ld has bit width %ld!", bd->code, bd->width);
             return GRIB_DECODING_ERROR;
         }

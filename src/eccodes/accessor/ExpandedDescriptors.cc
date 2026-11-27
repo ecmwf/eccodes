@@ -317,6 +317,15 @@ void ExpandedDescriptors::__expand(bufr_descriptors_array* unexpanded, bufr_desc
                 }
                 else {
                     u->width += ccp->extraWidth;
+                    if (u->width < 0) {
+                        /* Operator 201YYY can reduce the width by up to 127 bits */
+                        grib_context_log(c, GRIB_LOG_ERROR,
+                                         "Descriptor %6.6ld: change of data width by %d gives invalid bit width %ld",
+                                         u->code, ccp->extraWidth, u->width);
+                        grib_bufr_descriptor_delete(u);
+                        *err = GRIB_DECODING_ERROR;
+                        goto cleanup;
+                    }
                     u->reference *= ccp->referenceFactor;
                     grib_bufr_descriptor_set_scale(u, u->scale + ccp->extraScale);
                 }
@@ -489,7 +498,8 @@ int ExpandedDescriptors::expand()
     int operator206yyy_width = 0; /* width specified by operator 206YYY */
 
     if (!do_expand_) {
-        return err;
+        /* A previous expansion may have failed, e.g. invalid descriptors */
+        return expanded_ ? GRIB_SUCCESS : GRIB_DECODING_ERROR;
     }
     do_expand_ = 0;
     if (rank_ != 0) {
