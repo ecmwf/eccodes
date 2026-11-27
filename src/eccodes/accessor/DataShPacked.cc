@@ -67,8 +67,14 @@ int DataShPacked::value_count(long* count)
                          accessor_type().c_str(), pen_j, pen_k, pen_m);
         return GRIB_DECODING_ERROR;
     }
-    /* The sub-set cannot be larger than the full truncation. The upper limit prevents an overflow below */
-    if (sub_j < 0 || sub_j > pen_j || pen_j > INT_MAX) {
+    if (sub_j != sub_k || sub_j != sub_m) {
+        grib_context_log(context_, GRIB_LOG_ERROR, "%s: sub_j=%ld, sub_k=%ld, sub_m=%ld\n",
+                         accessor_type().c_str(), sub_j, sub_k, sub_m);
+        return GRIB_DECODING_ERROR;
+    }
+    /* The sub-set cannot be larger than the full truncation. The upper limit (as in DataComplexPacking::unpack_real)
+     * prevents an overflow below and in the size computations of the callers */
+    if (sub_j < 0 || sub_j > pen_j || pen_j > 0xFFFF) {
         grib_context_log(context_, GRIB_LOG_ERROR, "%s: Invalid truncation: sub_j=%ld, pen_j=%ld",
                          accessor_type().c_str(), sub_j, pen_j);
         return GRIB_DECODING_ERROR;
