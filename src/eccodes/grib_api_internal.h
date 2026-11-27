@@ -560,6 +560,8 @@ struct grib_handle
         void* value;
     } accessor_store_slots_[1024];
     size_t accessor_store_size_;
+    void* accessor_store_heap_slots_;
+    size_t accessor_store_heap_capacity_;
 #endif
     char* section_offset[MAX_NUM_SECTIONS];
     char* section_length[MAX_NUM_SECTIONS];

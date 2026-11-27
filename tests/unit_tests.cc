@@ -15,6 +15,7 @@
 
 #include <cfloat>
 #include <iostream>
+#include <string>
 #include <vector>
 
 #define NUMBER(x) (sizeof(x) / sizeof(x[0]))
@@ -1160,6 +1161,45 @@ static void test_stl_exceptions()
     ECCODES_ASSERT(e == GRIB_RUNTIME_ERROR);
 }
 
+static void test_accessor_store()
+{
+    printf("Running %s ...\n", __func__);
+
+    // More names than the embedded table of the store has slots
+    const size_t count = 5 * eccodes::AccessorStore::CAPACITY;
+    std::vector<char> dummies(count);  // their addresses stand in for accessors
+    auto accessor = [&](size_t i) { return reinterpret_cast<grib_accessor*>(&dummies[i]); };
+    auto name = [](size_t i) { return "key" + std::to_string(i); };
+
+    eccodes::AccessorStore store{};
+    for (size_t i = 0; i < count; ++i) {
+        ECCODES_ASSERT(store.exchange(name(i).c_str(), accessor(i)) == nullptr);
+    }
+    ECCODES_ASSERT(store.size() == count);
+    ECCODES_ASSERT(store.get("absent") == nullptr);
+    for (size_t i = 0; i < count; ++i) {
+        ECCODES_ASSERT(store.get(name(i).c_str()) == accessor(i));
+    }
+    ECCODES_ASSERT(store.exchange(name(0).c_str(), accessor(1)) == accessor(0));
+    ECCODES_ASSERT(store.size() == count);
+
+    for (size_t i = 0; i < count; i += 2) {
+        store.remove(name(i).c_str());
+    }
+    ECCODES_ASSERT(store.size() == count / 2);
+    for (size_t i = 0; i < count; ++i) {
+        ECCODES_ASSERT(store.get(name(i).c_str()) == (i % 2 ? accessor(i) : nullptr));
+    }
+    size_t visited = 0;
+    store.for_each([&](grib_accessor*) { ++visited; });
+    ECCODES_ASSERT(visited == count / 2);
+
+    store.clear();
+    ECCODES_ASSERT(store.size() == 0);
+    ECCODES_ASSERT(store.get(name(1).c_str()) == nullptr);
+    store.release();
+}
+
 void test_grib_is_all_bits_one()
 {
     printf("Running %s ...\n", __func__);
@@ -1388,6 +1428,7 @@ int main(int /*argc*/, char** argv)
     test_grib_multi_handle_append();
 
     test_stl_exceptions();
+    test_accessor_store();
 
     printf("\n\nProgram %s finished\n", argv[0]);
     return 0;
