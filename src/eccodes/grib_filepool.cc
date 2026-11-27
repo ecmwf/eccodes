@@ -194,6 +194,8 @@ grib_file* grib_file_open(const char* filename, const char* mode, int* err)
     }
 
     if (!same_mode && file->handle) {
+        /* Different mode requested: close the stream so it is reopened below. */
+        /* The closed stream and its I/O buffer must not be left in the pool */
         fclose(file->handle);
         file->handle = NULL;
         free(file->buffer);
