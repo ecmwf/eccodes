@@ -97,6 +97,9 @@ grib_accessor* grib_accessor_factory(grib_section* p, grib_action* creator,
                                  a->offset_ + a->length_,
                                  p->h->buffer->ulength);
 
+            /* A section_length registers itself with its section in init() */
+            if (p->aclength == a)
+                p->aclength = NULL;
             a->destroy(p->h->context);
             delete a;
             a = nullptr;

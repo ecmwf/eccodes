@@ -87,6 +87,13 @@ set -e
 [ $status -ne 0 ]
 grep -w "unreadable message" $fLog
 
+# Message which ends inside section3Length
+printf 'BUFR\000\000\040\004' > $fTmp
+printf '\000\000\026\000\000\142\000\000\000\000\000\000\000\037\000\007\344\001\001\000\067\067' >> $fTmp
+printf '\067\067' >> $fTmp
+${tools_dir}/bufr_ls $fTmp > $fLog 2>&1
+grep -w "over message boundary" $fLog
+
 
 # Clean up
 rm -f $fLog $res_ls
