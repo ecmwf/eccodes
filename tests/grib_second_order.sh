@@ -361,6 +361,18 @@ for nj in 46 48; do
     grep -q "numberOfGroups (47) is not equal to the number of rows ($nj)" $tempText
 done
 
+# Reduced grid with fewer pl entries (1) than rows (5)
+printf '\107\122\111\102\000\000\152\001\000\000\034\002\142\001\377\200\202\001\000\000\024\001\001\000\000\001\000\000\000\000\000\000\025\000\000\000\000\000\042\000\041\000\000\005\000\001\000\352\140\000\000\000\200' > $temp1
+printf '\000\000\000\001\137\220\377\377\377\377\040\000\000\000\000\000\005\000\000\040\120\000\000\000\000\000\000\010\000\000\020\000\000\000\005\000\005\000\000\000\000\000\000\000\000\000\000\000\000\067\067\067\067' >> $temp1
+for key in getNumberOfValues max; do
+    set +e
+    ${tools_dir}/grib_get -p $key $temp1 > $tempText 2>&1
+    status=$?
+    set -e
+    [ $status -ne 0 ]
+    grep -q "Number of rows (5) is greater than the size of pl (1)" $tempText
+done
+
 # Encoding
 input=second_ord_rbr.grib1
 ${tools_dir}/grib_set -s scaleValuesBy=1.01 $input $temp1
