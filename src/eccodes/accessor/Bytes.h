@@ -24,6 +24,7 @@ public:
     long get_native_type() override;
     int pack_string(const char*, size_t* len) override;
     int unpack_string(char*, size_t* len) override;
+    size_t string_length() override;
     void init(const long, grib_arguments*) override;
     int compare(grib_accessor*) override;
 
