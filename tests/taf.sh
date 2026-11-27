@@ -17,6 +17,7 @@ tempTaf=temp.$label.taf
 tempOut=temp.$label.out
 tempTxt=temp.$label.txt
 tempRef=temp.$label.ref
+tempFilt=temp.$label.filt
 
 cat >$tempTaf<<EOF
 TAF 
@@ -31,5 +32,16 @@ ${tools_dir}/grib_dump -TF -O $tempTaf
 id=`${tools_dir}/grib_get -TF -p identifier $tempTaf`
 [ "$id" = "TAF" ]
 
+# A runway state group repeated after an unknown group: its keys occur twice
+cat >$tempTaf<<EOF
+TAF EGLL 241700Z 24010KT CAVOK R24/190060 XXX R25/280070=
+EOF
+cat >$tempFilt<<EOF
+  print "[runwayFrictionCodeValueState1]";
+EOF
+${tools_dir}/grib_filter -TF $tempFilt $tempTaf > $tempOut
+numvals=`wc -w < $tempOut | tr -d ' '`
+[ $numvals -eq 2 ]
+
 # Clean up
-rm -f $tempTaf $tempOut $tempRef $tempTxt
+rm -f $tempTaf $tempOut $tempRef $tempTxt $tempFilt
