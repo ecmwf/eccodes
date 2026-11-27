@@ -1363,7 +1363,10 @@ int grib_set_from_grid_spec(grib_handle* h, const grib_util_grid_spec* spec, con
                 SET_LONG_VALUE("bitsPerValue", 32);
             }
             else {
-                ECCODES_ASSERT(grib_get_long(h, "bitsPerValue", &bitsPerValue) == 0);
+                if ((err = grib_get_long(h, "bitsPerValue", &bitsPerValue)) != GRIB_SUCCESS) {
+                    grib_context_log(c, GRIB_LOG_ERROR, "%s: Cannot get bitsPerValue of input: %s", __func__, grib_get_error_message(err));
+                    return err;
+                }
                 SET_LONG_VALUE("bitsPerValue", bitsPerValue);
             }
         } break;
@@ -1380,7 +1383,10 @@ int grib_set_from_grid_spec(grib_handle* h, const grib_util_grid_spec* spec, con
 
         case GRIB_UTIL_ACCURACY_SAME_DECIMAL_SCALE_FACTOR_AS_INPUT: {
             long decimalScaleFactor = 0;
-            ECCODES_ASSERT(grib_get_long(h, "decimalScaleFactor", &decimalScaleFactor) == 0);
+            if ((err = grib_get_long(h, "decimalScaleFactor", &decimalScaleFactor)) != GRIB_SUCCESS) {
+                grib_context_log(c, GRIB_LOG_ERROR, "%s: Cannot get decimalScaleFactor of input: %s", __func__, grib_get_error_message(err));
+                return err;
+            }
             SET_LONG_VALUE("decimalScaleFactor", decimalScaleFactor);
         } break;
 
@@ -1908,7 +1914,11 @@ static grib_handle* grib_util_set_spec_(grib_handle* h,
                 SET_LONG_VALUE("bitsPerValue", 32);
             }
             else {
-                ECCODES_ASSERT(grib_get_long(h, "bitsPerValue", &bitsPerValue) == 0);
+                if ((*err = grib_get_long(h, "bitsPerValue", &bitsPerValue)) != GRIB_SUCCESS) {
+                    fprintf(stderr, "%s: Cannot get bitsPerValue of input: %s\n", __func__, grib_get_error_message(*err));
+                    grib_handle_delete(h_sample);
+                    goto cleanup;
+                }
                 SET_LONG_VALUE("bitsPerValue", bitsPerValue);
             }
         } break;
@@ -1925,7 +1935,11 @@ static grib_handle* grib_util_set_spec_(grib_handle* h,
 
         case GRIB_UTIL_ACCURACY_SAME_DECIMAL_SCALE_FACTOR_AS_INPUT: {
             long decimalScaleFactor = 0;
-            ECCODES_ASSERT(grib_get_long(h, "decimalScaleFactor", &decimalScaleFactor) == 0);
+            if ((*err = grib_get_long(h, "decimalScaleFactor", &decimalScaleFactor)) != GRIB_SUCCESS) {
+                fprintf(stderr, "%s: Cannot get decimalScaleFactor of input: %s\n", __func__, grib_get_error_message(*err));
+                grib_handle_delete(h_sample);
+                goto cleanup;
+            }
             SET_LONG_VALUE("decimalScaleFactor", decimalScaleFactor);
         } break;
 
