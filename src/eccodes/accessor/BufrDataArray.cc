@@ -2889,9 +2889,14 @@ int BufrDataArray::process_elements(int flag, long onlySubset, long startSubset,
                     break;
                 case 1:
                     /* Delayed replication */
+                    if (depth >= MAX_NESTED_REPLICATIONS) {
+                        grib_context_log(c, GRIB_LOG_ERROR,
+                                         "process_elements: Too many nested delayed replications (maximum is %d)",
+                                         MAX_NESTED_REPLICATIONS);
+                        return decoding ? GRIB_DECODING_ERROR : GRIB_ENCODING_ERROR;
+                    }
                     d = depth;
                     depth++;
-                    DEBUG_ASSERT(depth <= MAX_NESTED_REPLICATIONS);
                     numberOfElementsToRepeat[d] = descriptors[i]->X;  // X = number of descriptors in the repeated block
                     i++;
 

@@ -190,6 +190,7 @@ if( HAVE_BUILD_TOOLS )
         bufr_ecc-2153
         bufr_ecc-2300
         bufr_delayed_replication
+        bufr_nested_replications
         grib_efas
         grib_sh_imag
         grib_spectral
