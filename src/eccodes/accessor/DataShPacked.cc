@@ -67,8 +67,26 @@ int DataShPacked::value_count(long* count)
                          accessor_type().c_str(), pen_j, pen_k, pen_m);
         return GRIB_DECODING_ERROR;
     }
+    /* The sub-set cannot be larger than the full truncation. The upper limit prevents an overflow below */
+    if (sub_j < 0 || sub_j > pen_j || pen_j > INT_MAX) {
+        grib_context_log(context_, GRIB_LOG_ERROR, "%s: Invalid truncation: sub_j=%ld, pen_j=%ld",
+                         accessor_type().c_str(), sub_j, pen_j);
+        return GRIB_DECODING_ERROR;
+    }
     *count = (pen_j + 1) * (pen_j + 2) - (sub_j + 1) * (sub_j + 2);
     return ret;
+}
+
+/* The versions in the parent class decode simple packing from the offset of this accessor,
+ * which is the end of the data section, so they must not be inherited */
+int DataShPacked::unpack_double_element(size_t /*i*/, double* /*val*/)
+{
+    return GRIB_NOT_IMPLEMENTED;
+}
+
+int DataShPacked::unpack_double_element_set(const size_t* /*index_array*/, size_t /*len*/, double* /*val_array*/)
+{
+    return GRIB_NOT_IMPLEMENTED;
 }
 
 int DataShPacked::unpack_double(double* val, size_t* len)
@@ -210,6 +228,7 @@ int DataShPacked::unpack_double(double* val, size_t* len)
             return GRIB_DECODING_ERROR;
         }
     }
+
 
     buf = get_enclosing_handle()->buffer->data;
 

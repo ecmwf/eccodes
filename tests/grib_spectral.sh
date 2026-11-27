@@ -191,5 +191,16 @@ for s in $ECCODES_SAMPLES_PATH/sh_ml_grib1.tmpl $ECCODES_SAMPLES_PATH/sh_ml_grib
 done
 
 
+# Sub-set truncation JS larger than the truncation J (packedValues and unpackedValues)
+${tools_dir}/grib_set -s JS=64,KS=64,MS=64 $ECCODES_SAMPLES_PATH/sh_ml_grib1.tmpl $tempGrib
+for key in packedValues unpackedValues; do
+    echo "print \"[$key]\";" > $tempFilt
+    set +e
+    ${tools_dir}/grib_filter $tempFilt $tempGrib > $tempText 2>&1
+    set -e
+    grep -q "Invalid truncation: sub_j=64, pen_j=63" $tempText
+done
+
+
 # Clean up
 rm -f $tempSimple $tempFilt $tempGrib $tempText
