@@ -133,6 +133,20 @@ ${tools_dir}/codes_bufr_filter -o $fBufrTmp2 $fRules $sample
 ${tools_dir}/bufr_compare $fBufrTmp $fBufrTmp2
 [ `${tools_dir}/bufr_count $fBufrTmp2` -eq 1 ]
 rm -f $fBufrTmp2
+# String values with characters which would end or alter the string in the rules
+fBufrStrings=temp.${label}.strings.bufr
+cat > $fRules <<EOF
+    set numberOfSubsets = 2;
+    set compressedData = 1;
+    set unexpandedDescriptors = { 1015 };
+    set stationOrSiteName = { 'Has "quotes"', 'Has \\\\ and ??/' };
+    set pack = 1;
+    write;
+EOF
+${tools_dir}/codes_bufr_filter -o $fBufrStrings $fRules $samp_dir/BUFR4.tmpl
+${tools_dir}/bufr_dump -Efilter $fBufrStrings > $fRules
+${tools_dir}/codes_bufr_filter -o $fBufrTmp $fRules $fBufrStrings
+${tools_dir}/bufr_compare $fBufrTmp $fBufrStrings
 
 # Clean up
-rm -f $fLog $fBufrTmp $fRules
+rm -f $fLog $fBufrTmp $fRules $fBufrStrings

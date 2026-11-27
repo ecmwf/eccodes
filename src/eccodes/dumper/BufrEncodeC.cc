@@ -66,6 +66,25 @@ static char* dval_to_string(grib_context* c, double v)
     return sval;
 }
 
+// Print a string value as a C string literal.
+// The value comes from the BUFR message, so the characters which would end or alter the literal are escaped
+static void print_string_literal(FILE* out, const char* str)
+{
+    fputc('"', out);
+    for (const char* p = str; p && *p; ++p) {
+        const unsigned char ch = *p;
+        if (!isprint(ch))
+            fprintf(out, "\\%03o", ch);
+        else if (ch == '"' || ch == '\\')
+            fprintf(out, "\\%c", ch);
+        else if (ch == '?' && p != str && p[-1] == '?')
+            fprintf(out, "\\?");  // So that no trigraph is formed (there is one for the backslash)
+        else
+            fputc(ch, out);
+    }
+    fputc('"', out);
+}
+
 void BufrEncodeC::dump_values(grib_accessor* a)
 {
     double value = 0;
@@ -540,9 +559,13 @@ void BufrEncodeC::dump_string_array(grib_accessor* a, const char* comment)
 
     err = a->unpack_string_array(values, &size);
     for (i = 0; i < size - 1; i++) {
-        fprintf(out_, "  svalues[%lu]=\"%s\"; \n", (unsigned long)i, values[i]);
+        fprintf(out_, "  svalues[%lu]=", (unsigned long)i);
+        print_string_literal(out_, values[i]);
+        fprintf(out_, "; \n");
     }
-    fprintf(out_, "  svalues[%lu]=\"%s\";\n", (unsigned long)i, values[i]);
+    fprintf(out_, "  svalues[%lu]=", (unsigned long)i);
+    print_string_literal(out_, values[i]);
+    fprintf(out_, ";\n");
 
     if (isLeaf_ == 0) {
         if ((r = compute_bufr_key_rank(h, keys_, a->name_)) != 0)
@@ -624,7 +647,8 @@ void BufrEncodeC::dump_string(grib_accessor* a, const char* /*comment*/)
         else
             fprintf(out_, "  codes_set_string(h, \"%s\", ", acc_name);
     }
-    fprintf(out_, "\"%s\", &size);\n", value);
+    print_string_literal(out_, value);
+    fprintf(out_, ", &size);\n");
 
     if (isLeaf_ == 0) {
         char* prefix;
