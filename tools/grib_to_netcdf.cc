@@ -1687,7 +1687,7 @@ static hypercube* new_hypercube(const request* r)
     h->iterator = empty_request(0);
     for (n = 0; n < NUMBER(global_axis); ++n)
         if ((val = get_value(h->r, global_axis[n].name, 0)) != NULL)
-            set_value(h->iterator, global_axis[n].name, val);
+            set_value(h->iterator, global_axis[n].name, "%s", val);
 
     return h;
 }
@@ -1725,7 +1725,7 @@ static void reqcb_1(const request* /*r*/, int count, axis_t* names, char* vals[]
 
     for (i = 0; i < count; i++)
         if (vals[i])
-            set_value(s->r, names[i].name, vals[i]);
+            set_value(s->r, names[i].name, "%s", vals[i]);
 
     set_index(s->c, cube_position(s->c, s->r), 1);
 }
@@ -1761,8 +1761,8 @@ static hypercube* new_hypercube_from_mars_request(const request* r)
     for (i = 0; i < NUMBER(global_axis); i++) {
         int m = count_values(r, global_axis[i].name);
         if (m == 1) {
-            add_value(s.c->cube, "axis", global_axis[i].name);
-            set_value(s.c->cube, global_axis[i].name, get_value(r, global_axis[i].name, 0));
+            add_value(s.c->cube, "axis", "%s", global_axis[i].name);
+            set_value(s.c->cube, global_axis[i].name, "%s", get_value(r, global_axis[i].name, 0));
         }
     }
 
@@ -4000,7 +4000,7 @@ int grib_tool_init(grib_runtime_options* options)
     printf("\n");
 
     if (grib_options_on("D:")) {
-        set_value(user_r, "accuracy", grib_options_get_option("D:"));
+        set_value(user_r, "accuracy", "%s", grib_options_get_option("D:"));
     }
     else {
         set_value(user_r, "accuracy", "NC_SHORT");
@@ -4011,10 +4011,10 @@ int grib_tool_init(grib_runtime_options* options)
         char* lasts = NULL;
         list = grib_options_get_option("S:");
         p = strtok_r(list, ",", &lasts);
-        set_value(user_r, "split", p);
+        set_value(user_r, "split", "%s", p);
         p = strtok_r(NULL, ",", &lasts);
         while (p != NULL) {
-            add_value(user_r, "split", p);
+            add_value(user_r, "split", "%s", p);
             p = strtok_r(NULL, ",", &lasts);
         }
     }
@@ -4028,10 +4028,10 @@ int grib_tool_init(grib_runtime_options* options)
         char* lasts = NULL;
         list = grib_options_get_option("I:");
         p = strtok_r(list, ",", &lasts);
-        set_value(user_r, "ignore", p);
+        set_value(user_r, "ignore", "%s", p);
         p = strtok_r(NULL, ",", &lasts);
         while (p != NULL) {
-            add_value(user_r, "ignore", p);
+            add_value(user_r, "ignore", "%s", p);
             p = strtok_r(NULL, ",", &lasts);
         }
     }
@@ -4075,7 +4075,7 @@ int grib_tool_init(grib_runtime_options* options)
                 fprintf(stderr, "Invalid deflate option: %s (must be 0 to 9)\n", theArg);
                 usage_and_exit();
             }
-            set_value(user_r, "deflate", theArg);
+            set_value(user_r, "deflate", "%s", theArg);
             deflate_option = 1;
         }
         else {
@@ -4104,7 +4104,7 @@ int grib_tool_init(grib_runtime_options* options)
             fprintf(stderr, "Invalid reference date: %s\n", theArg);
             usage_and_exit();
         }
-        set_value(user_r, "referencedate", theArg);
+        set_value(user_r, "referencedate", "%s", theArg);
     }
     else {
         set_value(user_r, "referencedate", "19000101");
@@ -4116,7 +4116,7 @@ int grib_tool_init(grib_runtime_options* options)
             fprintf(stderr, "Invalid dimension: \"%s\"\n", theDimension);
             exit(1);
         }
-        set_value(user_r, "unlimited", theDimension);
+        set_value(user_r, "unlimited", "%s", theDimension);
     }
 
     get_nc_options(user_r);
@@ -4344,9 +4344,7 @@ int grib_tool_finalise_action(grib_runtime_options* options)
     /* Put data values */
     for (i = 0; i < count; ++i) {
         if (subsets[i].fset) {
-            char dataset[100];
-            snprintf(dataset, sizeof(dataset), subsets[i].att.name, i + 1);
-            put_data(dims, ncid, dataset, &subsets[i]);
+            put_data(dims, ncid, subsets[i].att.name, &subsets[i]);
         }
         else {
             grib_context_log(ctx, GRIB_LOG_ERROR, "Fieldset %d is empty!!", i + 1);
