@@ -97,7 +97,8 @@ int SpaceView::init(grib_handle* h, grib_arguments* args)
     double xp, yp, dx, dy, rx, ry, x, y;
     double cos_x, cos_y, sin_x, sin_y;
     double factor_1, factor_2, tmp1, Sd, Sn, Sxy, S1, S2, S3;
-    int x0, y0, ix, iy;
+    int x0, y0;
+    long ix, iy;
     double *s_x, *c_x; /* arrays storing sin and cos values */
     size_t array_size = (nv_ * sizeof(double));
 
