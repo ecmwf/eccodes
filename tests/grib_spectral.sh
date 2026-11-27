@@ -202,5 +202,24 @@ for key in packedValues unpackedValues; do
 done
 
 
+# Invalid sub-set truncation: JS, KS and MS not all equal, or greater than J, or a huge J
+# Decoding packedValues/unpackedValues should fail rather than abort
+for bad in "KS=1" "JS=64,KS=64,MS=64" "J=1500000000,K=1500000000,M=1500000000"; do
+    ${tools_dir}/grib_set -s $bad $sample2 $tempGrib
+    set +e
+    ${tools_dir}/grib_get -n data $tempGrib > $tempText 2>&1
+    status=$?
+    set -e
+    [ $status -ne 0 ]
+    grep -q "packedValues (Decoding invalid)" $tempText
+    set +e
+    ${tools_dir}/grib_get -p unpackedValues $tempGrib > $tempText 2>&1
+    status=$?
+    set -e
+    [ $status -ne 0 ]
+    grep -q "unpackedValues (Decoding invalid)" $tempText
+done
+
+
 # Clean up
 rm -f $tempSimple $tempFilt $tempGrib $tempText
