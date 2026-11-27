@@ -198,5 +198,34 @@ grep -q "Cannot compute lat/lon increments. Not enough points" $tempOut
 
 
 
+# Key values cannot change the directory of the output file
+# ----------------------------------------------------------
+input="$ECCODES_SAMPLES_PATH/GRIB1.tmpl"
+tempDir=temp.$label.dir
+rm -fr $tempDir
+mkdir -p $tempDir/out
+cat >$tempFilt <<EOF
+  set expver = "../x";
+  write "$tempDir/out/[expver].grib";
+EOF
+set +e
+${tools_dir}/grib_filter $tempFilt $input 2> $tempOut
+status=$?
+set -e
+[ $status -ne 0 ]
+grep -q "Value '../x' of key 'expver' cannot be used in the name of an output file" $tempOut
+[ ! -f $tempDir/x.grib ]
+
+# The same with the output name of grib_copy
+echo 'set expver = "../x"; write;' | ${tools_dir}/grib_filter -o $tempGrib - $input
+set +e
+${tools_dir}/grib_copy $tempGrib "$tempDir/out/[expver].grib" 2> $tempOut
+status=$?
+set -e
+[ $status -ne 0 ]
+grep -q "Value '../x' of key 'expver' cannot be used in the name of an output file" $tempOut
+[ ! -f $tempDir/x.grib ]
+rm -fr $tempDir
+
 # Clean up
 rm -f $tempGrib $tempFilt $tempOut $tempRef

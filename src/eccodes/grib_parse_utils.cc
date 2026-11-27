@@ -31,7 +31,27 @@ static eccodes::sync::Mutex mutex_stream;
 static eccodes::sync::Mutex mutex_parse;
 
 // fname_size is the capacity of fname in bytes, including the terminating NUL
-int grib_recompose_name(grib_handle* h, grib_accessor* observer, const char* uname, char* fname, size_t fname_size, int fail)
+// Characters which end a component in the path of a file
+#ifdef ECCODES_ON_WINDOWS
+static const char* path_separators = "/\\:";
+#else
+static const char* path_separators = "/";
+#endif
+
+// The values of keys come from the message. In the name of an output file they must not select another
+// directory than the one given by uname: a path component built with them cannot be the parent directory,
+// nor be empty at the start of the name (which would make a relative name absolute)
+static int check_output_path_component(const grib_context* c, const char* uname, const char* fname, const char* component)
+{
+    if (strcmp(component, "..") == 0 || (component == fname && *component == '\0')) {
+        grib_context_log(c, GRIB_LOG_ERROR,
+                         "Recompose name: Values of the keys in '%s' cannot be used in the name of an output file", uname);
+        return GRIB_INVALID_KEY_VALUE;
+    }
+    return GRIB_SUCCESS;
+}
+
+static int recompose_name(grib_handle* h, grib_accessor* observer, const char* uname, char* fname, size_t fname_size, int fail, bool is_output_file)
 {
     grib_accessor* a;
     char loc[1024] = { 0 };
@@ -43,7 +63,9 @@ int grib_recompose_name(grib_handle* h, grib_accessor* observer, const char* una
     long lval = 0;
     int type = GRIB_TYPE_STRING;
     size_t replen = 0;
-    char* ptrEnd_fname = NULL; /* Maintain ptr to end of fname string */
+    char* ptrEnd_fname = NULL;     /* Maintain ptr to end of fname string */
+    const char* component = fname; /* Start of the current path component of fname */
+    bool key_in_component = false; /* true if that component contains the value of a key */
 
     if (fname_size == 0)
         return GRIB_BUFFER_TOO_SMALL;
@@ -102,6 +124,15 @@ int grib_recompose_name(grib_handle* h, grib_accessor* observer, const char* una
                         return ret;
                     }
                 }
+                if (is_output_file) {
+                    if (strpbrk(val, path_separators)) {
+                        grib_context_log(h->context, GRIB_LOG_ERROR,
+                                         "Recompose name: Value '%s' of key '%s' cannot be used in the name of an output file",
+                                         val, loc);
+                        return GRIB_INVALID_KEY_VALUE;
+                    }
+                    key_in_component = true;
+                }
                 {
                     /* ptrEnd_fname always points to the terminating NUL of fname */
                     const size_t vlen = strlen(val);
@@ -128,6 +159,16 @@ int grib_recompose_name(grib_handle* h, grib_accessor* observer, const char* una
         else if (uname[i] == '[')
             mode = 0;
         else {
+            if (is_output_file && strchr(path_separators, uname[i])) {
+                if (key_in_component) {
+                    ret = check_output_path_component(h->context, uname, fname, component);
+                    if (ret != GRIB_SUCCESS)
+                        return ret;
+                }
+                component = ptrEnd_fname + 1;
+                key_in_component = false;
+            }
+
             // Old way: Slow; The strlen cost is too high
             // int llen=strlen(fname);
             // fname[llen]=uname[i];
@@ -147,8 +188,24 @@ int grib_recompose_name(grib_handle* h, grib_accessor* observer, const char* una
         }
         i++;
     }
+    if (key_in_component) {
+        ret = check_output_path_component(h->context, uname, fname, component);
+        if (ret != GRIB_SUCCESS)
+            return ret;
+    }
     /*fprintf(stdout,"parsed > %s\n",fname);*/
     return GRIB_SUCCESS;
+}
+
+int grib_recompose_name(grib_handle* h, grib_accessor* observer, const char* uname, char* fname, size_t fname_size, int fail)
+{
+    return recompose_name(h, observer, uname, fname, fname_size, fail, false);
+}
+
+// As grib_recompose_name, for the name of a file that will be written: uname is trusted, the values of the keys are not
+int grib_recompose_output_filename(grib_handle* h, const char* uname, char* fname, size_t fname_size)
+{
+    return recompose_name(h, NULL, uname, fname, fname_size, 0, true);
 }
 
 // int grib_accessor_print(grib_accessor* a, const char* name, int type, const char* format,
