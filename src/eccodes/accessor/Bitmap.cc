@@ -191,7 +191,7 @@ size_t Bitmap::string_length()
 int Bitmap::unpack_string(char* val, size_t* len)
 {
     grib_handle* hand = this->get_enclosing_handle();
-    const size_t l = length_;
+    const size_t l = length_ + 1;  // +1 for the terminating NUL
 
     if (*len < l) {
         grib_context_log(context_, GRIB_LOG_ERROR,
@@ -204,6 +204,7 @@ int Bitmap::unpack_string(char* val, size_t* len)
     for (long i = 0; i < length_; i++) {
         val[i] = hand->buffer->data[offset_ + i];
     }
+    val[length_] = 0;
 
     *len = length_;
 
