@@ -3265,8 +3265,7 @@ int BufrDataArray::unpack_double(double* val, size_t* len)
 {
     int err = 0, i, k, ii;
     int proc_flag = PROCESS_DECODE;
-    size_t l = 0, elementsInSubset;
-    long numberOfSubsets = 0;
+    size_t l = 0, rlen = 0, elementsInSubset;
 
     if (unpackMode_ == CODES_BUFR_NEW_DATA)
         proc_flag = PROCESS_NEW_DATA;
@@ -3281,35 +3280,39 @@ int BufrDataArray::unpack_double(double* val, size_t* len)
      * but when client requests a key like 'numericValues', then we end up here
      */
 
+    /* Number of values we are going to write. Same as value_count() */
     l = grib_vdarray_used_size(numericValues_);
-    err = grib_get_long(get_enclosing_handle(), numberOfSubsetsName_, &numberOfSubsets);
-    if (err)
-        return err;
-
     if (compressedData_) {
-        const size_t rlen = l * numberOfSubsets_;
-        ii = 0;
-        if (*len < rlen) {
-            grib_context_log(context_, GRIB_LOG_ERROR,
-                             "wrong size (%ld) for %s, it contains %ld values ", *len, name_, rlen);
-            *len = 0;
-            return GRIB_ARRAY_TOO_SMALL;
-        }
-        for (k = 0; k < numberOfSubsets; k++) {
+        rlen = l * numberOfSubsets_;
+    }
+    else {
+        for (k = 0; k < numberOfSubsets_; k++)
+            rlen += grib_iarray_used_size(elementsDescriptorsIndex_->v[k]);
+    }
+    if (*len < rlen) {
+        grib_context_log(context_, GRIB_LOG_ERROR,
+                         "wrong size (%zu) for %s, it contains %zu values ", *len, name_, rlen);
+        *len = 0;
+        return GRIB_ARRAY_TOO_SMALL;
+    }
+
+    ii = 0;
+    if (compressedData_) {
+        for (k = 0; k < numberOfSubsets_; k++) {
             for (i = 0; i < l; i++) {
                 val[ii++] = numericValues_->v[i]->n > 1 ? numericValues_->v[i]->v[k] : numericValues_->v[i]->v[0];
             }
         }
     }
     else {
-        ii = 0;
-        for (k = 0; k < numberOfSubsets; k++) {
+        for (k = 0; k < numberOfSubsets_; k++) {
             elementsInSubset = grib_iarray_used_size(elementsDescriptorsIndex_->v[k]);
             for (i = 0; i < elementsInSubset; i++) {
                 val[ii++] = numericValues_->v[k]->v[i];
             }
         }
     }
+    *len = rlen;
 
     return GRIB_SUCCESS;
 }
