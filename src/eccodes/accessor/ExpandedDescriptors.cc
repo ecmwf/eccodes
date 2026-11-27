@@ -259,33 +259,35 @@ void ExpandedDescriptors::__expand(bufr_descriptors_array* unexpanded, bufr_desc
                     printf("+++ pop  %06ld [%s]\n", ur[j]->code, descriptor_type_name(ur[j]->type));
 #endif
                 }
-                inner_unexpanded = grib_bufr_descriptors_array_new(DESC_SIZE_INIT, DESC_SIZE_INCR);
-                for (j = 0; j < us->X; j++) {
-                    urc = grib_bufr_descriptor_clone(ur[j]);
-                    grib_bufr_descriptors_array_push(inner_unexpanded, urc);
-                }
-                for (k = 1; k < us->Y; k++) {
+                /* Expand each of the Y copies of the X replicated descriptors on its own.
+                 * If the copies were joined into one list first, a replication inside one copy could take
+                 * its descriptors from the next copy and the list to expand would never get shorter
+                 * (e.g. 101002 101002 recursed until the stack was exhausted) */
+                size = 0;
+                for (k = 0; k < us->Y; k++) {
+                    inner_unexpanded = grib_bufr_descriptors_array_new(DESC_SIZE_INIT, DESC_SIZE_INCR);
                     for (j = 0; j < us->X; j++) {
                         urc = grib_bufr_descriptor_clone(ur[j]);
                         grib_bufr_descriptors_array_push(inner_unexpanded, urc);
                     }
+                    inner_expanded = do_expand(inner_unexpanded, ccp, err);
+                    grib_bufr_descriptors_array_delete(inner_unexpanded);
+                    if (*err)
+                        break;
+#if MYDEBUG
+                    for (i = 0; i < inner_expanded->n; i++) {
+                        for (idepth = 0; idepth < global_depth; idepth++)
+                            printf("\t");
+                        printf("+++ push %06ld\n", inner_expanded->v[i]->code);
+                    }
+#endif
+                    size += BUFR_DESCRIPTORS_ARRAY_USED_SIZE(inner_expanded);
+                    grib_bufr_descriptors_array_append(expanded, inner_expanded);
                 }
                 for (i = 0; i < us->X; i++)
                     grib_bufr_descriptor_delete(ur[i]);
-
-                inner_expanded = do_expand(inner_unexpanded, ccp, err);
                 if (*err)
-                    return;
-                grib_bufr_descriptors_array_delete(inner_unexpanded);
-#if MYDEBUG
-                for (i = 0; i < inner_expanded->n; i++) {
-                    for (idepth = 0; idepth < global_depth; idepth++)
-                        printf("\t");
-                    printf("+++ push %06ld\n", inner_expanded->v[i]->code);
-                }
-#endif
-                size = BUFR_DESCRIPTORS_ARRAY_USED_SIZE(inner_expanded);
-                grib_bufr_descriptors_array_append(expanded, inner_expanded);
+                    goto cleanup;
             }
             break;
 
