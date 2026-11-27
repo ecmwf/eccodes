@@ -273,10 +273,23 @@ int Reduced::find_global(grib_handle* h,
             return GRIB_WRONG_GRID;
         }
 
-        pl = pla;
-        while ((*pl) == 0) {
-            pl++;
+        /* The iterator yields pl[j] points for row j and so nothing for an empty row:
+         * lats_ has one entry per non-empty row and lons_ has pl[j] entries for each of them.
+         * Drop all the empty rows (not only the leading ones) so pl is indexed like lats_ */
+        size_t nrows = 0;
+        for (jj = 0; jj < plsize; jj++) {
+            if (pla[jj] > 0)
+                pla[nrows++] = pla[jj];
         }
+        if (nrows != (size_t)lats_count_) {
+            grib_context_log(h->context, GRIB_LOG_ERROR,
+                             "grib_nearest_reduced: %s has %zu non-empty rows but the grid has %d latitudes",
+                             pl_, nrows, lats_count_);
+            grib_context_free(h->context, pla);
+            h_ = NULL; /* Do not reuse lats_ and lons_ (GRIB_NEAREST_SAME_GRID) */
+            return GRIB_WRONG_GRID;
+        }
+        pl = pla;
 
         nlon = 0;
         if (global_) {

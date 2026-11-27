@@ -306,5 +306,25 @@ for keyval in Ni=17 Ni=2147483648 Nj=2147483648 Ni=4294967294 Nj=0; do
 done
 
 
+# reduced Gaussian with an empty row inside the grid (its points moved to the next row)
+# --------------------------------------------------------------------------------------
+cat > $tempFilt <<EOF
+  meta pl28 element(pl, 28);
+  meta pl29 element(pl, 29);
+  transient n28 = pl28;
+  transient n29 = pl29;
+  set pl28 = 0;
+  set pl29 = n28 + n29;
+  write;
+EOF
+${tools_dir}/grib_filter -o $tempGrib $tempFilt $ECCODES_SAMPLES_PATH/reduced_gg_pl_32_grib2.tmpl
+set +e
+${tools_dir}/grib_ls -l 10,20,1 $tempGrib > $temp 2>&1
+status=$?
+set -e
+[ $status -ne 0 ]
+# Rejected when the number of points is computed, or by the nearest search itself
+grep -E -q "Invalid pl array|non-empty rows" $temp
+
 # Clean up
 rm -f $temp $tempRef $tempGrib $tempFilt
