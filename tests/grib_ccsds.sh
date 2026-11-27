@@ -185,6 +185,34 @@ set -e
 [ $status -ne 0 ]
 grep -q "Invalid number of bits per value" $logfile
 
+# Invalid ccsdsBlockSize and ccsdsRsi (libaec does not check these)
+# ------------------------------------------------------------------
+input=${data_dir}/ccsds.grib2
+tempConst=temp.$label.const.grib2
+echo 'set values={1, 2, 3}; write;' > $tempFilt
+${tools_dir}/grib_set -d1 $input $tempConst
+for invalid in ccsdsRsi=0 ccsdsRsi=4097 ccsdsBlockSize=0 ccsdsBlockSize=7; do
+  # Decoding
+  ${tools_dir}/grib_set -s $invalid $input $outfile1
+  set +e
+  ${tools_dir}/grib_get -p max $outfile1 > $logfile 2>&1
+  status=$?
+  set -e
+  [ $status -ne 0 ]
+  grep -q "unpack: Invalid ccsdsBlockSize=.* or ccsdsRsi=" $logfile
+
+  # Encoding: a constant field is decoded without libaec
+  ${tools_dir}/grib_set -s $invalid $tempConst $outfile1
+  grib_check_key_equals $outfile1 const,max '1 1'
+  set +e
+  ${tools_dir}/grib_filter -o $outfile2 $tempFilt $outfile1 > $logfile 2>&1
+  status=$?
+  set -e
+  [ $status -ne 0 ]
+  grep -q "pack_double: Invalid ccsdsBlockSize=.* or ccsdsRsi=" $logfile
+done
+rm -f $outfile1 $outfile2 $tempFilt $tempConst
+
 # ECC-1362
 # ---------
 infile=${data_dir}/ccsds_szip.grib2
