@@ -2943,6 +2943,14 @@ int BufrDataArray::process_elements_helper(int flag, long onlySubset, long start
         grib_iarray_delete(iss_list_);
         iss_list_ = 0;
     }
+    if (compressedData_ == 1 && numberOfSubsets_ < 1) {
+        /* Compressed data is processed in one pass, with the array of every element sized by the number of subsets */
+        grib_context_log(c, GRIB_LOG_ERROR, "process_elements: Invalid %s (%ld) for compressed data",
+                         numberOfSubsetsName_, numberOfSubsets_);
+        if (!decoding)
+            grib_buffer_delete(c, buffer);
+        return decoding ? GRIB_DECODING_ERROR : GRIB_ENCODING_ERROR;
+    }
     end = compressedData_ == 1 ? 1 : numberOfSubsets_;
 
     if (flag != PROCESS_DECODE) {
