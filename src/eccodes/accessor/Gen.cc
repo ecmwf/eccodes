@@ -128,11 +128,31 @@ long Gen::byte_offset()
     return offset_;
 }
 
+// Subclasses can override byte_offset() and byte_count() and take them from keys
+// of the message (e.g., section_pointer), so the range has to be checked before use
+static bool is_inside_message(const grib_handle* h, long offset, long length)
+{
+    const size_t size = h->buffer->ulength;
+    return offset >= 0 && length >= 0 &&
+           (size_t)offset <= size && (size_t)length <= size - (size_t)offset;
+}
+
 int Gen::unpack_bytes(unsigned char* val, size_t* len)
 {
     const unsigned char* buf = get_enclosing_handle()->buffer->data;
     const long length = byte_count();
     const long offset = byte_offset();
+
+    if (!is_inside_message(get_enclosing_handle(), offset, length)) {
+        grib_context_log(context_,
+                         GRIB_LOG_ERROR,
+                         "%s: %ld bytes at offset %ld are outside the message (%zu bytes)",
+                         name_,
+                         length,
+                         offset,
+                         get_enclosing_handle()->buffer->ulength);
+        return GRIB_INVALID_MESSAGE;
+    }
 
     if (*len < length) {
         grib_context_log(context_,
@@ -155,6 +175,9 @@ int Gen::clear()
     unsigned char* buf = get_enclosing_handle()->buffer->data;
     const long length = byte_count();
     const long offset = byte_offset();
+
+    if (!is_inside_message(get_enclosing_handle(), offset, length))
+        return GRIB_INVALID_MESSAGE;
 
     memset(buf + offset, 0, length);
 
