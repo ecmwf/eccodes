@@ -91,3 +91,16 @@ set -e
 grep -q "Data section size mismatch" $tempLog
 
 rm -f $tempGrib $tempOut $tempLog
+
+# GRIB2 message without Section 1 and with a local grid definition template (32768).
+# The template file name "grib2/local/[centreForLocal]/template.3.32768.def" cannot be
+# recomposed because the key centreForLocal does not exist. This must be reported as
+# an error and must not abort
+tempGrib=temp.grib_bad.nosec1.grib
+tempText=temp.grib_bad.nosec1.txt
+printf 'GRIB\000\000\000\002\000\000\000\000\000\000\000\042' > $tempGrib
+printf '\000\000\000\016\003\000\000\000\000\001\000\000\200\000' >> $tempGrib
+printf '7777' >> $tempGrib
+${tools_dir}/grib_ls -M $tempGrib > $REDIRECT 2> $tempText
+grep -q "Unable to find template gridDefinitionSection" $tempText
+rm -f $tempGrib $tempText
