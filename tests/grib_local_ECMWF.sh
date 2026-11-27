@@ -197,6 +197,22 @@ EOF
 result=`echo 'print "[ccccIdentifiers]";' | ${tools_dir}/grib_filter - $temp`
 [ "$result" = "kwbc ecmf sabm" ]
 
+# Decode the repeated ascii key as integers and doubles
+${tools_dir}/grib_filter -o $temp - $sample_g1 << EOF
+ set setLocalDefinition=1;
+ set localDefinitionNumber=18;
+ set consensusCount=3;
+ set ccccIdentifiers={"1111","2222","7777"};
+ write;
+EOF
+
+result=`echo 'print "[ccccIdentifiers:l]";' | ${tools_dir}/grib_filter - $temp`
+[ "$result" = "1111 2222 7777" ]
+result=`echo 'print "[ccccIdentifiers:d]";' | ${tools_dir}/grib_filter - $temp`
+[ "$result" = "1111 2222 7777" ]
+${tools_dir}/grib_compare -c ccccIdentifiers:l $temp $temp
+${tools_dir}/grib_compare -c ccccIdentifiers:d $temp $temp
+
 
 # ECC-1413: Local Definition 38
 # --------------------------------

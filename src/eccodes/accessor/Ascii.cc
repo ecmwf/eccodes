@@ -127,6 +127,13 @@ int Ascii::unpack_long(long* v, size_t* len)
     size_t l = sizeof(val);
     size_t i = 0;
     char* last = NULL;
+
+    if (*len < 1) {
+        grib_context_log(context_, GRIB_LOG_ERROR, "Wrong size (%zu) for %s, it contains %d values", *len, name_, 1);
+        *len = 0;
+        return GRIB_ARRAY_TOO_SMALL;
+    }
+
     int err = unpack_string(val, &l);
     if (err)
         return err;
@@ -160,6 +167,12 @@ int Ascii::unpack_double(double* v, size_t* len)
     char val[1024] = { 0 };
     size_t l = sizeof(val);
     char* last = NULL;
+
+    if (*len < 1) {
+        grib_context_log(context_, GRIB_LOG_ERROR, "Wrong size (%zu) for %s, it contains %d values", *len, name_, 1);
+        *len = 0;
+        return GRIB_ARRAY_TOO_SMALL;
+    }
 
     int err = unpack_string(val, &l);
     if (err) return err;
