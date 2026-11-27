@@ -196,8 +196,12 @@ int Dictionary::unpack_string(char* buffer, size_t* len)
     }
     end--;
     rsize = end - start;
-    if (*len < rsize) {
+    if (*len < rsize + 1) { /* +1 for the terminating NUL */
         /* grib_trie_delete(dictionary); */
+        grib_context_log(context_, GRIB_LOG_ERROR,
+                         "%s: Buffer too small for %s. It is %zu bytes long (len=%zu)",
+                         accessor_type().c_str(), name_, rsize + 1, *len);
+        *len = rsize + 1;
         return GRIB_ARRAY_TOO_SMALL;
     }
 
