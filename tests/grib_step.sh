@@ -325,6 +325,11 @@ ${tools_dir}/grib_set -s stepType=accum,startStep=12,endStep=6  $ECCODES_SAMPLES
 ${tools_dir}/grib_get -p step $tempGrbA 2>$tempLog
 grep -q "ECCODES WARNING :  endStep < startStep" $tempLog
 
+# GRIB1: set step when unitOfTimeRange is not one of the units the encoder selects from (e.g. 3=month)
+${tools_dir}/grib_set -s unitOfTimeRange=3 $grib1_sample $tempGrbA
+${tools_dir}/grib_set -s stepRange=300 $tempGrbA $tempGrbB
+grib_check_key_equals $tempGrbB stepRange,unitOfTimeRange "300 10"
+
 
 # Clean up
 rm -f $temp $tempLog $tempFilt $tempGrb
