@@ -284,7 +284,7 @@ static int grib_g1_step_apply_units(
     int index = 0;
     int max_index = sizeof(units_index) / sizeof(*units_index);
 
-    while (*unit != units_index[index] && index != max_index)
+    while (index != max_index && *unit != units_index[index])
         index++;
 
     start_sec = *start * u2s[*step_unit];
