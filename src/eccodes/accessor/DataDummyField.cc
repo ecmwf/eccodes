@@ -52,6 +52,11 @@ int DataDummyField::unpack_double(double* val, size_t* len)
     return err;
 }
 
+int DataDummyField::unpack_float(float* val, size_t* len)
+{
+    return unpack_float_from_double(val, len);
+}
+
 int DataDummyField::pack_double(const double* /*val*/, size_t* len)
 {
     size_t n_vals = *len;

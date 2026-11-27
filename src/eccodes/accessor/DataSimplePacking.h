@@ -36,6 +36,8 @@ protected:
     // The legacy code is the default; ECCODES_USE_ECPACK_SIMPLE=1 selects the library.
     static bool use_new_simple_packing();
 
+    int unpack_float_from_double(float* val, size_t* len);
+
     int edition_ = 0;
     const char* units_factor_ = nullptr;
     const char* units_bias_ = nullptr;

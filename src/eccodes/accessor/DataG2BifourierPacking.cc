@@ -589,6 +589,11 @@ cleanup:
     return ret;
 }
 
+int DataG2BifourierPacking::unpack_float(float* val, size_t* len)
+{
+    return unpack_float_from_double(val, len);
+}
+
 int DataG2BifourierPacking::pack_double(const double* val, size_t* len)
 {
     grib_handle* gh = get_enclosing_handle();
