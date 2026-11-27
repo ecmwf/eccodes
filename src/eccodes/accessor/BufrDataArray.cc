@@ -1599,6 +1599,18 @@ int BufrDataArray::build_bitmap_new_data(int iel, grib_iarray* elementsDescripto
     return GRIB_SUCCESS;
 }
 
+/* Move the given position in elementsDescriptorsIndex forward to the next element i.e., skip the operators.
+ * Returns false if the position is not within the entries stored so far: the bitmap refers to an element we do not have */
+static bool skip_to_next_element(bufr_descriptor** descriptors, const grib_iarray* elementsDescriptorsIndex, int* position)
+{
+    const long n = (long)elementsDescriptorsIndex->n;
+    if (*position < 0)
+        return false;
+    while (*position < n && descriptors[elementsDescriptorsIndex->v[*position]]->code > 100000)
+        (*position)++;
+    return *position < n;
+}
+
 /* ECC-1304: Will return an index if successful. In case of an error, a negative number is returned e.g. GRIB_WRONG_BITMAP_SIZE */
 int BufrDataArray::get_next_bitmap_descriptor_index_new_bitmap(grib_iarray* elementsDescriptorsIndex)
 {
@@ -1611,29 +1623,33 @@ int BufrDataArray::get_next_bitmap_descriptor_index_new_bitmap(grib_iarray* elem
 
     if (compressedData_) {
         DEBUG_ASSERT(i < nInputBitmap_);
-        if (i >= nInputBitmap_)
+        if (i < 0 || i >= nInputBitmap_)
             return GRIB_WRONG_BITMAP_SIZE;
         while (inputBitmap_[i] == 1) {
             bitmapCurrent_++;
             bitmapCurrentElementsDescriptorsIndex_++;
-            while (descriptors[elementsDescriptorsIndex->v[bitmapCurrentElementsDescriptorsIndex_]]->code > 100000)
-                bitmapCurrentElementsDescriptorsIndex_++;
+            if (!skip_to_next_element(descriptors, elementsDescriptorsIndex, &bitmapCurrentElementsDescriptorsIndex_))
+                return GRIB_WRONG_BITMAP_SIZE;
             i++;
+            if (i >= nInputBitmap_)
+                return GRIB_WRONG_BITMAP_SIZE;
         }
     }
     else {
-        if (i >= nInputBitmap_)
+        if (i < 0 || i >= nInputBitmap_)
             return GRIB_WRONG_BITMAP_SIZE;
         while (inputBitmap_[i] == 1) {
             bitmapCurrent_++;
             bitmapCurrentElementsDescriptorsIndex_++;
-            while (descriptors[elementsDescriptorsIndex->v[bitmapCurrentElementsDescriptorsIndex_]]->code > 100000)
-                bitmapCurrentElementsDescriptorsIndex_++;
+            if (!skip_to_next_element(descriptors, elementsDescriptorsIndex, &bitmapCurrentElementsDescriptorsIndex_))
+                return GRIB_WRONG_BITMAP_SIZE;
             i++;
+            if (i >= nInputBitmap_)
+                return GRIB_WRONG_BITMAP_SIZE;
         }
     }
-    while (descriptors[elementsDescriptorsIndex->v[bitmapCurrentElementsDescriptorsIndex_]]->code > 100000)
-        bitmapCurrentElementsDescriptorsIndex_++;
+    if (!skip_to_next_element(descriptors, elementsDescriptorsIndex, &bitmapCurrentElementsDescriptorsIndex_))
+        return GRIB_WRONG_BITMAP_SIZE;
     return elementsDescriptorsIndex->v[bitmapCurrentElementsDescriptorsIndex_];
 }
 
@@ -1643,6 +1659,10 @@ int BufrDataArray::get_next_bitmap_descriptor_index(grib_iarray* elementsDescrip
     int i;
     bufr_descriptor** descriptors = expanded_->v;
 
+    /* Encoding: there is nothing to refer to if the subset was not decoded e.g., the unpack failed */
+    if (!elementsDescriptorsIndex || (!compressedData_ && !numericValues))
+        return GRIB_INVALID_ARGUMENT;
+
     if (compressedData_) {
         if (numericValues_->n == 0)
             return get_next_bitmap_descriptor_index_new_bitmap(elementsDescriptorsIndex);
@@ -1650,13 +1670,17 @@ int BufrDataArray::get_next_bitmap_descriptor_index(grib_iarray* elementsDescrip
         bitmapCurrent_++;
         bitmapCurrentElementsDescriptorsIndex_++;
         i = bitmapCurrent_ + bitmapStart_;
-        DEBUG_ASSERT(i < numericValues_->n);
+        /* The bitmap has to be within the values decoded so far. If no bitmap is defined, bitmapStart_ is -1 */
+        if (i < 0 || (size_t)i >= numericValues_->n || !numericValues_->v[i] || numericValues_->v[i]->n == 0)
+            return GRIB_WRONG_BITMAP_SIZE;
         while (numericValues_->v[i]->v[0] == 1) {
             bitmapCurrent_++;
             bitmapCurrentElementsDescriptorsIndex_++;
-            while (descriptors[elementsDescriptorsIndex->v[bitmapCurrentElementsDescriptorsIndex_]]->code > 100000)
-                bitmapCurrentElementsDescriptorsIndex_++;
+            if (!skip_to_next_element(descriptors, elementsDescriptorsIndex, &bitmapCurrentElementsDescriptorsIndex_))
+                return GRIB_WRONG_BITMAP_SIZE;
             i++;
+            if ((size_t)i >= numericValues_->n || !numericValues_->v[i] || numericValues_->v[i]->n == 0)
+                return GRIB_WRONG_BITMAP_SIZE;
         }
     }
     else {
@@ -1666,17 +1690,21 @@ int BufrDataArray::get_next_bitmap_descriptor_index(grib_iarray* elementsDescrip
         bitmapCurrent_++;
         bitmapCurrentElementsDescriptorsIndex_++;
         i = bitmapCurrent_ + bitmapStart_;
-        DEBUG_ASSERT(i < numericValues->n);
+        /* The bitmap has to be within the values decoded so far. If no bitmap is defined, bitmapStart_ is -1 */
+        if (i < 0 || (size_t)i >= numericValues->n)
+            return GRIB_WRONG_BITMAP_SIZE;
         while (numericValues->v[i] == 1) {
             bitmapCurrent_++;
             bitmapCurrentElementsDescriptorsIndex_++;
-            while (descriptors[elementsDescriptorsIndex->v[bitmapCurrentElementsDescriptorsIndex_]]->code > 100000)
-                bitmapCurrentElementsDescriptorsIndex_++;
+            if (!skip_to_next_element(descriptors, elementsDescriptorsIndex, &bitmapCurrentElementsDescriptorsIndex_))
+                return GRIB_WRONG_BITMAP_SIZE;
             i++;
+            if ((size_t)i >= numericValues->n)
+                return GRIB_WRONG_BITMAP_SIZE;
         }
     }
-    while (descriptors[elementsDescriptorsIndex->v[bitmapCurrentElementsDescriptorsIndex_]]->code > 100000)
-        bitmapCurrentElementsDescriptorsIndex_++;
+    if (!skip_to_next_element(descriptors, elementsDescriptorsIndex, &bitmapCurrentElementsDescriptorsIndex_))
+        return GRIB_WRONG_BITMAP_SIZE;
     return elementsDescriptorsIndex->v[bitmapCurrentElementsDescriptorsIndex_];
 }
 
