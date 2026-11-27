@@ -70,6 +70,14 @@ int Regular::find(grib_handle* h,
     if ((ret = grib_nearest_get_radius(h, &radiusInKm)) != GRIB_SUCCESS)
         return ret;
 
+    /* The cached neighbours (i_, j_, k_ and distances_) are only valid for the same point on the same grid.
+     * Discard them before they are recomputed: the update can fail (e.g. GRIB_OUT_OF_AREA) and
+     * must not leave the neighbours of a previous point or grid behind for the next call */
+    if (distances_ && (!h_ || (flags & GRIB_NEAREST_SAME_POINT) == 0 || (flags & GRIB_NEAREST_SAME_GRID) == 0)) {
+        grib_context_free(c, distances_);
+        distances_ = NULL;
+    }
+
     /* Compute lat/lon info, create iterator etc if it's the 1st time or different grid.
      * This is for performance: if the grid has not changed, we only do this once
      * and reuse for other messages */

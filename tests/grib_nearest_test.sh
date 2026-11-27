@@ -326,5 +326,26 @@ set -e
 # Rejected when the number of points is computed, or by the nearest search itself
 grep -E -q "Invalid pl array|non-empty rows" $temp
 
+# Nearest neighbours reused (same grid, same point) after an out-of-area error on another grid
+# ---------------------------------------------------------------------------------------------
+# grib_ls with a mask passes GRIB_NEAREST_SAME_GRID|GRIB_NEAREST_SAME_POINT for every message.
+# Wide grid (the point is inside), then a 2x2 grid twice (the point is outside)
+sample2=$ECCODES_SAMPLES_PATH/GRIB2.tmpl
+cat > $tempFilt <<EOF
+  set Ni = 2; set Nj = 2;
+  set latitudeOfFirstGridPointInDegrees = 80; set latitudeOfLastGridPointInDegrees = 70;
+  set longitudeOfLastGridPointInDegrees = 20;
+  set iDirectionIncrementInDegrees = 20; set jDirectionIncrementInDegrees = 10;
+  set values = { 1, 2, 3, 4 };
+  write;
+EOF
+${tools_dir}/grib_filter -o $tempGrib $tempFilt $sample2
+cat $sample2 $tempGrib $tempGrib > $tempRef
+set +e
+${tools_dir}/grib_ls -l 30,10,1,$sample2 $tempRef > $temp 2>&1
+set -e
+# The neighbours of the wide grid must not be used for the small one
+grep -E -q "out of the grid area|out of range" $temp
+
 # Clean up
 rm -f $temp $tempRef $tempGrib $tempFilt
