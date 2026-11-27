@@ -17,6 +17,7 @@ fi
 label="grib_lambert_conformal_test"
 tempFilt="temp.${label}.filt"
 tempGrib="temp.${label}.grib"
+tempGrib2="temp.${label}.2.grib"
 tempOut="temp.${label}.out"
 
 input=$ECCODES_SAMPLES_PATH/GRIB2.tmpl
@@ -103,7 +104,18 @@ set -e
 [ $status -ne 0 ]
 grep -q "Wrong number of points" $tempOut
 
+# Inverse projection fails: minor axis greater than major axis
+${tools_dir}/grib_set -s shapeOfTheEarth=7,scaleFactorOfEarthMajorAxis=0,scaledValueOfEarthMajorAxis=6356752,scaleFactorOfEarthMinorAxis=0,scaledValueOfEarthMinorAxis=6378137 $tempGrib $tempGrib2
+set +e
+${tools_dir}/grib_get_data $tempGrib2 > $tempOut 2>&1
+status=$?
+set -e
+[ $status -ne 0 ]
+grep -q "Failed to compute the latitude angle" $tempOut
+# The failed iterator must be released cleanly (no double free)
+grib_check_key_equals $tempGrib2 isMessageValid 0
+
 
 
 # Clean up
-rm -f $tempFilt $tempGrib $tempOut
+rm -f $tempFilt $tempGrib $tempGrib2 $tempOut

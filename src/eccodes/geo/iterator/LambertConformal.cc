@@ -323,9 +323,7 @@ int LambertConformal::init_oblate(const grib_handle* h,
                 if (err) {
                     grib_context_log(h->context, GRIB_LOG_ERROR,
                                      "%s: Failed to compute the latitude angle, phi2, for the inverse", ITER);
-                    grib_context_free(h->context, lats_);
-                    grib_context_free(h->context, lons_);
-                    return err;
+                    return err;  // lats_ and lons_ are freed in destroy()
                 }
             }
             else {
