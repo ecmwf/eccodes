@@ -130,7 +130,7 @@ int Signed::pack_long(const long* val, size_t* len)
         }
 
         off = offset_;
-        ret = grib_encode_signed_long(get_enclosing_handle()->buffer->data, v, off, length_);
+        ret = grib_encode_signed_long(get_enclosing_handle()->buffer->data, v, off, nbytes_);
         if (ret == GRIB_SUCCESS)
             len[0] = 1;
         if (*len > 1)
@@ -141,13 +141,13 @@ int Signed::pack_long(const long* val, size_t* len)
 
     /* TODO: We assume that there are no missing values if there are more that 1 value */
 
-    buflen = *len * length_;
+    buflen = *len * nbytes_;
 
     buf = (unsigned char*)grib_context_malloc(context_, buflen);
 
     for (i = 0; i < *len; i++) {
-        grib_encode_signed_long(buf, val[i], off, length_);
-        off += length_;
+        grib_encode_signed_long(buf, val[i], off, nbytes_);
+        off += nbytes_;
     }
     ret = grib_set_long_internal(get_enclosing_handle(), arg_->get_name(0), *len);
 
