@@ -2125,11 +2125,13 @@ static void grib_convert_to_attribute(grib_accessor* a)
 }
 
 /* subsetList can be NULL in which case subsetListSize will be 0 */
+/* Returns NULL if a requested subset is not one of the decoded subsets */
 grib_iarray* BufrDataArray::set_subset_list(
     long onlySubset, long startSubset, long endSubset, const long* subsetList, size_t subsetListSize)
 {
     grib_iarray* list = grib_iarray_new(numberOfSubsets_, 10);
     long s = 0;
+    size_t i = 0;
 
 #ifdef DEBUG
     if (subsetList == NULL) {
@@ -2153,6 +2155,19 @@ grib_iarray* BufrDataArray::set_subset_list(
     if (subsetList && subsetList[0] > 0) {
         for (s = 0; s < subsetListSize; s++)
             grib_iarray_push(list, subsetList[s] - 1);
+    }
+
+    /* The requested subsets are used to index the decoded values (if any), so they must be among the decoded subsets.
+     * Do not compare with numberOfSubsets_: an earlier extraction from the same decoded values will have changed it */
+    if (elementsDescriptorsIndex_) {
+        for (i = 0; i < grib_iarray_used_size(list); i++) {
+            if (list->v[i] < 0 || list->v[i] >= numberOfDecodedSubsets_) {
+                grib_context_log(context_, GRIB_LOG_ERROR, "Invalid subset number %ld (number of subsets=%ld)",
+                                 list->v[i] + 1, numberOfDecodedSubsets_);
+                grib_iarray_delete(list);
+                return NULL;
+            }
+        }
     }
 
     if (grib_iarray_used_size(list) == 0) {
@@ -2923,6 +2938,7 @@ int BufrDataArray::process_elements_helper(int flag, long onlySubset, long start
             grib_viarray_delete(elementsDescriptorsIndex_);
         }
         elementsDescriptorsIndex_ = grib_viarray_new(100, 100);
+        numberOfDecodedSubsets_ = numberOfSubsets_;
     }
     if (flag == PROCESS_NEW_DATA) {
         tempDoubleValues_ = grib_vdarray_new(1000, 1000);
@@ -2958,6 +2974,12 @@ int BufrDataArray::process_elements_helper(int flag, long onlySubset, long start
 
     if (flag != PROCESS_DECODE) {
         iss_list_ = set_subset_list(onlySubset, startSubset, endSubset, subsetList, subsetListSize);
+        if (!iss_list_) {
+            grib_buffer_delete(c, buffer);
+            if (subsetList)
+                grib_context_free(c, subsetList);
+            return GRIB_INVALID_ARGUMENT;
+        }
         end = compressedData_ == 1 ? 1 : grib_iarray_used_size(iss_list_);
     }
 
