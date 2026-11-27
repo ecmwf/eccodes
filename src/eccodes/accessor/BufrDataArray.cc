@@ -2838,6 +2838,7 @@ int BufrDataArray::process_elements_helper(int flag, long onlySubset, long start
     long iiss, iss, end, elementIndex, index;
     long numberOfDescriptors;
     long totalSize;
+    size_t numberOfElementsProcessed = 0, maxNumberOfElements = 0;
     bufr_descriptor** descriptors = 0;
     long icount;
     int decoding = 0, do_clean = 1;
@@ -2966,6 +2967,10 @@ int BufrDataArray::process_elements_helper(int flag, long onlySubset, long start
 
     numberOfDescriptors = grib_bufr_descriptors_array_used_size(expanded_);
 
+    /* Operators and zero-width elements take no bits from the data section so are not limited by check_end_data(). */
+    /* Allow one pass over the descriptors plus one element for each bit of data */
+    maxNumberOfElements = (size_t)numberOfDescriptors + (totalSize > 0 ? (size_t)totalSize : 0);
+
     if (iss_list_) {
         grib_iarray_delete(iss_list_);
         iss_list_ = 0;
@@ -3023,6 +3028,12 @@ int BufrDataArray::process_elements_helper(int flag, long onlySubset, long start
         depth = 0;
 
         for (i = 0; i < numberOfDescriptors; i++) {
+            if (decoding && ++numberOfElementsProcessed > maxNumberOfElements && c->bufrdc_mode == 0) {
+                grib_context_log(c, GRIB_LOG_ERROR,
+                                 "BUFR data decoding: Number of elements exceeds %zu, the maximum for a data section of %ld bits",
+                                 maxNumberOfElements, totalSize);
+                return GRIB_DECODING_ERROR;
+            }
             /* Operator 203YYY: in the definition phase codec_element only handles a new reference value, so there is no data element */
             const bool op203_definition_phase = (change_ref_value_operand_ > 0 && change_ref_value_operand_ != 255);
             if (c->debug) grib_context_log(c, GRIB_LOG_DEBUG, "BUFR data processing: elementNumber=%ld code=%6.6ld", icount++, descriptors[i]->code);
