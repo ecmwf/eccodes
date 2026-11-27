@@ -948,13 +948,14 @@ int decode_element(grib_context* c, BufrDataArray* self, int /*subsetIndex*/,
     if (self->change_ref_value_operand_ > 0 && self->change_ref_value_operand_ != 255) {
         /* Operator 203YYY: Change Reference Values: Definition phase */
         const int number_of_bits = self->change_ref_value_operand_;
+        err = check_end_data(c, NULL, self, number_of_bits); /*advance bitsToEnd*/
+        if (err) return err;
         long new_ref_val = grib_decode_signed_longb(data, pos, number_of_bits);
         grib_context_log(c, GRIB_LOG_DEBUG, "BUFR data decoding: -**- \tcode=203YYY width=%d pos=%ld -> %ld",
                          number_of_bits, (long)*pos, (long)(*pos - self->offset_ * 8));
         grib_context_log(c, GRIB_LOG_DEBUG, "Operator 203YYY: Store for code %6.6ld => new ref val %ld", bd->code, new_ref_val);
         self->tableB_override_store_ref_val(c, bd->code, new_ref_val);
         self->nokeys_[i] = 1;
-        err = check_end_data(c, NULL, self, number_of_bits); /*advance bitsToEnd*/
         return err;
     }
     grib_context_log(c, GRIB_LOG_DEBUG, "BUFR data decoding: -%d- \tcode=%6.6ld width=%ld scale=%ld ref=%ld type=%d (pos=%ld -> %ld)",
@@ -3046,6 +3047,12 @@ int BufrDataArray::process_elements_helper(int flag, long onlySubset, long start
                             }
                             else {
                                 const int numBits = descriptors[i]->Y;
+                                if (numBits > max_nbits) {
+                                    /* The new reference values are decoded/encoded as signed longs */
+                                    grib_context_log(c, GRIB_LOG_ERROR, "Operator 203YYY: Number of bits %d is not supported (maximum is %d)",
+                                                     numBits, max_nbits);
+                                    return flag == PROCESS_DECODE ? GRIB_DECODING_ERROR : GRIB_ENCODING_ERROR;
+                                }
                                 grib_context_log(c, GRIB_LOG_DEBUG, "Operator 203YYY: Definition phase: Num bits=%d", numBits);
                                 change_ref_value_operand_ = numBits;
                                 tableB_override_clear(c);

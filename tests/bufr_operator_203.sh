@@ -116,6 +116,20 @@ set -e
 fgrep -q "does not fit in 14 bits" $tempText
 
 
+# Number of bits too large
+cat > $tempFilt <<EOF
+  set inputOverriddenReferenceValues = { -5000 };
+  set unexpandedDescriptors = { 203065, 7030, 203255, 307080, 203000, 7030 };
+  set pack = 1;
+EOF
+set +e
+${tools_dir}/codes_bufr_filter -o $tempBufr $tempFilt $sample_bufr4 > $tempText 2>&1
+status=$?
+set -e
+[ $status -ne 0 ]
+fgrep -q "Number of bits 65 is not supported" $tempText
+
+
 #
 # ECC-2136: Support operator 203 for compressed data
 # ---------------------------------------------------
