@@ -87,6 +87,16 @@ set -e
 [ $status -ne 0 ]
 grep -q "Unable to open file" $tempOut
 
+# Bad write: Expanded file name too long
+# ---------------------------------------
+longName=`awk 'BEGIN { for (i = 0; i < 200; i++) printf "[typeOfLevel]_" }'`
+set +e
+echo "write \"$longName\";" | ${tools_dir}/grib_filter - $sample_grib2 > $tempOut 2>&1
+status=$?
+set -e
+[ $status -ne 0 ]
+grep -q "Passed buffer is too small" $tempOut
+
 
 # Bad print
 # ----------

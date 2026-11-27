@@ -93,7 +93,7 @@ int Template::create_accessor(grib_section* p, grib_loader* h)
     grib_push_accessor(as, p->block);
 
     if (arg_) {
-        ret = grib_recompose_name(p->h, as, arg_, fname, 1);
+        ret = grib_recompose_name(p->h, as, arg_, fname, sizeof(fname), 1);
 
         if ((fpath = grib_context_full_defs_path(p->h->context, fname)) == NULL) {
             if (!nofail_) {
@@ -137,7 +137,7 @@ grib_action* Template::reparse(grib_accessor* acc, int* /*doit*/)
 
     if (arg_) {
         char fname[1024];
-        grib_recompose_name(acc->get_enclosing_handle(), NULL, arg_, fname, 1);
+        grib_recompose_name(acc->get_enclosing_handle(), NULL, arg_, fname, sizeof(fname), 1);
 
         if ((fpath = grib_context_full_defs_path(acc->context_, fname)) == NULL) {
             if (!nofail_) {

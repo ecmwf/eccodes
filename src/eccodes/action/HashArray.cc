@@ -109,7 +109,7 @@ grib_hash_array_value* HashArray::get_hash_array_impl(grib_handle* h)
 
     snprintf(buf, 4096, "%s/%s", masterDir, basename_);
 
-    int err = grib_recompose_name(h, NULL, buf, master, 1);
+    int err = grib_recompose_name(h, NULL, buf, master, sizeof(master), 1);
     if (err) {
         grib_context_log(context, GRIB_LOG_ERROR,
                          "unable to build name of directory %s", masterDir_);
@@ -119,13 +119,13 @@ grib_hash_array_value* HashArray::get_hash_array_impl(grib_handle* h)
     if (localDir_) {
         grib_get_string(h, localDir_, localDir, &lenLocalDir);
         snprintf(buf, 4096, "%s/%s", localDir, basename_);
-        grib_recompose_name(h, NULL, buf, local, 1);
+        grib_recompose_name(h, NULL, buf, local, sizeof(local), 1);
     }
 
     if (ecmfDir_) {
         grib_get_string(h, ecmfDir_, ecmfDir, &lenEcmfDir);
         snprintf(buf, 4096, "%s/%s", ecmfDir, basename_);
-        grib_recompose_name(h, NULL, buf, ecmf, 1);
+        grib_recompose_name(h, NULL, buf, ecmf, sizeof(ecmf), 1);
     }
 
     snprintf(key, 4096, "%s%s%s", master, local, ecmf);

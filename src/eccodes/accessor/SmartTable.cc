@@ -107,25 +107,25 @@ grib_smart_table* SmartTable::load_table()
     if (*masterDir != 0) {
         char name[2048] = { 0 };
         snprintf(name, sizeof(name), "%s/%s", masterDir, tablename_);
-        grib_recompose_name(h, NULL, name, recomposed, 0);
+        grib_recompose_name(h, NULL, name, recomposed, sizeof(recomposed), 0);
         filename = grib_context_full_defs_path(c, recomposed);
     }
     else {
-        grib_recompose_name(h, NULL, tablename_, recomposed, 0);
+        grib_recompose_name(h, NULL, tablename_, recomposed, sizeof(recomposed), 0);
         filename = grib_context_full_defs_path(c, recomposed);
     }
 
     if (*localDir != 0) {
         char localName[2048] = { 0 };
         snprintf(localName, sizeof(localName), "%s/%s", localDir, tablename_);
-        grib_recompose_name(h, NULL, localName, localRecomposed, 0);
+        grib_recompose_name(h, NULL, localName, localRecomposed, sizeof(localRecomposed), 0);
         localFilename = grib_context_full_defs_path(c, localRecomposed);
     }
 
     if (*extraDir != 0) {
         char extraTable[2048] = { 0 };
         snprintf(extraTable, sizeof(extraTable), "%s/%s", extraDir, extraTable_);
-        grib_recompose_name(h, NULL, extraTable, extraRecomposed, 0);
+        grib_recompose_name(h, NULL, extraTable, extraRecomposed, sizeof(extraRecomposed), 0);
         extraFilename = grib_context_full_defs_path(c, extraRecomposed);
     }
 

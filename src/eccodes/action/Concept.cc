@@ -125,14 +125,14 @@ grib_concept_value* Concept::get_concept_impl(grib_handle* h)
     }
     snprintf(buf, bufLen, "%s/%s", masterDir, basename);
 
-    grib_recompose_name(h, NULL, buf, master, 1);
+    grib_recompose_name(h, NULL, buf, master, sizeof(master), 1);
 
     if (localDir_) {
         char localDir[1024] = { 0 };
         size_t lenLocalDir = 1024;
         grib_get_string(h, localDir_, localDir, &lenLocalDir);
         snprintf(buf, bufLen, "%s/%s", localDir, basename);
-        grib_recompose_name(h, NULL, buf, local, 1);
+        grib_recompose_name(h, NULL, buf, local, sizeof(local), 1);
     }
 
     snprintf(key, keyLen, "%s%s", master, local);

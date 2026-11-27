@@ -58,7 +58,7 @@ grib_trie* Dictionary::load_dictionary(int* err)
         char name[2048] = { 0 };
         char recomposed[2048] = { 0 };
         snprintf(name, sizeof(name), "%s/%s", masterDir, dictionary_);
-        grib_recompose_name(h, NULL, name, recomposed, 0);
+        grib_recompose_name(h, NULL, name, recomposed, sizeof(recomposed), 0);
         filename = grib_context_full_defs_path(c, recomposed);
     }
     else {
@@ -69,7 +69,7 @@ grib_trie* Dictionary::load_dictionary(int* err)
         char localName[2048] = { 0 };
         char localRecomposed[1024] = { 0 };
         snprintf(localName, sizeof(localName), "%s/%s", localDir, dictionary_);
-        grib_recompose_name(h, NULL, localName, localRecomposed, 0);
+        grib_recompose_name(h, NULL, localName, localRecomposed, sizeof(localRecomposed), 0);
         localFilename = grib_context_full_defs_path(c, localRecomposed);
         snprintf(dictName, sizeof(dictName), "%s:%s", localFilename, filename);
     }
