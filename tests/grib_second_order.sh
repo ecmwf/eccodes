@@ -469,6 +469,18 @@ EOF
 input=gen_ext.grib
 ${tools_dir}/grib_filter $tempFilt $input
 
+# Invalid group lengths
+# ----------------------
+# With a width of 64 bits the group lengths are garbage (negative or huge)
+input=gen_ext_spd_2.grib
+${tools_dir}/grib_set -s widthOfLengths=64 $input $temp1
+set +e
+${tools_dir}/grib_get -p max $temp1 > $tempText 2>&1
+status=$?
+set -e
+[ $status -ne 0 ]
+grep -q "Invalid length" $tempText
+
 # Local entries in table 5.0
 # ---------------------------
 latestOfficial=$( ${tools_dir}/grib_get -p tablesVersionLatestOfficial $ECCODES_SAMPLES_PATH/GRIB2.tmpl )
