@@ -1951,7 +1951,12 @@
       allocate (value(nb_values))
     end if
     size_value = size(value)
-    iret = grib_f_get_int_array(msgid, key, value, nb_values)
+    if (nb_values < 0 .or. nb_values > size_value) then
+      ! An already allocated array is not resized: it must be able to hold all the values
+      iret = CODES_ARRAY_TOO_SMALL
+    else
+      iret = grib_f_get_int_array(msgid, key, value, nb_values)
+    end if
     if (iret == 0 .and. nb_values == 1 .and. size_value /= 1) then
       do i = 2, size_value
         value(i) = value(1)
@@ -2003,7 +2008,12 @@
       allocate (value(nb_values))
     end if
     size_value = size(value)
-    iret = grib_f_get_long_array(msgid, key, value, nb_values)
+    if (nb_values < 0 .or. nb_values > size_value) then
+      ! An already allocated array is not resized: it must be able to hold all the values
+      iret = CODES_ARRAY_TOO_SMALL
+    else
+      iret = grib_f_get_long_array(msgid, key, value, nb_values)
+    end if
     if (iret == 0 .and. nb_values == 1 .and. size_value /= 1) then
       do i = 2, size_value
         value(i) = value(1)
@@ -2076,7 +2086,12 @@
       allocate (value(nb_values))
     end if
     size_value = size(value)
-    iret = grib_f_get_real4_array(msgid, key, value, nb_values)
+    if (nb_values < 0 .or. nb_values > size_value) then
+      ! An already allocated array is not resized: it must be able to hold all the values
+      iret = CODES_ARRAY_TOO_SMALL
+    else
+      iret = grib_f_get_real4_array(msgid, key, value, nb_values)
+    end if
     if (iret == 0 .and. nb_values == 1 .and. size_value /= 1) then
       do i = 2, size_value
         value(i) = value(1)
@@ -2128,7 +2143,12 @@
       allocate (value(nb_values))
     end if
     size_value = size(value)
-    iret = grib_f_get_real8_array(msgid, key, value, nb_values)
+    if (nb_values < 0 .or. nb_values > size_value) then
+      ! An already allocated array is not resized: it must be able to hold all the values
+      iret = CODES_ARRAY_TOO_SMALL
+    else
+      iret = grib_f_get_real8_array(msgid, key, value, nb_values)
+    end if
     if (iret == 0 .and. nb_values == 1 .and. size_value /= 1) then
       do i = 2, size_value
         value(i) = value(1)
