@@ -2647,13 +2647,18 @@ int grib_f_get_string_array_(int* gid, char* key, char* val, int* nvals, int* sl
     if (err) return err;
 
     const size_t u_slen = *slen;
-    if (strlen(cval[0]) > u_slen) err = GRIB_ARRAY_TOO_SMALL;
 
     for (i = 0; i < lsize; i++) {
-        strcpy(p, cval[i]);
-        czstr_to_fortran(p, *slen);
+        /* Each element of val has exactly slen characters and no room for a NUL */
+        size_t l = strlen(cval[i]);
+        if (l > u_slen) {
+            err = GRIB_ARRAY_TOO_SMALL;
+            l = u_slen; /* truncate: never write beyond the element */
+        }
+        memcpy(p, cval[i], l);
+        memset(p + l, ' ', u_slen - l); /* Fortran strings are blank padded */
         grib_context_free(h->context, cval[i]);
-        p += *slen;
+        p += u_slen;
     }
     grib_context_free(h->context, cval);
 
