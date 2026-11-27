@@ -76,7 +76,14 @@ int ToInteger::unpack_string(char* val, size_t* len)
         length = size;
     }
 
-    memcpy(val, buff + start_, length);
+    // The substring begins at start_, so only size - start_ characters can be copied
+    const size_t start = (size_t)start_;
+    if (start >= size)
+        length = 0;
+    else if (length > size - start)
+        length = size - start;
+
+    memcpy(val, buff + start, length);
 
     val[length] = 0;
     *len = length;
