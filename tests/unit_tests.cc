@@ -550,6 +550,35 @@ static void test_edition_change_missing_value()
     }
 }
 
+static void test_get_message_wrong_total_length()
+{
+    // A totalLength larger than the buffer the handle was created from must not be returned as the message size
+    printf("Running %s ...\n", __func__);
+
+    grib_handle* h = grib_handle_new_from_samples(NULL, "GRIB2");
+    ECCODES_ASSERT(h);
+
+    size_t len = 0;
+    ECCODES_ASSERT(CODES_SUCCESS == codes_get_message_size(h, &len));
+    std::vector<unsigned char> message(len);
+    ECCODES_ASSERT(CODES_SUCCESS == codes_get_message_copy(h, message.data(), &len));
+    codes_handle_delete(h);
+
+    message[14] += 0x10;  // GRIB2 octets 9-16: totalLength is now 4096 bytes more than we have
+
+    h = codes_handle_new_from_message_copy(NULL, message.data(), len);
+    ECCODES_ASSERT(h);
+
+    const void* buffer = NULL;
+    size_t size = 0;
+    ECCODES_ASSERT(CODES_SUCCESS == codes_get_message(h, &buffer, &size));
+    ECCODES_ASSERT(size == len);
+    ECCODES_ASSERT(CODES_SUCCESS == codes_get_message_size(h, &size));
+    ECCODES_ASSERT(size == len);
+
+    codes_handle_delete(h);
+}
+
 static void test_bufr_multi_element_constant_arrays()
 {
     grib_context* c = grib_context_get_default();
@@ -1272,6 +1301,7 @@ int main(int /*argc*/, char** argv)
     test_bufr_multi_element_constant_arrays();
     test_data_quality_checks();
     test_edition_change_missing_value();
+    test_get_message_wrong_total_length();
 
     test_concept_condition_strings();
 

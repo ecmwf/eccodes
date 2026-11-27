@@ -1700,7 +1700,8 @@ static int grib_get_message_size_(const grib_handle* ch, size_t* size)
     grib_handle* h = (grib_handle*)ch;
     *size = h->buffer->ulength;
     err = grib_get_long(h, "totalLength", &totalLength);
-    if (!err)
+    // See grib_get_message_. Only a headers-only handle may be shorter than the coded length
+    if (!err && totalLength >= 0 && (h->partial || (size_t)totalLength <= h->buffer->ulength))
         *size = totalLength;
     return err;
 }
@@ -1731,8 +1732,18 @@ static int grib_get_message_(const grib_handle* ch, const void** msg, size_t* si
     *size = h->buffer->ulength;
 
     err = grib_get_long(h, "totalLength", &totalLength);
-    if (!err)
-        *size = totalLength;
+    if (!err) {
+        // totalLength is decoded (or computed) from the message contents and need not agree
+        // with the number of bytes actually held. Never report more than the buffer contains
+        if (totalLength >= 0 && (size_t)totalLength <= h->buffer->ulength) {
+            *size = totalLength;
+        }
+        else if (!h->partial) {
+            grib_context_log(h->context, GRIB_LOG_ERROR,
+                             "%s: totalLength=%ld is inconsistent with the message buffer (%zu bytes)",
+                             __func__, totalLength, h->buffer->ulength);
+        }
+    }
 
     if (h->context->gts_header_on && h->gts_header) {
         char strbuf[10] = { 0 };
