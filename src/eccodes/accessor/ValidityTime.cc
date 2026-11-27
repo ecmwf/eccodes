@@ -68,15 +68,11 @@ int ValidityTime::unpack_long(long* val, size_t* len)
     tmp = minutes + step_mins; /* add the step to our minutes */
     tmp_hrs = tmp / 60;        /* how many hours and mins is that? */
     tmp_mins = tmp % 60;
-    hours += tmp_hrs; /* increment hours */
-    if (hours > 0) {
-        hours = hours % 24; /* wrap round if >= 24 */
-    }
-    else {
+    hours += tmp_hrs;   /* increment hours */
+    hours = hours % 24; /* wrap round if >= 24 */
+    if (hours < 0) {
         /* GRIB-29: Negative forecast time */
-        while (hours < 0) {
-            hours += 24;
-        }
+        hours += 24;
     }
     time = hours * 100 + tmp_mins;
 
