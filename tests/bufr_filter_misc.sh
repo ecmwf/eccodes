@@ -710,6 +710,21 @@ diff ${f}.ref ${f}.log
 rm -f ${f}.ref ${f}.log
 rm -f $fLog $fRules
 #-----------------------------------------------------------
+# Test: access subsets by condition when there are no subsets
+#-----------------------------------------------------------
+cat > $fRules <<EOF
+ set unpack=1;
+ print "airTemperature=[/subsetNumber=1/airTemperature]";
+EOF
+
+f="$ECCODES_SAMPLES_PATH/BUFR4.tmpl"
+${tools_dir}/bufr_set -s numberOfSubsets=0 $f $fBufrTmp
+${tools_dir}/codes_bufr_filter -f $fRules $fBufrTmp > ${fBufrTmp}.log
+grep -q "airTemperature=undef" ${fBufrTmp}.log
+
+rm -f $fBufrTmp ${fBufrTmp}.log
+rm -f $fRules
+#-----------------------------------------------------------
 # Test: set key by rank                           
 #-----------------------------------------------------------
 cat > $fRules <<EOF

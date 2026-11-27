@@ -332,6 +332,10 @@ grib_vsarray* BufrDataArray::accessor_bufr_data_array_get_stringValues(int* err)
 
 grib_accessors_list* BufrDataArray::accessor_bufr_data_array_get_dataAccessors()
 {
+    /* create_keys() starts the list as one node without an accessor. It stays like that if no key */
+    /* is created e.g., numberOfSubsets=0 or only operator descriptors. Callers expect NULL then */
+    if (dataAccessors_ && !dataAccessors_->accessor)
+        return NULL;
     return dataAccessors_;
 }
 
