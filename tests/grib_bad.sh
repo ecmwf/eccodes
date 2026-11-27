@@ -38,3 +38,22 @@ count=`${tools_dir}/grib_count $tempOut`
 
 # Clean up
 rm -f $tempGrib $tempOut
+# Section length larger than the message: changing the edition must fail
+# ----------------------------------------------------------------------
+label="grib_bad_test"
+tempGrib=temp.$label.grib
+tempOut=temp.$label.out
+tempLog=temp.$label.log
+input=$ECCODES_SAMPLES_PATH/GRIB1.tmpl
+# Section 4 starts at offset 92. Change its length (first 3 octets) from 11 to 104
+head -c 92 $input > $tempGrib
+printf '\000\000\150' >> $tempGrib
+tail -c 12 $input >> $tempGrib
+set +e
+${tools_dir}/grib_set -s edition=2 $tempGrib $tempOut > $tempLog 2>&1
+status=$?
+set -e
+[ $status -ne 0 ]
+grep -q "beyond the end of the message" $tempLog
+
+rm -f $tempGrib $tempOut $tempLog
