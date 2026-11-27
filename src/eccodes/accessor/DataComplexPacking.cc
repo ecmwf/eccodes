@@ -694,6 +694,32 @@ int DataComplexPacking::unpack_real(T* val, size_t* len)
         return GRIB_DECODING_ERROR;
     }
 
+    // J has 2 octets in GRIB1. In GRIB2 the 4-octet numberOfValues limits it to 16 bits too
+    if (sub_j < 0 || sub_j > pen_j || pen_j > 0xFFFF) {
+        grib_context_log(context_, GRIB_LOG_ERROR, "%s: Invalid pentagonal resolution parameters (J=%ld, JS=%ld)",
+                         accessor_type().c_str(), pen_j, sub_j);
+        return GRIB_DECODING_ERROR;
+    }
+
+    // Check the data section holds all the coefficients implied by the truncation:
+    // (JS+1)*(JS+2) unpacked ones, the rest packed with bits_per_value bits each
+    {
+        const size_t n_sub = (size_t)(sub_j + 1) * (sub_j + 2);
+        const size_t hsize = bytes * n_sub;
+        const size_t lbits = ((size_t)(pen_j + 1) * (pen_j + 2) - n_sub) * bits_per_value;
+        const long dataSize = byte_count();
+        // The encoder drops the last incomplete octet of the packed part (see lsize in pack_double),
+        // so accept that one after the data section but never read beyond the message
+        if (dataSize < 0 || hsize + lbits / 8 > (size_t)dataSize ||
+            byte_offset() + hsize + (lbits + 7) / 8 > gh->buffer->ulength) {
+            grib_context_log(context_, GRIB_LOG_ERROR,
+                             "%s: Data section size mismatch: "
+                             "size of data=%ld, size required=%zu (J=%ld, JS=%ld, bits per value=%ld)",
+                             accessor_type().c_str(), dataSize, hsize + (lbits + 7) / 8, pen_j, sub_j, bits_per_value);
+            return GRIB_DECODING_ERROR;
+        }
+    }
+
     buf = gh->buffer->data;
 
     maxv = pen_j + 1;

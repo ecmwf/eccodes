@@ -46,6 +46,20 @@ status=$?
 set -e
 [ $status -ne 0 ]
 grep -q "Spectral Truncation Type Unknown" $tempText
+# Data section too short for the truncation
+${tools_dir}/grib_set -s J=127,K=127,M=127 $input_complex $tempGrib
+set +e
+${tools_dir}/grib_get -p avg $tempGrib > $tempText 2>&1
+status=$?
+set -e
+[ $status -ne 0 ]
+grep -q "data_g1complex_packing: Data section size mismatch" $tempText
+set +e
+echo 'print "[packedValues]";' | ${tools_dir}/grib_filter - $tempGrib > $tempText 2>&1
+status=$?
+set -e
+[ $status -ne 0 ]
+grep -q "data_sh_packed: Data section size mismatch" $tempText
 
 # Encode a spectral sample starting from GRIB2.tmpl
 inputs="$ECCODES_SAMPLES_PATH/GRIB2.tmpl $ECCODES_SAMPLES_PATH/reduced_gg_pl_32_grib2.tmpl"
