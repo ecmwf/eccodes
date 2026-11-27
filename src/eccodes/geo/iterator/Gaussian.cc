@@ -111,9 +111,10 @@ int Gaussian::init(grib_handle* h, grib_arguments* args)
 /* Note: the argument 'n' is NOT the size of the 'xx' array but its LAST index i.e. size of xx - 1 */
 static void binary_search_gaussian_latitudes(const double array[], const unsigned long n, double x, long* j)
 {
-    unsigned long low = 0;
-    unsigned long high = n;
-    unsigned long mid;
+    /* The indexes must be signed: 'high' becomes -1 when x is greater than array[0] */
+    long low = 0;
+    long high = n;
+    long mid;
     const int descending = (array[n] < array[0]);
     ECCODES_ASSERT(descending); /* Gaussian latitudes should be in descending order */
     while (low <= high) {
