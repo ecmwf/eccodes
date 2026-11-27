@@ -418,6 +418,14 @@ set -e
 [ $status -ne 0 ]
 grep -q "Decoding invalid" $tempText
 
+# A failed read of the values (array read as a scalar) must not mark the cached values as decoded
+cat > $tempFilt<<EOF
+  print "[values:s]";
+  assert( max > 360000 );
+EOF
+input=gen_ext.grib
+${tools_dir}/grib_filter $tempFilt $input
+
 # Local entries in table 5.0
 # ---------------------------
 latestOfficial=$( ${tools_dir}/grib_get -p tablesVersionLatestOfficial $ECCODES_SAMPLES_PATH/GRIB2.tmpl )

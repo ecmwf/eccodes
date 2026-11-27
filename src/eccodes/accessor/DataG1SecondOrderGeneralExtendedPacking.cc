@@ -86,7 +86,7 @@ void DataG1SecondOrderGeneralExtendedPacking::init(const long v, grib_arguments*
     dvalues_ = NULL;
     fvalues_ = NULL;
     double_dirty_ = float_dirty_ = 1;
-    size_ = 0;
+    dsize_ = fsize_ = 0;
     flags_ |= GRIB_ACCESSOR_FLAG_DATA;
 }
 
@@ -204,24 +204,24 @@ int DataG1SecondOrderGeneralExtendedPacking::unpack(double* dvalues, float* fval
 
     if (dvalues) {
         if (!double_dirty_) {
-            if (*len < size_) {
+            if (*len < dsize_) {
                 return GRIB_ARRAY_TOO_SMALL;
             }
-            for (k = 0; k < size_; k++)
+            for (k = 0; k < dsize_; k++)
                 dvalues[k] = dvalues_[k];
-            *len = size_;
+            *len = dsize_;
             return GRIB_SUCCESS;
         }
     }
 
     if (fvalues) {
         if (!float_dirty_) {
-            if (*len < size_) {
+            if (*len < fsize_) {
                 return GRIB_ARRAY_TOO_SMALL;
             }
-            for (k = 0; k < size_; k++)
+            for (k = 0; k < fsize_; k++)
                 fvalues[k] = fvalues_[k];
-            *len = size_;
+            *len = fsize_;
             return GRIB_SUCCESS;
         }
     }
@@ -390,7 +390,7 @@ int DataG1SecondOrderGeneralExtendedPacking::unpack(double* dvalues, float* fval
 
     if (dvalues) {  // double-precision
         if (dvalues_) {
-            if (numberOfValues != size_) {
+            if (numberOfValues != dsize_) {
                 grib_context_free(context_, dvalues_);
                 dvalues_ = (double*)grib_context_malloc_clear(context_, sizeof(double) * numberOfValues);
             }
@@ -405,12 +405,14 @@ int DataG1SecondOrderGeneralExtendedPacking::unpack(double* dvalues, float* fval
             dvalues[i] = (double)(((X[i] * s) + reference_value) * d);
             dvalues_[i] = dvalues[i];
         }
+        // Each cache has its own size and is only valid once it has been filled
+        dsize_ = numberOfValues;
         double_dirty_ = 0;
     }
     else {
         // single-precision
         if (fvalues_) {
-            if (numberOfValues != size_) {
+            if (numberOfValues != fsize_) {
                 grib_context_free(context_, fvalues_);
                 fvalues_ = (float*)grib_context_malloc_clear(context_, sizeof(float) * numberOfValues);
             }
@@ -425,11 +427,11 @@ int DataG1SecondOrderGeneralExtendedPacking::unpack(double* dvalues, float* fval
             fvalues[i] = (float)(((X[i] * s) + reference_value) * d);
             fvalues_[i] = fvalues[i];
         }
+        fsize_ = numberOfValues;
         float_dirty_ = 0;
     }
 
     *len = numberOfValues;
-    size_ = numberOfValues;
 
     grib_context_free(context_, X);
     grib_context_free(context_, groupWidths);
@@ -688,8 +690,8 @@ int DataG1SecondOrderGeneralExtendedPacking::pack_double(const double* val, size
     if ((ret = grib_get_long_internal(handle, optimize_scaling_factor_, &optimize_scaling_factor)) != GRIB_SUCCESS)
         return ret;
 
-    // ECC-1986: Make sure we set the dirty flag after calling get_bits_per_value
-    double_dirty_ = 1;
+    // ECC-1986: Make sure we set the dirty flags after calling get_bits_per_value
+    double_dirty_ = float_dirty_ = 1;
 
     if (optimize_scaling_factor) {
         const int compat_gribex = handle->context->gribex_mode_on && edition_ == 1;
