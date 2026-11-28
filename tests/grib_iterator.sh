@@ -84,7 +84,7 @@ ${tools_dir}/grib_get_data -p scaleFactorOfEarthMajorAxis $input > $tempText
 # ------------------------------------------------------------------------------
 input=$data_dir/reduced_gaussian_sub_area.legacy.grib1
 if [ -f "$input" ]; then
-  if [ "${ECCODES_ECKIT_GEO:-0}" -eq 0 ]; then
+  if [ $ECKIT_GEO_IN_USE -eq 0 ]; then
     ${tools_dir}/grib_get_data $input > $tempText
   else
     set +e
