@@ -1652,6 +1652,12 @@ bool GribToSpec::get(const std::string& name, std::vector<long>& value) const
 
     // gridType=reduced_ll pl is (assumed) regional, otherwise assumed global
     if (name == "pl" && get_string("gridType") != "reduced_ll") {
+        // a Gaussian row has points (as the legacy iterator, of the number of points)
+        if (auto zero = std::find(value.begin(), value.end(), 0); zero != value.end()) {
+            throw eckit::geo::exception::GridError(
+                "Invalid pl array: entry at index=" + std::to_string(zero - value.begin()) + " is zero", Here());
+        }
+
         pl_expand_to_global(value);
     }
 
