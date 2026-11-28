@@ -32,8 +32,8 @@ for f in `echo $files`; do
     # (lon, lat): as WGS84 (EPSG:4326), or on the message figure (eckit::geo)
     ps=`${tools_dir}/grib_get -wcount=1 -p projSourceString $file`
     case $ps in
-      EPSG:4326) [ "${ECCODES_ECKIT_GEO:-0}" -eq 0 ];;
-      "+proj=longlat "*) [ "${ECCODES_ECKIT_GEO:-0}" -ne 0 ];;
+      EPSG:4326) [ $ECKIT_GEO_IN_USE -eq 0 ];;
+      "+proj=longlat "*) [ $ECKIT_GEO_IN_USE -eq 1 ];;
       *) echo "ERROR: File: $file. Invalid proj source string: |$ps|"; exit 1;;
     esac
     ps=`${tools_dir}/grib_get -wcount=1 -p projTargetString $file`
@@ -62,7 +62,7 @@ rm -f $tempText
 
 # Unprojected grids: as WGS84, or on the message figure (eckit::geo)
 longlat="+proj=longlat +datum=WGS84"
-[ "${ECCODES_ECKIT_GEO:-0}" -eq 0 ] || longlat="+proj=longlat +R="
+[ $ECKIT_GEO_IN_USE -eq 0 ] || longlat="+proj=longlat +R="
 ${tools_dir}/grib_get -p projString $grib2_sample > $tempText
 grep -q "$longlat" $tempText
 ${tools_dir}/grib_get -p projString $ECCODES_SAMPLES_PATH/reduced_gg_pl_32_grib2.tmpl > $tempText

@@ -29,7 +29,7 @@ for sample in $ECCODES_SAMPLES_PATH/*.tmpl ${proj_dir}/ifs_samples/*/*.tmpl; do
     if [ `basename $sample` = "gg_sfc_grib2.tmpl" ]; then continue; fi
     # templates of zero grid lengths (invalid grids)
     case `basename $sample` in
-      polar_stereographic_sfc_grib[12].tmpl|polar_stereographic_pl_grib1.tmpl) [ "${ECCODES_ECKIT_GEO:-0}" -eq 0 ] || continue;;
+      polar_stereographic_sfc_grib[12].tmpl|polar_stereographic_pl_grib1.tmpl) [ $ECKIT_GEO_IN_USE -eq 0 ] || continue;;
     esac
 
     set +e
