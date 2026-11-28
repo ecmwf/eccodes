@@ -360,8 +360,6 @@ const char* get_key(const std::string& name, codes_handle* h)
         { "west", "longitudeOfFirstGridPointInDegrees" },
         { "east", "longitudeOfLastGridPointInDegrees_fix_for_global_reduced_grids",
           _or(is("gridType", "reduced_gg"), is("gridType", "reduced_rotated_gg")) },
-        { "east", "longitudeOfLastGridPointInDegrees_fix_for_periodic_regular_grids",
-          _and(_or(is("gridType", "regular_ll"), is("gridType", "rotated_ll")), is("iScansNegatively", 0L)) },
         { "east", "longitudeOfLastGridPointInDegrees" },
 
         { "north", "latitudeOfFirstGridPointInDegrees_fix_for_gaussian_grids",
@@ -741,42 +739,6 @@ ProcessingT<double>* latitudeOfLastGridPointInDegrees_fix_for_gaussian_grids()
         CHECK_CALL(h.get_double("latitudeOfLastGridPointInDegrees", &lat));
 
         lat = gaussian_latitude_snapped(N, lat, eps);
-        return true;
-    });
-}
-
-
-// Longitudes around the globe are periodic, of the exact increment (360/Ni, see grid_increment), so the last longitude is
-// of the first and that increment: the first/last longitudes as encoded (to the angular precision) don't span Ni - 1 exact
-// increments (e.g. 0.042/359.958 of Ni=4320, of increment 0.083 as encoded)
-ProcessingT<double>* longitudeOfLastGridPointInDegrees_fix_for_periodic_regular_grids()
-{
-    return new ProcessingT<double>([](codes_handle* h, double& Lon2) {
-        CHECK_CALL(codes_get_double(h, "longitudeOfLastGridPointInDegrees", &Lon2));
-
-        double Lon1 = 0.;
-        long Ni = 0;
-        CHECK_CALL(codes_get_double(h, "longitudeOfFirstGridPointInDegrees", &Lon1));
-        CHECK_CALL(codes_get_long(h, "Ni", &Ni));
-        if (Ni < 2) {
-            return true;
-        }
-
-        const auto span = eckit::geo::PointLonLat::normalise_angle_to_minimum(Lon2, Lon1) - Lon1;
-
-        double inc = span / static_cast<double>(Ni - 1);
-        if (long given = 0; codes_get_long(h, "iDirectionIncrementGiven", &given) == CODES_SUCCESS && given != 0 &&
-                            codes_is_well_defined(h, "iDirectionIncrementInDegrees")) {
-            CHECK_CALL(codes_get_double(h, "iDirectionIncrementInDegrees", &inc));
-        }
-
-        double eps = 0.;
-        ASSERT(std::unique_ptr<ProcessingT<double>>(angular_precision())->eval(h, eps));
-
-        if (eckit::types::is_approximately_equal(span + inc, 360., 1.5 * eps)) {
-            Lon2 = Lon1 + 360. * static_cast<double>(Ni - 1) / static_cast<double>(Ni);
-        }
-
         return true;
     });
 }
@@ -1745,8 +1707,6 @@ bool GribToSpec::get(const std::string& name, double& value) const
               longitudeOfLastGridPointInDegrees_fix_for_global_reduced_grids() },
             { "iDirectionIncrementInDegrees_fix_for_periodic_regular_grids",
               iDirectionIncrementInDegrees_fix_for_periodic_regular_grids() },
-            { "longitudeOfLastGridPointInDegrees_fix_for_periodic_regular_grids",
-              longitudeOfLastGridPointInDegrees_fix_for_periodic_regular_grids() },
             { "latitudeOfFirstGridPointInDegrees_fix_for_gaussian_grids",
               latitudeOfFirstGridPointInDegrees_fix_for_gaussian_grids() },
             { "latitudeOfLastGridPointInDegrees_fix_for_gaussian_grids",
