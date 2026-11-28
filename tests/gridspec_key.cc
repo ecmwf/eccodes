@@ -72,6 +72,19 @@ CASE("samples")
     }
     EXPECT(names.size() > 100);
 
+    // packings of optional features: without them values can't be encoded anew (setting the gridSpec), as of JPEG
+    auto packing_available = [](const codes_handle* h) {
+        char packing[64] = { 0 };
+        size_t length = sizeof(packing);
+        if (codes_get_string(h, "packingType", packing, &length) != CODES_SUCCESS) {
+            return true;
+        }
+        const std::string p(packing);
+        return (p.find("jpeg") == std::string::npos || codes_is_feature_enabled("JPG") != 0) &&
+               (p.find("ccsds") == std::string::npos || codes_is_feature_enabled("AEC") != 0) &&
+               (p.find("png") == std::string::npos || codes_is_feature_enabled("PNG") != 0);
+    };
+
     size_t failed = 0;
     for (const auto& name : names) {
         auto h = gridspec::sample(name);
@@ -79,6 +92,11 @@ CASE("samples")
 
         if (not_representable.count(name) != 0) {
             failed += spec.rfind("error", 0) == 0 ? 0 : 1;
+            continue;
+        }
+
+        if (!packing_available(h.get())) {
+            std::cout << "sample " << name << ": packing not available, skipped" << std::endl;
             continue;
         }
 
