@@ -46,7 +46,7 @@ set +e
 ${tools_dir}/grib_get_data -L "%.6f %.6f" $tempGrib > $tempOut 2>&1
 status=$?
 set -e
-if [ "${ECCODES_ECKIT_GEO:-0}" -eq 0 ]; then
+if [ $ECKIT_GEO_IN_USE -eq 0 ]; then
     [ $status -ne 0 ]
     grep -q "Only supported for spherical earth" $tempOut
 else
