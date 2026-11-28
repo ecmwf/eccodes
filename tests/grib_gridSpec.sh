@@ -85,7 +85,7 @@ cat >$tempFilt<<EOF
 EOF
 ECCODES_DEBUG=-1 ${tools_dir}/grib_filter -o $tempGrib $tempFilt $infile > $tempText 2>&1
 ${tools_dir}/grib_compare -b shapeOfTheEarth $infile $tempGrib
-grep -q "ECCODES DEBUG grib_set_from_grid_spec: grib_set_values, setting 16 key/value pairs" $tempText
+grep -q "ECCODES DEBUG grib_set_from_grid_spec: grib_set_values, setting 17 key/value pairs" $tempText
 
 
 # Error conditions
