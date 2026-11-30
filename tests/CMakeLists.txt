@@ -220,6 +220,7 @@ if( HAVE_BUILD_TOOLS )
         grib_ecc-2374
         grib_ecc-2382
         grib_ecc-2380
+        grib_sh_zero_padded
     )
 
     # These tests require data downloads
