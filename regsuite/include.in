@@ -151,6 +151,65 @@ if [ $debug -eq 1 ]; then
    set -x
 fi
 
+########### Split tests ##############
+# A long test can be split into parts, which CTest runs in parallel: the directory
+# tests/<name>/ holds the test body <name>.inc and scripts partNN.sh, which set
+# REGSUITE_PART (1..REGSUITE_PARTS) and source the body. The body uses one of:
+REGSUITE_PART=${REGSUITE_PART:-1}
+REGSUITE_PARTS=${REGSUITE_PARTS:-1}
+
+# Print the arguments that belong to this part (every REGSUITE_PARTS-th, starting
+# with number REGSUITE_PART), e.g.  for pid in $(regsuite_part $all_params); do
+regsuite_part()
+{
+    _rp_i=0
+    for _rp_item in "$@"; do
+        _rp_i=$((_rp_i + 1))
+        if [ $(( (_rp_i - REGSUITE_PART) % REGSUITE_PARTS )) -eq 0 ]; then
+            echo "$_rp_item"
+        fi
+    done
+}
+
+# Count one item. Succeeds if the item belongs to this part, e.g.
+#   check() { regsuite_next || return 0; ... }
+_rp_count=0
+regsuite_next()
+{
+    _rp_count=$((_rp_count + 1))
+    [ $(( (_rp_count - REGSUITE_PART) % REGSUITE_PARTS )) -eq 0 ]
+}
+
+# Provide the ecCodes test data tarball as ./data. It is downloaded and unpacked
+# only once and shared by all tests (remove @REGSUITE_CACHE_DIR@ to refresh it).
+# Do not modify the files under ./data.
+regsuite_test_data_tarball()
+{
+    _td_url=https://sites.ecmwf.int/repository/eccodes/test-data/eccodes_test_data.tar.gz
+    _td_dir=@REGSUITE_CACHE_DIR@/eccodes_test_data
+    mkdir -p @REGSUITE_CACHE_DIR@
+    (
+        set -e
+        flock 9
+        if [ ! -f $_td_dir/.complete ]; then
+            rm -rf $_td_dir $_td_dir.tmp
+            mkdir -p $_td_dir.tmp
+            cd $_td_dir.tmp
+            wget --tries=3 --timeout=30 -nv -q $_td_url
+            tar zxf eccodes_test_data.tar.gz > /dev/null 2>&1
+            rm -f eccodes_test_data.tar.gz
+            touch .complete
+            cd ..
+            mv $_td_dir.tmp $_td_dir
+        fi
+    ) 9> $_td_dir.lock
+    if [ ! -f $_td_dir/.complete ]; then
+        echo "ERROR: could not download and unpack $_td_url"
+        exit 1
+    fi
+    ln -sfn $_td_dir/data data
+}
+
 ########### Utility functions ##############
 check_definitions_in_install_dir()
 {

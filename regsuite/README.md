@@ -85,5 +85,34 @@ generate a template. The script sources `./include`, which provides:
 * `PYTHON_EXEC`, `CC`, `ECCODES_CFLAGS`, `ECCODES_LIBS`, `FC`, `ECCODES_FFLAGS`, `ECCODES_FLIBS`
 * helper functions such as `grib_check_key_equals` and `regsuite_skip`
 
+### Long tests: split into parts
+
+A long test can be split into parts that CTest runs in parallel. The test
+`tests/<name>/` is a directory with:
+
+* `<name>.inc`: the test body. Its main loop runs only over the items of the
+  current part, `for pid in $(regsuite_part $all_params); do`, or a function
+  skips the other items with `regsuite_next || return 0`.
+* `part01.sh` ... `partNN.sh`: one CTest test each, `eccodes_regsuite_<name>_partNN`.
+  They set `REGSUITE_PART` and `REGSUITE_PARTS` and source the body:
+
+```sh
+#!/bin/sh
+
+# DESCRIPTION: ... (part 3 of 16)
+# REQUIRES: ...
+
+REGSUITE_PART=3
+REGSUITE_PARTS=16
+. ./<name>/<name>.inc
+```
+
+The `DESCRIPTION`, `REQUIRES` and `DISABLED` lines must be in the part scripts.
+Run all parts of a test with `ctest -L regsuite -R <name>_part`.
+
+Tests that need the ecCodes test data tarball call `regsuite_test_data_tarball`.
+It downloads and unpacks the tarball once into `<build>/regsuite/cache`
+(shared by all tests, protected by `flock`) and links it as `./data`.
+
 New test data goes into `$ECCODES_REGSUITE_ROOT/DATA/<TEST-ID>`, and reference
 files into `$ECCODES_REGSUITE_ROOT/REF/<TEST-ID>`.
