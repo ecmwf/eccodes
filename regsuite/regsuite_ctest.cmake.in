@@ -1,0 +1,52 @@
+# Generated from regsuite/regsuite_ctest.cmake.in. Evaluated by CTest at test time.
+#
+# The regression tests are opt-in: they are only registered when the CTest label
+# filter (-L / --label-regex) selects one of their labels ("regsuite", "performance"),
+# e.g. "ctest -L regsuite".
+# A plain "ctest" does not see them. Where the command line of ctest cannot be read
+# (no /proc), set the environment variable ECCODES_REGSUITE=1 instead.
+
+set( _regsuite_selected FALSE )
+if( "$ENV{ECCODES_REGSUITE}" STREQUAL "1" )
+    set( _regsuite_selected TRUE )
+elseif( EXISTS "/proc/self/cmdline" )
+    # NUL-separated arguments of the running ctest
+    file( STRINGS "/proc/self/cmdline" _regsuite_args )
+    set( _regsuite_next_is_label FALSE )
+    foreach( _arg IN LISTS _regsuite_args )
+        set( _regex "" )
+        if( _regsuite_next_is_label )
+            set( _regex "${_arg}" )
+            set( _regsuite_next_is_label FALSE )
+        elseif( _arg STREQUAL "-L" OR _arg STREQUAL "--label-regex" )
+            set( _regsuite_next_is_label TRUE )
+        elseif( _arg MATCHES "^--label-regex=(.+)$" )
+            set( _regex "${CMAKE_MATCH_1}" )
+        endif()
+        if( NOT _regex STREQUAL "" )
+            foreach( _label regsuite performance )
+                if( "${_label}" MATCHES "${_regex}" )
+                    set( _regsuite_selected TRUE )
+                endif()
+            endforeach()
+        endif()
+    endforeach()
+endif()
+
+if( _regsuite_selected )
+    set( _regsuite_root "$ENV{ECCODES_REGSUITE_ROOT}" )
+    if( _regsuite_root STREQUAL "" )
+        set( _regsuite_reason "environment variable ECCODES_REGSUITE_ROOT is not set" )
+    elseif( NOT IS_DIRECTORY "${_regsuite_root}/DATA" OR NOT IS_DIRECTORY "${_regsuite_root}/REF" )
+        set( _regsuite_reason "ECCODES_REGSUITE_ROOT=${_regsuite_root} must contain the directories DATA and REF" )
+    endif()
+
+    if( DEFINED _regsuite_reason )
+        # Do not run any regression test. Register one test that reports why.
+        message( WARNING "ecCodes regression tests not run: ${_regsuite_reason}" )
+        add_test( eccodes_regsuite_data "@REGSUITE_RUNNER@" "--check" )
+        set_tests_properties( eccodes_regsuite_data PROPERTIES LABELS "regsuite" SKIP_RETURN_CODE 77 )
+    else()
+        include( "@CMAKE_CURRENT_BINARY_DIR@/regsuite_tests.cmake" )
+    endif()
+endif()

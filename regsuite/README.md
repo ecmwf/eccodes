@@ -1,0 +1,89 @@
+# ecCodes regression test suite
+
+Extended regression tests for ecCodes. They need external test data and
+some extra tools, so they are not part of the default `ctest` run.
+
+## Running
+
+```sh
+export ECCODES_REGSUITE_ROOT=/path/to/regression   # must contain DATA and REF
+cd /path/to/build
+ctest -L regsuite -j 32                    # all regression tests
+ctest -L regsuite -R ecc-1008              # selected tests
+ctest -L performance                       # only the performance tests
+ctest -L regsuite -LE performance -j 32    # everything except the performance tests
+```
+
+The tests are registered only when the CTest label filter (`-L`/`--label-regex`)
+selects `regsuite` or `performance`. A plain `ctest` neither runs nor lists them.
+CTest reads the label filter from `/proc/self/cmdline`. On systems without `/proc`,
+set `ECCODES_REGSUITE=1` to register the tests.
+
+If `ECCODES_REGSUITE_ROOT` is not set, or it has no `DATA` or `REF` directory,
+none of the regression tests is run. Only the test `eccodes_regsuite_data` is
+registered, and CTest reports it as skipped with the reason.
+
+The tests run against the build tree: the tools in `<build>/bin`, the library
+in `<build>/lib`, and the definitions and samples in `<build>/share/eccodes`.
+
+Labels:
+
+* `regsuite`: all regression tests
+* `performance`: the `PERFORMANCE-*` tests, which also have the `regsuite` label.
+  They run with `RUN_SERIAL`, because their time limits only hold on a machine
+  that is otherwise idle.
+
+Environment variables:
+
+| Variable                         | Meaning                                                           |
+|----------------------------------|-------------------------------------------------------------------|
+| `ECCODES_REGSUITE_ROOT`          | Test data root with `DATA` and `REF` (required)                   |
+| `ECCODES_REGSUITE_PYTHON`        | Python interpreter with the `eccodes` module (default: Python found by CMake) |
+| `ECCODES_REGSUITE_DEBUG=1`       | Trace the test scripts (`set -x`)                                 |
+| `ECCODES_REGSUITE_RUN_DISABLED=1`| Also run the tests marked `# DISABLED:`                           |
+| `ECCODES_TEST_WITH_VALGRIND=1`   | Run the ecCodes tools under valgrind                              |
+| `ECCODES_REGSUITE=1`             | Register the tests even without a matching `-L` filter            |
+
+## Skipped tests
+
+A test is reported as skipped (exit code 77, `SKIP_RETURN_CODE`) when a tool or
+an ecCodes feature that it needs is missing. The reason is in the test output,
+for example `ctest -L regsuite -R grib_netcdf-cmp -V`, or in
+`Testing/Temporary/LastTest.log`:
+
+    SKIPPED: grib_netcdf-cmp.sh: required tool 'nccmp' not found in PATH
+
+The requirements of a test are declared in its script:
+
+```sh
+# REQUIRES: python netcdf nccmp
+```
+
+| Requirement | Checked by `regsuite_run.sh`                                              |
+|-------------|---------------------------------------------------------------------------|
+| `python`    | `$ECCODES_REGSUITE_PYTHON` imports `eccodes` and loads the library of this build tree |
+| `netcdf`    | ecCodes was built with `ENABLE_NETCDF` (`grib_to_netcdf`)                  |
+| `jpeg`, `png`, `aec`, `fortran`, `threads` | the matching ecCodes build option is enabled |
+| `valgrind`  | `valgrind` exists and works (on Arch Linux it needs `DEBUGINFOD_URLS` for the glibc debug info) |
+| `installed` | the compiled-in definitions path exists, i.e. ecCodes was installed (`cmake --install`) |
+| `network`   | `wget` exists and `https://sites.ecmwf.int` can be reached                |
+| any other   | an executable of that name is in `PATH` (e.g. `cdo`, `numdiff`, `nccmp`, `ncdump`, `valgrind`, `mars`, `bc`) |
+
+A test script can also skip itself with `regsuite_skip "reason"`.
+A test with the line `# DISABLED: <reason>` is always skipped.
+
+## Adding a test
+
+Add an executable script `tests/<name>.sh`. Each script is one CTest test,
+named `eccodes_regsuite_<name>`. Use `regsuite/create_regression_test.sh` to
+generate a template. The script sources `./include`, which provides:
+
+* `tools_dir`, `samples_dir`, `defs_dir`: tools, samples and definitions of the build
+* `data_dir`, `ref_dir`: `$ECCODES_REGSUITE_ROOT/DATA` and `$ECCODES_REGSUITE_ROOT/REF`
+* `TMPDIR`: a scratch directory for this test (`<build>/regsuite/scratch/<name>`),
+  which is removed if the test passes
+* `PYTHON_EXEC`, `CC`, `ECCODES_CFLAGS`, `ECCODES_LIBS`, `FC`, `ECCODES_FFLAGS`, `ECCODES_FLIBS`
+* helper functions such as `grib_check_key_equals` and `regsuite_skip`
+
+New test data goes into `$ECCODES_REGSUITE_ROOT/DATA/<TEST-ID>`, and reference
+files into `$ECCODES_REGSUITE_ROOT/REF/<TEST-ID>`.

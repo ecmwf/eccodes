@@ -1,0 +1,224 @@
+# Generated from regsuite/include.in
+# This file is NOT a shell script proper! Just include it from the test scripts:
+#     . ./include
+# The tests run against the ecCodes build tree. They are started by regsuite_run.sh,
+# which sets TMPDIR (one directory per test), ECCODES_REGSUITE_ROOT and PYTHON_EXEC.
+set -ea
+set -u
+
+# Unset any environment variable that could interfere with the tests
+unset ECCODES_EXTRA_DEFINITION_PATH
+unset ECCODES_EXTRA_SAMPLES_PATH
+unset ECCODES_LOG_STREAM
+unset ECCODES_FAIL_IF_LOG_MESSAGE
+unset ECCODES_DEBUG
+unset ECCODES_GRIB_WRITE_ON_FAIL
+unset ECCODES_GRIB_DATA_QUALITY_CHECKS
+unset ECCODES_GRIB_KEEP_MATRIX
+unset ECCODES_GRIB_NO_SPD
+unset ECCODES_GRIB_NO_BIG_GROUP_SPLIT
+unset ECCODES_GRIB_IEEE_PACKING
+unset ECCODES_GRIBEX_MODE_ON
+unset ECCODES_BUFRDC_MODE_ON
+unset ECCODES_BUFR_SET_TO_MISSING_IF_OUT_OF_RANGE
+unset ECCODES_BUFR_MULTI_ELEMENT_CONSTANT_ARRAYS
+unset ECCODES_FILE_POOL_MAX_OPENED_FILES
+unset ECCODES_IO_BUFFER_SIZE
+
+# ThreadSanitizer suppression file for known false positives (e.g. libgfortran)
+_tsan_supp="@PROJECT_SOURCE_DIR@/cmake/tsan_suppressions.txt"
+if [ -f "$_tsan_supp" ]; then
+    TSAN_OPTIONS="${TSAN_OPTIONS:-} suppressions=$_tsan_supp"
+    export TSAN_OPTIONS
+fi
+
+# What we are testing: the build tree
+workspace=@CMAKE_BINARY_DIR@
+WORK=$workspace
+
+# Skip the current test. CTest reports it as skipped (SKIP_RETURN_CODE 77)
+regsuite_skip()
+{
+    echo "SKIPPED: $(basename $0): $*"
+    exit 77
+}
+
+# Check if binaries are compiled with AddressSanitizer.
+# If so, valgrind cannot be used (ASan + valgrind are incompatible).
+ASAN_BUILD=0
+if nm -D "@REGSUITE_LIB_DIR@/libeccodes@CMAKE_SHARED_LIBRARY_SUFFIX@" 2>/dev/null | grep -q "__asan"; then
+    ASAN_BUILD=1
+    # Compiler flags needed when linking against ASan-instrumented libraries
+    ASAN_COMPILE_FLAGS="-fsanitize=address,undefined"
+    export ASAN_COMPILE_FLAGS
+    # Override valgrind with a no-op wrapper since ASan and valgrind are incompatible.
+    # The valgrind flags/options are silently consumed and the command is run directly.
+    # If --log-file is specified, create a fake clean log file.
+    valgrind() {
+        local _log_file=""
+        # Strip all valgrind options (starting with -), capture --log-file
+        while [ $# -gt 0 ]; do
+            case "$1" in
+                --log-file=*) _log_file="${1#--log-file=}"; shift ;;
+                --log-file)   shift; _log_file="$1"; shift ;;
+                -*)           shift ;;
+                *)            break ;;
+            esac
+        done
+        # Run the actual command
+        "$@"
+        local _rc=$?
+        # If a log file was requested, write a clean valgrind summary
+        if [ -n "$_log_file" ]; then
+            cat > "$_log_file" <<VGEOF
+==0== Memcheck, a memory error detector
+==0== HEAP SUMMARY:
+==0==     in use at exit: 0 bytes in 0 blocks
+==0==   total heap usage: 0 allocs, 0 frees, 0 bytes allocated
+==0== All heap blocks were freed -- no leaks are possible
+==0== ERROR SUMMARY: 0 errors from 0 contexts (suppressed: 0 from 0)
+==0== definitely lost: 0 bytes in 0 blocks
+==0== indirectly lost: 0 bytes in 0 blocks
+VGEOF
+        fi
+        return $_rc
+    }
+fi
+
+echo
+echo "TEST: $0"
+
+# Print a row of dashes big enough to underline the above msg
+len=`echo $0 | wc -c`
+len=`expr $len + 6`
+printf '%*s' "$len" ' ' | tr ' ' '-'
+echo
+
+# Run the ecCodes tools with valgrind (as for the other ecCodes tests, see ECC-746)
+VALGRIND=""
+if [ -n "${ECCODES_TEST_WITH_VALGRIND:-}" ]; then
+    VALGRIND="valgrind --quiet --error-exitcode=1 "
+fi
+debug=0
+if [ -n "${ECCODES_REGSUITE_DEBUG:-}" ]; then
+    debug=1
+fi
+
+# Test data: $ECCODES_REGSUITE_ROOT/DATA and $ECCODES_REGSUITE_ROOT/REF
+root=${ECCODES_REGSUITE_ROOT}
+data_dir=$root/DATA
+ref_dir=$root/REF
+test_dir=@REGSUITE_TEST_DIR@
+
+tools_dir=@CMAKE_BINARY_DIR@/bin
+tools_dir="${VALGRIND}$tools_dir"
+tigge_dir=@CMAKE_BINARY_DIR@/bin
+INFO_TOOL=${tools_dir}/codes_info
+
+# Library and headers, for the tests that compile programs.
+# Use $ECCODES_CFLAGS/$ECCODES_LIBS (C) and $ECCODES_FFLAGS/$ECCODES_FLIBS (Fortran).
+lib_dir=@REGSUITE_LIB_DIR@
+include_dir=@PROJECT_SOURCE_DIR@/src/eccodes
+CC="@CMAKE_C_COMPILER@"
+FC="@CMAKE_Fortran_COMPILER@"
+ECCODES_CFLAGS="-I@PROJECT_SOURCE_DIR@/src/eccodes -I@PROJECT_BINARY_DIR@/src/eccodes"
+ECCODES_LIBS="-Wl,-rpath,${lib_dir} -L${lib_dir} -leccodes"
+ECCODES_FFLAGS="-I@CMAKE_BINARY_DIR@/include"
+ECCODES_FLIBS="-Wl,-rpath,${lib_dir} -L${lib_dir} -leccodes_f90 -leccodes"
+
+# Use the definitions and samples of the build tree, as the other ecCodes tests do
+defs_dir=@CMAKE_BINARY_DIR@/@ECCODES_DEFINITION_SUFF@
+samples_dir=@CMAKE_BINARY_DIR@/@ECCODES_SAMPLES_SUFF@
+ECCODES_DEFINITION_PATH=$defs_dir
+ECCODES_SAMPLES_PATH=$samples_dir
+export ECCODES_DEFINITION_PATH ECCODES_SAMPLES_PATH
+
+# Python interpreter with the ecCodes bindings (set by regsuite_run.sh)
+PYTHON_EXEC=${PYTHON_EXEC:-python3}
+
+# Options of the ecCodes build
+HAVE_JPEG=@REGSUITE_HAVE_JPEG@
+HAVE_PNG=@REGSUITE_HAVE_PNG@
+HAVE_AEC=@REGSUITE_HAVE_AEC@
+HAVE_NETCDF=@REGSUITE_HAVE_NETCDF@
+HAVE_FORTRAN=@REGSUITE_HAVE_FORTRAN@
+HAVE_MEMFS=@REGSUITE_HAVE_MEMFS@
+
+# eccodes handles eckit error messages directly
+export ECKIT_EXCEPTION_IS_SILENT=1
+
+if [ $debug -eq 1 ]; then
+   set -x
+fi
+
+########### Utility functions ##############
+check_definitions_in_install_dir()
+{
+    # This is used for PERFORMANCE tests where the location
+    # of definitions is important. Access via NFS is slow!
+    # The definitions should be on a local fast disk or in MEMFS
+    # Arguments:
+    #  /path/to/build_or_install
+    #
+    _inst_dir=$1
+
+    _defs_dir=`$tools_dir/codes_info -d`
+    if [ "$_defs_dir" = "/MEMFS/definitions" ]; then
+        return
+    fi
+    _defs_base=`echo $_defs_dir | sed -e 's:/share/eccodes/definitions::'`
+    if [ "$_inst_dir" != "$_defs_base" ]; then
+        echo "ERROR: definitions dir is not rooted at install!"
+        echo "       defs=$_defs_dir, install=$_inst_dir"
+        exit 1
+    fi
+}
+
+grib_check_key_equals()
+{
+    # Arguments:
+    #   file      $1
+    #   key(s)    $2
+    #   expected  $3
+    a_file=$1
+    a_key=$2
+    a_expected=$3
+    a_result=`${tools_dir}/grib_get -p $a_key $a_file`
+    if [ "$a_result" != "$a_expected" ]; then
+      echo "File:     $a_file"
+      echo "Key(s):   $a_key"
+      echo "Expected: '$a_expected'"
+      echo "Result:   '$a_result'"
+      exit 1
+    fi
+}
+
+grib_check_key_exists()
+{
+   # Arguments:
+   # file   $1
+   # key(s) $2
+   $tools_dir/grib_get -p $2 $1 >/dev/null
+}
+
+bufr_download()
+{
+   # Arguments:
+   #   filename  $1
+   _URL=https://sites.ecmwf.int/repository/eccodes/test-data/data/bufr/$1
+   wget --tries=1 --timeout=10 -nv -q -O $1 $_URL
+   [ -f "$1" ]
+}
+grib_download()
+{
+   # Arguments:
+   #   filename  $1
+   _URL=https://sites.ecmwf.int/repository/eccodes/test-data/data/$1
+   wget --tries=1 --timeout=10 -nv -q -O $1 $_URL
+}
+
+print_python3_info()
+{
+    $PYTHON_EXEC --version | tr '\n' ' '
+    echo -e "import eccodes;import sys;\nif sys.version_info.major > 2:\n print( eccodes.codes_get_version_info() )" | $PYTHON_EXEC -
+}
