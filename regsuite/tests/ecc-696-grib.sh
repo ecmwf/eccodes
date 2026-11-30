@@ -16,7 +16,7 @@ tempLog=$TMPDIR/temp.test.${my_ID}.log
 
 input=$my_data/G2.grib2
 set +e
-valgrind --error-exitcode=1 --log-file=$tempLog ${tools_dir}/grib_get_data $input >/dev/null 2>&1 
+valgrind --error-exitcode=1 --log-file=$tempLog ${tools_dir}/grib_get_data $input >/dev/null 2>&1
 status=$?
 set -e
 #echo "status = $status"

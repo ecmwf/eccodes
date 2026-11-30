@@ -34,4 +34,3 @@ $tools_dir/grib_set -s shortName=10fg3 $temp1 $temp2
 grib_check_key_equals $temp2 "paramId,lengthOfTimeRange" "228028 3"
 
 rm -f $temp1 $temp2
-

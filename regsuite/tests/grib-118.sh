@@ -14,12 +14,12 @@ testg()
     lname=$3
     units=$4
     editn=$5
-    
+
     sample=$samples_dir/GRIB${editn}.tmpl
     $tools_dir/grib_set -s paramId=$parid $sample $temp
     result=`$tools_dir/grib_get -p paramId,shortName,units,name $temp`
     [ "$result" = "$parid $sname $units $lname" ]
-    
+
     $tools_dir/grib_set -s shortName=$sname $sample $temp
     result=`$tools_dir/grib_get -p paramId,shortName,units,name $temp`
     [ "$result" = "$parid $sname $units $lname" ]

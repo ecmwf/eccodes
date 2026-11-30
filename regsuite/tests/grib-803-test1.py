@@ -21,4 +21,3 @@ else:
     print("BAD:  file %s is opened :(" % str(grib_file))
     print("*********************************************")
     sys.exit(os.EX_SOFTWARE)
-

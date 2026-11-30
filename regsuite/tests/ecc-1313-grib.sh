@@ -25,7 +25,7 @@ g2_hydro()
     paramID=$1
     stepType=$2
     expected=$3
-    
+
     $tools_dir/grib_set -s stepType=$stepType,paramId=$paramID $sampleH $temp
     paramId=`$tools_dir/grib_get -M -p $KEYS $temp`
     [ "$paramId" = "$expected" ]
@@ -40,7 +40,7 @@ g2_wmo()
     paramID=$1
     stepType=$2
     expected=$3
-    
+
     $tools_dir/grib_set -s stepType=$stepType,paramId=$paramID $sample2 $temp
     paramId=`$tools_dir/grib_get -M -p $KEYS $temp`
     [ "$paramId" = "$expected" ]
@@ -79,4 +79,3 @@ g2_wmo 260475 instant  'smr kg m**-2 s**-1 Snow melt rate'
 
 
 rm -f $temp $sampleH
-

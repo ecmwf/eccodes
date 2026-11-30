@@ -22,15 +22,15 @@ do_switch()
    stepType1=$3
    stepType2=$4
    input=$5
-   
+
    # Change the input GRIB to have the given PDTN. Then check its stepType is as expected
    $tools_dir/grib_set -s productDefinitionTemplateNumber=$pdtn1 $input $temp1 2>/dev/null
    result=`$tools_dir/grib_get -p stepType $temp1`
    [ "$result" = "$stepType1" ]
-   
+
    # Change stepType
    $tools_dir/grib_set -s stepType=$stepType2 $temp1 $temp2 2>/dev/null
-   
+
    # Now PDTN should have changed too
    result=`$tools_dir/grib_get -p productDefinitionTemplateNumber $temp2`
    [ "$result" = "$pdtn2" ]

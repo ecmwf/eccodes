@@ -45,7 +45,7 @@ if( _regsuite_selected )
         # Do not run any regression test. Register one test that reports why.
         message( WARNING "ecCodes regression tests not run: ${_regsuite_reason}" )
         add_test( eccodes_regsuite_data "@REGSUITE_RUNNER@" "--check" )
-        set_tests_properties( eccodes_regsuite_data PROPERTIES LABELS "regsuite" SKIP_RETURN_CODE 77 )
+        set_tests_properties( eccodes_regsuite_data PROPERTIES LABELS "regsuite;performance" SKIP_RETURN_CODE 77 )
     else()
         include( "@CMAKE_CURRENT_BINARY_DIR@/regsuite_tests.cmake" )
     endif()

@@ -20,7 +20,7 @@ for f in *.data; do
    base=`echo $f | sed -e "s/\.data$//"`
    the_sample=${samples_dir}/$base
    [ -f "$the_sample" ]
-   
+
    ${tools_dir}/grib_get_data $the_sample > $temp
    # realpath $f
    diff $f $temp  >/dev/null

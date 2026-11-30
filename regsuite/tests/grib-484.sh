@@ -27,4 +27,3 @@ ${tools_dir}/grib_ls -l $POINT $grib2file | grep -v ' messages in ' > $temp
 diff $my_ref/133_201402191200_91.grib2.ref  $temp >/dev/null
 
 rm -f $temp
-

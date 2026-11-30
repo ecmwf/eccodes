@@ -28,7 +28,7 @@ f=${data_dir}/bufr/syno_multi.bufr
 
 REDIRECT=/dev/null
 
-#The input ($f) and output ($fBufrTmp) are hardcoded in the f90 example!!! 
+#The input ($f) and output ($fBufrTmp) are hardcoded in the f90 example!!!
 $PYTHON_EXEC py_bufr_set_keys.py $fBufrTmp > $REDIRECT
 
 #Compare modified to the original

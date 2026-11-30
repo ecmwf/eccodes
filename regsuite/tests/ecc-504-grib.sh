@@ -25,7 +25,7 @@ g1_local()
    $tools_dir/grib_set -s paramId=$paramID $sample1 $temp
    info=`$tools_dir/grib_get -p $KEYS $temp`
    [ "$info" = "$expected" ]
-   
+
    t2v=`echo $paramID | cut -c 1-3`
    iop=`echo $paramID | cut -c 4-6`
    $tools_dir/grib_set -s table2Version=$t2v,indicatorOfParameter=$iop $sample1 $temp

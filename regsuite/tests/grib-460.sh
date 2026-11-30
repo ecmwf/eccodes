@@ -20,7 +20,7 @@ convert()
 {
    input=$1
    output=$2
-   
+
    temp2=$TMPDIR/temp2.$this_test.grib1
    $tools_dir/grib_set -s deleteLocalDefinition=1 $input $temp1
    $tools_dir/grib_set -s setLocalDefinition=1    $temp1 $temp2

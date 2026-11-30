@@ -75,7 +75,7 @@ for g in $gribs; do
   ${tools_dir}/grib_filter $get_filter  $boustr_grib > $set_filter
   # Apply the filter to the original grib to create a new grib (encoding)
   ${tools_dir}/grib_filter -o $tempGrib $set_filter $boustr_grib
-  
+
   # Compare the data in the two
   ${tools_dir}/grib_get_data -mXXX  $boustr_grib  > $temp1
   ${tools_dir}/grib_get_data -mXXX  $tempGrib     > $temp2
@@ -91,7 +91,7 @@ rm -f $temp1 $temp2 $tempGrib $get_filter $set_filter
 #    boustr_grib="${my_data}/$type/$basename.$type.msg$m.GB"
 #    cmp_data $simple_grib $boustr_grib
 # done
-# 
+#
 # type=NON_LOCAL_DYN_BOUST
 # for m in 02 28 29; do
 #    basename=HATA90_ARPM_250000.e0
@@ -99,28 +99,28 @@ rm -f $temp1 $temp2 $tempGrib $get_filter $set_filter
 #    boustr_grib="${my_data}/$type/$basename.$type.msg$m.GB"
 #    cmp_data $simple_grib $boustr_grib
 # done
-# 
+#
 # for m in 02 36 37 38 39 40; do
 #    basename=HATB90_ARPM_250000.e6
 #    simple_grib="${my_data}/SIMPLE/$basename.msg$m.GB"
 #    boustr_grib="${my_data}/$type/$basename.$type.msg$m.GB"
 #    cmp_data $simple_grib $boustr_grib
 # done
-# 
+#
 # for m in 02; do
 #    basename=HATC90_ARPM_250000.e12
 #    simple_grib="${my_data}/SIMPLE/$basename.msg$m.GB"
 #    boustr_grib="${my_data}/$type/$basename.$type.msg$m.GB"
 #    cmp_data $simple_grib $boustr_grib
 # done
-# 
+#
 # for m in 36 37 38 39 40; do
 #    basename=HATD90_ARPM_250000.e18
 #    simple_grib="${my_data}/SIMPLE/$basename.msg$m.GB"
 #    boustr_grib="${my_data}/$type/$basename.$type.msg$m.GB"
 #    cmp_data $simple_grib $boustr_grib
 # done
-# 
+#
 # type=GEN_EXT_BOUST
 # for m in 02; do
 #    basename=HATA90_ARPM_250000.e0

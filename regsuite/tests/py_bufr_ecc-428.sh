@@ -27,7 +27,7 @@ rm -f $fTmp
 
 REDIRECT=/dev/null
 
-# Input has 15 subsets 
+# Input has 15 subsets
 f=${data_dir}/bufr/airs_57.bufr
 $PYTHON_EXEC py_bufr_ecc-428.py $f default
 $PYTHON_EXEC py_bufr_ecc-428.py $f single_element_constant_arrays

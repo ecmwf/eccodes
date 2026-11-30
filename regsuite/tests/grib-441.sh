@@ -39,7 +39,7 @@ compare_expected_with_actual "10 2 0" "`$tools_dir/grib_get -p discipline,parame
 
 $tools_dir/grib_set -s paramId=$PID $sample_s2s $temp
 compare_expected_with_actual "$EXPECT" "`$tools_dir/grib_get -p paramId,shortName,units,name $temp`"
-compare_expected_with_actual "10 2 0" "`$tools_dir/grib_get -p discipline,parameterCategory,parameterNumber $temp`" 
+compare_expected_with_actual "10 2 0" "`$tools_dir/grib_get -p discipline,parameterCategory,parameterNumber $temp`"
 
 
 # Sea surface temp
@@ -177,10 +177,10 @@ compare_expected_with_actual "0 19 19" "`$tools_dir/grib_get -p discipline,param
 PID=43
 EXPECT="$PID slt (Code table 4.213) Soil type"
 $tools_dir/grib_set -s discipline=2,parameterCategory=3,parameterNumber=0 $sample_s2s $temp
-compare_expected_with_actual "$EXPECT" "`$tools_dir/grib_get -p paramId,shortName,units,name $temp`" 
+compare_expected_with_actual "$EXPECT" "`$tools_dir/grib_get -p paramId,shortName,units,name $temp`"
 
 $tools_dir/grib_set -s discipline=2,parameterCategory=3,parameterNumber=0 $sample_ecmf $temp
-compare_expected_with_actual "$EXPECT" "`$tools_dir/grib_get -p paramId,shortName,units,name $temp`" 
+compare_expected_with_actual "$EXPECT" "`$tools_dir/grib_get -p paramId,shortName,units,name $temp`"
 
 $tools_dir/grib_set -s paramId=$PID $sample_s2s $temp
 compare_expected_with_actual "$EXPECT" "`$tools_dir/grib_get -p paramId,shortName,units,name $temp`"
@@ -268,7 +268,7 @@ KEYS3="scaleFactorOfFirstFixedSurface=0,scaledValueOfFirstFixedSurface=0"
 KEYS4="scaleFactorOfSecondFixedSurface=1,scaledValueOfSecondFixedSurface=2"
 
 $tools_dir/grib_set -s $KEYS1,$KEYS2,$KEYS3,$KEYS4 $sample_s2s $temp
-compare_expected_with_actual "$PID sm20 kg m**-3 Soil moisture top 20 cm" "`$tools_dir/grib_get -p paramId,shortName,units,name $temp`" 
+compare_expected_with_actual "$PID sm20 kg m**-3 Soil moisture top 20 cm" "`$tools_dir/grib_get -p paramId,shortName,units,name $temp`"
 
 $tools_dir/grib_set -s paramId=$PID $sample_s2s $temp
 res=`$tools_dir/grib_get -p paramId,shortName,units,name $temp`

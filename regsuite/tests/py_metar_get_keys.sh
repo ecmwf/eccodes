@@ -36,7 +36,7 @@ rm -f $fTmp
 REDIRECT=/dev/null
 
 # Write the key values into a file
-$PYTHON_EXEC py_metar_get_keys.py 
+$PYTHON_EXEC py_metar_get_keys.py
 $PYTHON_EXEC py_metar_get_keys.py 2> $REDIRECT > $fTmp
 
 # Check the results

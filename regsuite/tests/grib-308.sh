@@ -20,4 +20,3 @@ result=`${tools_dir}/grib_filter $temp_filter $samples_dir/GRIB1.tmpl`
 [ "$result" = "edition=001, level=  500" ]
 
 rm -f $temp_filter
-

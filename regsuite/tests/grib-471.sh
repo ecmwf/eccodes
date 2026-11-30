@@ -22,35 +22,35 @@ testp()
 {
    paramID=$1
    expected=$2
-   
+
    # First test with ECMWF sample grib
    $tools_dir/grib_set -s paramId=$paramID $sample $temp
    paramId=`$tools_dir/grib_get -p $KEYS $temp`
    [ "$paramId" = "$expected" ]
-   
+
    # Now change the centre so it's not ecmwf
    $tools_dir/grib_set -s centre=250 $sample $sample2
    $tools_dir/grib_set -s paramId=$paramID $sample2 $temp
    paramId=`$tools_dir/grib_get -p $KEYS $temp`
    [ "$paramId" = "$expected" ]
-   
+
 }
 test_accum()
 {
    paramID=$1
    expected=$2
-   
+
    # First test with ECMWF sample grib
    $tools_dir/grib_set -s stepType=accum,paramId=$paramID $sample $temp
    paramId=`$tools_dir/grib_get -p $KEYS $temp`
    [ "$paramId" = "$expected" ]
-   
+
    # Now change the centre so it's not ecmwf
    $tools_dir/grib_set -s centre=250 $sample $sample2
    $tools_dir/grib_set -s stepType=accum,paramId=$paramID $sample2 $temp
    paramId=`$tools_dir/grib_get -p $KEYS $temp`
    [ "$paramId" = "$expected" ]
-   
+
 }
 
 testp 129  "129 z m**2 s**-2 Geopotential"

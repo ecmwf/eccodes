@@ -18,7 +18,7 @@ sample2=$samples_dir/GRIB2.tmpl
 
 #    151219 # Sea surface practical salinity
 #    151225 # Ocean mixed layer thickness defined by sigma theta 0.01 kg/m3
-# 
+#
 #    151163 # Depth of 20C isotherm                 //// local g2   ECC-879
 #    151127 # Mean sea water temperature in the upper 300 m  /// OK
 #    151175 # Average salinity in the upper 300m    //// local g2   ECC-879

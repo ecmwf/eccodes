@@ -21,7 +21,7 @@ g2_wmo()
     paramID=$1
     stepType=$2
     expected=$3
-    
+
     if [ $stepType = "average" ]; then
         $tools_dir/grib_set -s centre=255,stepType=avg,paramId=$paramID $sample2 $temp
     else
@@ -32,7 +32,7 @@ g2_wmo()
 
     result=`$tools_dir/grib_get -p discipline $temp`
     [ "$result" = "10" ]
-    
+
     result=`$tools_dir/grib_get -p levtype $temp`
     [ "$result" = "o2d" -o "$result" = "o3d" ]
 }

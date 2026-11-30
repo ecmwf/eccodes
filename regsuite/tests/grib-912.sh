@@ -29,7 +29,7 @@ g1_g2_local()
    $tools_dir/grib_set -s paramId=$paramID $sample1 $temp
    paramId=`$tools_dir/grib_get -p $KEYS $temp`
    [ "$paramId" = "$expected" ]
-   
+
    # Test with ECMWF grib2 sample
    $tools_dir/grib_set -s paramId=$paramID $sample2 $temp
    paramId=`$tools_dir/grib_get -p $KEYS $temp`

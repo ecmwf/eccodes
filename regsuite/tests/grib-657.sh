@@ -24,7 +24,7 @@ test_shortName()
 {
    pid=$1
    sn=$2
-   
+
    $tools_dir/grib_set -s paramId=$pid $sample1 $temp
    grib_check_key_equals $temp shortName $sn
 

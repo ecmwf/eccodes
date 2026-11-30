@@ -23,17 +23,17 @@ testp()
    expected_shortName=$2
    expected_name=$3
    expected_units=$4
-   
+
    # First test with ECMWF sample grib
    $tools_dir/grib_set -s paramId=$paramID $sample $temp
    paramId=`$tools_dir/grib_get -p $KEYS $temp`
    [ "$paramId" = "$paramID $expected_shortName $expected_name $expected_units" ]
-   
+
    # Test with another centre
    $tools_dir/grib_set -s paramId=$paramID $sample2 $temp
    paramId=`$tools_dir/grib_get -p $KEYS $temp`
    [ "$paramId" = "$paramID $expected_shortName $expected_name $expected_units" ]
-   
+
 }
 
 $tools_dir/grib_set -s centre=250 $sample $sample2

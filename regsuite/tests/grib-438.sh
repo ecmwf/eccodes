@@ -33,13 +33,13 @@ RETRIEVE,
     ORIGIN     = KWBC,
     TARGET     = "$mars_temp"
 
-read, 
+read,
 source="$mars_temp",
 param=TP,
 step=0,
 fieldset=tp1
 
-read, 
+read,
 source="$mars_temp",
 param=TP,
 step=6,

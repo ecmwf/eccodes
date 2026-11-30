@@ -63,4 +63,3 @@ check_params $sampleTemp
 
 
 rm -f $temp $sampleTemp
-

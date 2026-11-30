@@ -71,4 +71,3 @@ $tools_dir/grib_set -s timeRangeIndicator=4 $other_grib $temp
 grib_check_key_equals $temp stepType accum
 
 rm -f $temp $other_grib
-

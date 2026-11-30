@@ -53,10 +53,10 @@ g2_local_new()
     pnum_is_local=0
     atype=`$tools_dir/grib_get -M -p aerosolType $temp`
     if [ $atype -ge 0 -a $atype -gt 62300 ]; then atype_is_local=1; fi
-    
+
     pnum=`$tools_dir/grib_get -M -p parameterNumber $temp`
     if [ $pnum -gt 191 ]; then pnum_is_local=1; fi
-    
+
     [ $atype_is_local -o $pnum_is_local ]
 
 }

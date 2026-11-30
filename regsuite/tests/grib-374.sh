@@ -29,4 +29,3 @@ testp()
 testp   49       "Maximum 10 metre wind gust since previous post-processing"
 
 rm -f $temp1 $temp2
-

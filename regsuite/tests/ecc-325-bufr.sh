@@ -45,4 +45,3 @@ fi
 # Clean up
 cd
 rm -fr $tempDir
-

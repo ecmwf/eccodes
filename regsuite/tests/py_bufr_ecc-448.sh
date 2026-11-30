@@ -25,7 +25,7 @@ rm -f $fTmp
 
 REDIRECT=/dev/null
 
-#The bufr file to use 
+#The bufr file to use
 f=${data_dir}/bufr/syno_1.bufr
 
 #The input ($f) is hardcoded in the example!!!

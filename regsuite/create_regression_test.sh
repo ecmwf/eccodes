@@ -38,7 +38,7 @@ sample2=\$samples_dir/GRIB2.tmpl
 #...
 #input=\$my_data/xxxx
 #grib_check_key_equals \$input k1,k2 "v1 v2"
-#\${tools_dir}/grib_compare 
+#\${tools_dir}/grib_compare
 #\${tools_dir}/grib_get
 #\${tools_dir}/grib_set
 #...

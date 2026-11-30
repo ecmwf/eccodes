@@ -34,7 +34,7 @@ if [ -f "$input" ]; then
     # Count how many messages stayed as grid_simple
     c=`$tools_dir/grib_get -w packingType=grid_simple -p packingType $temp | wc -l`
     [ $c -eq 333 ]
-    
+
     # Count how many messages got converted
     c=`$tools_dir/grib_get -w packingType=grid_second_order -p packingType $temp|wc -l`
     [ $c -eq 777 ]

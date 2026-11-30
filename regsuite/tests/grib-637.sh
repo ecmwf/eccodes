@@ -20,4 +20,3 @@ grib_check_key_equals $input \
 # Get the level as a double and long
 res=`$tools_dir/grib_get -F%30.30f -p level:d,level $input`
 [ "$res" = "2.00000000000000000000000000000 2" ]
-  

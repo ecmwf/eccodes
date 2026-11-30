@@ -20,7 +20,7 @@ testp()
 {
    paramID=$1
    expected=$2
-   
+
    # Test with ECMWF grib1 sample
    $tools_dir/grib_set -s paramId=$paramID $sample1 $temp
    paramId=`$tools_dir/grib_get -p $KEYS $temp`

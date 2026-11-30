@@ -15,7 +15,7 @@ testi()
 {
     pid=$1
     name=$2
-    
+
     $tools_dir/grib_set -s paramId=$pid $sample1 $temp
     result=`$tools_dir/grib_get -p name $temp`
     [ "$result" = "$name" ]
@@ -29,7 +29,7 @@ testa()
 {
     pid=$1
     name=$2
-    
+
     $tools_dir/grib_set -s stepType=accum,paramId=$pid $sample1 $temp
     result=`$tools_dir/grib_get -p name $temp`
     [ "$result" = "$name" ]
@@ -48,4 +48,3 @@ testa   195      "Eastward gravity wave surface stress"
 testa   196      "Northward gravity wave surface stress"
 
 rm -f $temp
-

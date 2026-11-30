@@ -35,4 +35,3 @@ with open(sys.argv[1], 'wb') as fout:
 
 eccodes.codes_release(clone_id)
 eccodes.codes_release(template_id)
-

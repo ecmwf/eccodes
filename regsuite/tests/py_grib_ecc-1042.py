@@ -37,7 +37,7 @@ assert read_vals[len-1] == 5
 
 """should not result in an array similar to [4.9e-324 4.9e-324 4.9e-324 ...]"""
 
-#print("Values read back: ", read_vals, "\n") 
+#print("Values read back: ", read_vals, "\n")
 #print("Trying write with explicit dtype")
 write_vals = numpy.array([
 1, 1, 1, 1, 1, 1, 1, 1, 1,
@@ -53,7 +53,7 @@ read_vals = eccodes.codes_get_values(clone_id)
 assert read_vals[0] == 1
 assert read_vals[len-1] == 5
 
-#print("Values read back: ", read_vals, "\n") 
+#print("Values read back: ", read_vals, "\n")
 eccodes.codes_release(clone_id)
 eccodes.codes_release(template_id)
-#print("Complete") 
+#print("Complete")

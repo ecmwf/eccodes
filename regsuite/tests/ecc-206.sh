@@ -58,7 +58,7 @@ do_test Test2
 unset GRIB_DEFINITION_PATH
 export ECCODES_DEFINITION_PATH=${my_data}:${curr_defs}
 do_test Test3
-   
+
 
 # Test 4: unset both env vars. Expecting failure
 # ---------------------------------------------------

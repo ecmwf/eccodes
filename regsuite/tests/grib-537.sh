@@ -39,4 +39,3 @@ res=`${tools_dir}/grib_get -f -p $keyname $sample`
 export $env_var=voila
 res=`${tools_dir}/grib_get -f -p $keyname $sample`
 [ "$res" = "voila" ]
-

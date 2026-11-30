@@ -33,4 +33,3 @@ $PYTHON_EXEC py_bufr_get_keys.py  2> $REDIRECT > $fTmp
 
 #Clean up
 rm -f $fTmp
-

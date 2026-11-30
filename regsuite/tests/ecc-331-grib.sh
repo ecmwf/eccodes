@@ -25,4 +25,3 @@ set -e
 [ $status -ne 0 ]
 
 rm -f $temp
-

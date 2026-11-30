@@ -32,7 +32,7 @@ REDIRECT=/dev/null
 #hardcoded in the example
 
 #Write the values into a file
-$PYTHON_EXEC py_bufr_expanded.py  >$fTmp 2> $REDIRECT 
+$PYTHON_EXEC py_bufr_expanded.py  >$fTmp 2> $REDIRECT
 
 #TODO: add a better check. It could be compared against the bufrdc
 # references.
@@ -40,8 +40,7 @@ $PYTHON_EXEC py_bufr_expanded.py  >$fTmp 2> $REDIRECT
 #Check if there is any output
 [ -s ${fTmp} ]
 
-#cat $fTmp 
+#cat $fTmp
 
 #Clean up
 rm -f ${fTmp}
-

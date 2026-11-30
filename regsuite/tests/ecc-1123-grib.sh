@@ -28,7 +28,7 @@ g2_wmo()
     $tools_dir/grib_set -s centre=255,stepType=accum,paramId=$paramID $sample2 $temp
     paramId=`$tools_dir/grib_get -M -p $KEYS $temp`
     [ "$paramId" = "$expected" ]
-    
+
     result=`$tools_dir/grib_get -p discipline $temp`
     [ "$result" = "0" ]
 }

@@ -20,7 +20,7 @@ do_checks()
 
     ${tools_dir}/grib_set -s typeOfFirstFixedSurface=2,typeOfSecondFixedSurface=255 $sample $temp; grib_check_key_equals $temp typeOfLevel  'cloudBase'
     ${tools_dir}/grib_set -s typeOfFirstFixedSurface=3,typeOfSecondFixedSurface=255 $sample $temp; grib_check_key_equals $temp typeOfLevel  'cloudTop'
-    ${tools_dir}/grib_set -s typeOfFirstFixedSurface=4,typeOfSecondFixedSurface=255 $sample $temp; grib_check_key_equals $temp typeOfLevel  'isothermZero' 
+    ${tools_dir}/grib_set -s typeOfFirstFixedSurface=4,typeOfSecondFixedSurface=255 $sample $temp; grib_check_key_equals $temp typeOfLevel  'isothermZero'
     ${tools_dir}/grib_set -s typeOfFirstFixedSurface=5,typeOfSecondFixedSurface=255 $sample $temp; grib_check_key_equals $temp typeOfLevel  'adiabaticCondensation'
     ${tools_dir}/grib_set -s typeOfFirstFixedSurface=6,typeOfSecondFixedSurface=255 $sample $temp; grib_check_key_equals $temp typeOfLevel  'maxWind'
     ${tools_dir}/grib_set -s typeOfFirstFixedSurface=7,typeOfSecondFixedSurface=255 $sample $temp; grib_check_key_equals $temp typeOfLevel  'tropopause'

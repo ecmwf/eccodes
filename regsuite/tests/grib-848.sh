@@ -25,7 +25,7 @@ KEYS="$K1,$K2,$K3"
 test_params()
 {
     sample=$1
-    
+
     $tools_dir/grib_set -s paramId=121 $sample $temp    #mx2t6
     grib_check_key_equals $temp "lengthOfTimeRange" 6
 

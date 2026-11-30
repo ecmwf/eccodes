@@ -24,7 +24,7 @@ g2_test()
     paramID=$1
     sample=$2
     expected=$3
-    
+
     $tools_dir/grib_set -s paramId=$paramID $sample $temp
     k=`$tools_dir/grib_get -p $KEYS $temp`
     [ "$k" = "$expected" ]
@@ -68,4 +68,3 @@ g2_wmo 240029 "gwls kg m**-2 Groundwater lower storage"
 # Clean up
 rm -f $temp
 rm -f $tempSample
-

@@ -25,4 +25,3 @@ grep -q "shortName = swh" $TEMP1
 grep -q "gridType = reduced_ll" $TEMP1
 
 rm -f $TEMP1
-

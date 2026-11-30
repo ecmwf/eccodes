@@ -23,7 +23,7 @@ testp()
 	$tools_dir/grib_set -s shortName=$shortName $sample1 $temp
 	result=`$tools_dir/grib_get -p name,units,paramId,shortName $temp`
 	[ "$result" = "$expected" ]
-	
+
 	# Check file grib1/2.98.174.table is OK
 	# Unfortunately for params whose name has parentheses, grib_dump doesnt print all of it!!
 	# Cut the name up to the first paren

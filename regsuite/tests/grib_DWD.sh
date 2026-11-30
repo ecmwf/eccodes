@@ -52,4 +52,3 @@ test_TRI 14 instant
 
 
 rm -f $temp1
-

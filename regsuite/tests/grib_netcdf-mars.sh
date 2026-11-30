@@ -26,16 +26,16 @@ IGNORE="--warn=format"
 for req in $my_data/*.req; do
     reqfilename=`basename $req`
     dataset=`echo $reqfilename | cut -d. -f1`
-    
+
     #echo Retrieving $dataset
     #mars $req >/dev/null
     # output grib is called changeMyTarget
     gribFile=$my_data/$dataset.grib
     #mv changeMyTarget $gribFile
-    
+
     # Convert
     ${tools_dir}/grib_to_netcdf -o $tempNetcdf $gribFile >/dev/null
-    
+
     # Compare with reference file
     ref_nc=$my_ref/$dataset.nc
     nccmp $IGNORE -f -d -m $ref_nc ${tempNetcdf} 2>/dev/null

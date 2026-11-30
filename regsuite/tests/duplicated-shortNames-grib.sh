@@ -68,4 +68,3 @@ fi
 
 # Clean up
 rm -f $temp
-

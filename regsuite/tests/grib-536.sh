@@ -16,7 +16,7 @@ for edition in 1 2; do
    file=$samples_dir/reduced_gg_pl_1280_grib$edition.tmpl
    nump=`${tools_dir}/grib_get -p numberOfDataPoints $file`
    [ "$nump" = "8505906" ]
-   
+
    count=`${tools_dir}/grib_get_data $file | wc -l`
    [ "$count" = "8505907" ]
 

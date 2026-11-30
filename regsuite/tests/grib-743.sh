@@ -25,7 +25,7 @@ testp()
    $tools_dir/grib_set -s paramId=$paramID $sample2 $temp
    r=`$tools_dir/grib_get -p $KEYS $temp`
    [ "$r" = "$expected" ]
- 
+
 }
 
 testp 260238 "260238 wz m s**-1 Geometric vertical velocity"

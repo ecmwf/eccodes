@@ -13,4 +13,3 @@ large_file=${my_data}/12_bats_glcc.grib2
 
 res=`$tools_dir/grib_get -p totalLength $large_file`
 [ "$res" = "3732480187" ]
-

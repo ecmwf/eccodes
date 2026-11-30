@@ -20,7 +20,7 @@ testp()
 	status=$?
 	set -e
 	[ $status != 0 ]
-	
+
 	# Change to using the ECMF one. This should work
 	$tools_dir/grib_set -s paramId=$pid $sample $temp
 }

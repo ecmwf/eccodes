@@ -29,7 +29,7 @@ COMPILE_AND_RUN=1
 # Compile and run
 if [ $COMPILE_AND_RUN -eq 1 ]; then
     SOURCE_C_FILE=$test_dir/ecc-1314.c
-    
+
     $COMPILER -o $tempExe $SOURCE_C_FILE $FLAGS_COMPILER $FLAGS_LINKER ${ASAN_COMPILE_FLAGS:-}
 
     # Skip valgrind if the library is built with Thread Sanitizer (they are incompatible)

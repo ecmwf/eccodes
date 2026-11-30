@@ -75,7 +75,7 @@ foreach( _file ${_regsuite_files} ${_regsuite_split_files} )
     set( _extra "" )
     if( _name MATCHES "^PERFORMANCE-" )
         # Timings are only meaningful when nothing else runs
-        list( APPEND _labels "performance" )
+        set( _labels "performance" )
         set( _extra "RUN_SERIAL TRUE" )
     endif()
     string( APPEND _defs

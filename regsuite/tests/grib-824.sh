@@ -21,11 +21,11 @@ create_param_g2()
     c=$3  # category
     n=$4  # number
     p=$5  # paramId
-    
+
     # set d,c,n -> expect paramId
     $tools_dir/grib_set -s discipline=$d,parameterCategory=$c,parameterNumber=$n,typeOfStatisticalProcessing=0 $sample $temp
     grib_check_key_equals $temp paramId $p
-    
+
     # Reverse
     $tools_dir/grib_set -s paramId=$p $sample $temp
     grib_check_key_equals $temp discipline,parameterCategory,parameterNumber,stepType "$d $c $n avg"

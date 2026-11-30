@@ -135,7 +135,7 @@ grib_check_key_equals $temp "paramId" 260360
 
 # Time-integrated direct short wave radiation flux
 # ------------------------------------------------
-# g2_test_accum 260264 "tidirswrf J m**-2 Time-integrated surface direct short wave radiation flux" 
+# g2_test_accum 260264 "tidirswrf J m**-2 Time-integrated surface direct short wave radiation flux"
 
 
 ##############

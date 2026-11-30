@@ -20,7 +20,7 @@ g2_wmo()
 {
     paramID=$1
     expected=$2
-    
+
     $tools_dir/grib_set -s stepType=accum,paramId=$paramID $sample2 $temp
     paramId=`$tools_dir/grib_get -M -p $KEYS $temp`
     [ "$paramId" = "$expected" ]

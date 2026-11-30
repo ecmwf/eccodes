@@ -8,10 +8,10 @@ some extra tools, so they are not part of the default `ctest` run.
 ```sh
 export ECCODES_REGSUITE_ROOT=/path/to/regression   # must contain DATA and REF
 cd /path/to/build
-ctest -L regsuite -j 32                    # all regression tests
+ctest -L regsuite -j 32                    # the regression tests (without the performance tests)
 ctest -L regsuite -R ecc-1008              # selected tests
-ctest -L performance                       # only the performance tests
-ctest -L regsuite -LE performance -j 32    # everything except the performance tests
+ctest -L performance                       # the performance tests
+ctest -L 'regsuite|performance' -j 32      # both
 ```
 
 The tests are registered only when the CTest label filter (`-L`/`--label-regex`)
@@ -28,10 +28,9 @@ in `<build>/lib`, and the definitions and samples in `<build>/share/eccodes`.
 
 Labels:
 
-* `regsuite`: all regression tests
-* `performance`: the `PERFORMANCE-*` tests, which also have the `regsuite` label.
-  They run with `RUN_SERIAL`, because their time limits only hold on a machine
-  that is otherwise idle.
+* `regsuite`: the regression tests
+* `performance`: the performance tests (`tests/PERFORMANCE-*.sh`). They run with
+  `RUN_SERIAL`, because their time limits only hold on a machine that is otherwise idle.
 
 Environment variables:
 

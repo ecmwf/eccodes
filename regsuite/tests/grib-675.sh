@@ -24,7 +24,7 @@ for grib in $gribs; do
     input=$my_data/$grib
     # Make sure this is grib2 with 2nd order complex packing
     grib_check_key_equals $input edition,packingType "2 grid_complex_spatial_differencing"
-    
+
     # Now check decoding the values
     $tools_dir/grib_filter $filter $input > $temp
     diff $my_ref/$grib.ref $temp

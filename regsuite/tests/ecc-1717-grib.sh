@@ -23,7 +23,7 @@ set -e
 grep -q "Inconsistent number of bitmap points" $temp
 
 #...
-#${tools_dir}/grib_compare 
+#${tools_dir}/grib_compare
 #${tools_dir}/grib_get
 #${tools_dir}/grib_set
 #grib_check_key_equals $temp k1,k2 "v1 v2"

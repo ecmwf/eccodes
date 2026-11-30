@@ -34,7 +34,7 @@ g2_wmo()
    result=`$tools_dir/grib_get -p $KEYS $temp`
    # Also check discipline is not 192 (local coding)
    [ "$result" = "0 $shortName $units $name" ]
-   
+
    grib_check_key_equals $temp parameterCategory 7
    grib_check_key_equals $temp lengthOfTimeRange 6
    grib_check_key_equals $temp typeOfStatisticalProcessing 2

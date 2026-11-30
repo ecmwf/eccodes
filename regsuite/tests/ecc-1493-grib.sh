@@ -15,7 +15,7 @@ temp=$TMPDIR/temp.test.${my_ID}
 sample2=$samples_dir/GRIB2.tmpl
 
 
-#${tools_dir}/grib_compare 
+#${tools_dir}/grib_compare
 #${tools_dir}/grib_get
 
 pids="131074 131075 131076 131077"

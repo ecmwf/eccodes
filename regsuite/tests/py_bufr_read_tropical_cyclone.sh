@@ -36,7 +36,7 @@ grep -q "== Member  52" $fTmp
 
 #cat > $ref <<EOF
 #EOF
-# 
+#
 #diff -w $ref $fTmp
 #Clean up
 #rm -f $ref

@@ -74,7 +74,7 @@ def example(csvfile, input_filename, output_filename):
     codes_set_array(bufr, 'minute', minutes)
     codes_set_array(bufr, 'second', seconds)
     codes_set_array(bufr, 'latitude', latitudes)
-    
+
     codes_set_array(bufr, 'longitude', longitudes)
     codes_set_array(bufr, 'height', altitudes)
     codes_set_array(bufr, 'nonCoordinatePressure', pressures)

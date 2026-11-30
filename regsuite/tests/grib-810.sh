@@ -22,7 +22,7 @@ check_unit()
    expected=$3
 
    sample=$samples_dir/GRIB$edition.tmpl
-   
+
    # Test with ECMWF grib1 sample
    $tools_dir/grib_set -s paramId=$paramID $sample $temp
    paramId=`$tools_dir/grib_get -p units $temp`

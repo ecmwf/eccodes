@@ -54,7 +54,7 @@ test_uerra()
             grib_check_key_equals $temp2 'stream,type' "$ms $mt"
         done
     done
-    
+
 }
 
 test_uerra 'oper'

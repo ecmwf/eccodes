@@ -23,7 +23,7 @@ for f in *.bufr; do
     # reference dump in the REF dir
     ref=$my_ref/dump.$f.plain
     $tools_dir/bufr_dump -p $f > $temp
-    
+
     diff $ref $temp # >/dev/null
 done
 

@@ -36,7 +36,7 @@ test_new_grib()
    file=$1
    # Section4 length should be short
    grib_check_key_equals $file section4Length 34
-   
+
    # Changing a key like productionStatusOfProcessedData
    # should cause no corruption. This makes the file TIGGE
    ${tools_dir}/grib_set -s productionStatusOfProcessedData=4 $file $tempGribB

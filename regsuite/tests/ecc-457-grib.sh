@@ -37,7 +37,7 @@ grib_check_key_equals $temp.3 probabilityType,scaledValueOfLowerLimit,scaledValu
 # totalPrecip=data.tp.grib1
 # mars << EOF >/dev/null
 #  retrieve,
-#   levtype=sfc, 
+#   levtype=sfc,
 #   param = 228.128,
 #   type=fc,
 #   targ=$totalPrecip
@@ -53,7 +53,7 @@ ${tools_dir}/grib_set -s edition=2 $totalPrecip $temp
 # ---------------------
 # mars << EOF >/dev/null
 #  retrieve,
-#   levtype=sfc, 
+#   levtype=sfc,
 #   param = 228.128,
 #   type=fc,
 #   step=12,

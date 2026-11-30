@@ -28,4 +28,3 @@ for type in cf fc pf; do
 done
 
 rm -f $temp
-

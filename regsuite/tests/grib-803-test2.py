@@ -13,9 +13,9 @@ file_name = sys.argv[1]
 iid = gr.grib_index_new_from_file(file_name, ['shortName'])
 gr.grib_index_release(iid)
 #print('Created new grib index and released it')
- 
+
 # Try again to load in the handle
-iid = gr.grib_index_new_from_file(file_name, ['shortName']) 
+iid = gr.grib_index_new_from_file(file_name, ['shortName'])
 #print('Successful')
 # should not crash
 

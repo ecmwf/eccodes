@@ -31,4 +31,3 @@ input=${data_dir}/GRIB-744/oct_mesh_data.grib2
 grib_check_key_equals $input isOctahedral,N,gridName "1 640 O640"
 
 rm -f $temp
-

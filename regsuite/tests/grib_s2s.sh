@@ -56,7 +56,7 @@ testp()
 {
    PROD_STATUS=$1
    PDTN=$2
-   
+
    K1="edition=2"
    K2="tablesVersion=11"
    K3="productDefinitionTemplateNumber=$PDTN"
@@ -69,16 +69,16 @@ testp()
 
    res=`${tools_dir}/grib_get -p stream,class,type,date,time,hdate $temp`
    [ "$res" = "enfh s2 cf 20130829 0 19930103" ]
-   
+
    res=`${tools_dir}/grib_get -p isHindcast,modelVersionDate $temp`
    [ "$res" = "1 20130829" ]
-   
+
    res=`${tools_dir}/grib_get -p modelVersionTime $temp`
    [ "$res" = "0" ]
-   
+
    res=`${tools_dir}/grib_get -p mars.number $temp`
    [ "$res" = "12" ]
-   
+
    # Make sure the "parameter" namespace has been defined for S2S
    res=`${tools_dir}/grib_get -n parameter $temp`
    [ "$res" = "ecmf 166 10v m s**-1 10 metre V wind component" ]
@@ -92,4 +92,3 @@ testp()
 #done
 
 rm -f $temp $temp2
-

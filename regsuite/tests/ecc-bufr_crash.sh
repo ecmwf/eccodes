@@ -43,7 +43,7 @@ for bufr in *; do
       echo "Error bufr_dump: file=$bufr, exit code=$status"
       exit 1
    fi
-   
+
    set +e
    ${tools_dir}/bufr_dump -p $bufr > /dev/null 2>&1
    status=$?

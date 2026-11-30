@@ -28,7 +28,7 @@ cd $tempDir
 #         date=19971212,
 #         obsgroup=con,
 #         obstype=1/2/3/4/140/9/11/12/13/14/19/21/22/23,
-#         stream=oper, 
+#         stream=oper,
 #         time=00:00:00/03:00:00/06:00:00/09:00:00/12:00:00/15:00:00/18:00:00/21:00:00,
 #         type=ob,
 #         target=broken_bufr_1997.bufr
@@ -44,4 +44,3 @@ ${tools_dir}/bufr_dump -p $infile >/dev/null
 # Clean up
 cd
 rm -fr $tempDir
-

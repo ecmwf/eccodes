@@ -38,7 +38,7 @@ g2_wmo()
     $tools_dir/grib_set -s stepType=accum,paramId=$paramID $sample2 $temp
     paramId=`$tools_dir/grib_get -M -p $KEYS $temp`
     [ "$paramId" = "$expected" ]
-    
+
     result=`$tools_dir/grib_get -p discipline $temp`
     [ "$result" = "0" -o "$result" = "2" -o "$result" = "10" ]
 }
@@ -47,7 +47,7 @@ g2_ecmf()
 {
     paramID=$1
     expected=$2
-    
+
     $tools_dir/grib_set -s stepType=accum,paramId=$paramID $sample2 $temp
     paramId=`$tools_dir/grib_get -M -p $KEYS $temp`
     [ "$paramId" = "$expected" ]

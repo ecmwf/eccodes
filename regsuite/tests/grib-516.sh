@@ -17,4 +17,3 @@ input=${my_data}/1843_acsf_moda_195608.msg01
 
 # moda/fc
 grib_check_key_equals $input mars.date 19560801
-

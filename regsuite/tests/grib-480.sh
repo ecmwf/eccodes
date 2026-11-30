@@ -24,7 +24,7 @@ check()
    what=$2
    paramID=$3
    expected=$4
-   
+
    theSample=$sample1_tmp
    if [ "$edition" = "grib2" ]; then
       theSample=$sample2_tmp

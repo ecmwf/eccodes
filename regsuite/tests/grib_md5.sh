@@ -10,7 +10,7 @@ test_md5()
 {
 	file=$samples_dir/$1
 	expected=$2
-	
+
 	result=`${tools_dir}/grib_get -p md5GridSection:s $file`
 	[ "$result" = "$expected" ]
 }

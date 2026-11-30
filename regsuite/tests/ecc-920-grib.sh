@@ -40,7 +40,7 @@ g2_wmo()
     paramID=$1
     expected=$2
     #echo "g2_wmo $paramID ..."
-    
+
     $tools_dir/grib_set -s paramId=$paramID $sample2 $temp
     paramId=`$tools_dir/grib_get -M -p $KEYS $temp`
     [ "$paramId" = "$expected" ]
@@ -49,7 +49,7 @@ g2_wmo()
     $tools_dir/grib_set -s centre=255,paramId=$paramID $sample2 $temp
     paramId=`$tools_dir/grib_get -M -p $KEYS $temp`
     [ "$paramId" = "$expected" ]
-    
+
     result=`$tools_dir/grib_get -p discipline,parameterCategory,parameterNumber $temp`
     [ "$result" = "0 1 52" ]
 }

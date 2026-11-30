@@ -22,7 +22,7 @@ g2_wmo()
     regsuite_next || return 0
     paramID=$1
     expected=$2
-    
+
     $tools_dir/grib_set -s paramId=$paramID $sample2 $temp
     paramId=`$tools_dir/grib_get -M -p $KEYS $temp`
     [ "$paramId" = "$expected" ]
@@ -41,7 +41,7 @@ g2_ecmf()
     regsuite_next || return 0
     paramID=$1
     expected=$2
-    
+
     $tools_dir/grib_set -s paramId=$paramID $sample2 $temp
     paramId=`$tools_dir/grib_get -M -p $KEYS $temp`
     [ "$paramId" = "$expected" ]

@@ -19,14 +19,14 @@ temp=$TMPDIR/temp.test.${my_ID}
 #
 # The data was then made smaller as we are only interested in the meta-data
 #   grib_set -d0 -s bitmapPresent=0  INPUT OUTPUT
-# 
+#
 
 cd $my_data
 for f in output*; do
     ${tools_dir}/grib_ls $f > $temp
     ref_ls=$my_ref/ls.$f.txt
     diff -w $ref_ls $temp
-    
+
     ${tools_dir}/grib_ls -n parameter $f > $temp
     ref_lsp=$my_ref/ls.parameter.$f.txt
     diff -w $ref_lsp $temp

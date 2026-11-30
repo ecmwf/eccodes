@@ -29,4 +29,3 @@ valgrind -q --error-exitcode=1 ${tools_dir}/grib_copy -r $input $temp
 cd
 rm -rf "$tempDir"
 rm -f $temp
-

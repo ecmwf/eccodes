@@ -21,8 +21,7 @@ export ECCODES_DIR=$WORK
 print_python3_info
 
 
-OUTPUT=$TMPDIR/temp.py_grib_samples.grib 
+OUTPUT=$TMPDIR/temp.py_grib_samples.grib
 $PYTHON_EXEC py_grib_samples.py $OUTPUT
 
 rm -f $OUTPUT
-

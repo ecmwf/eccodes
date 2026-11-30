@@ -29,4 +29,3 @@ input=$my_data/oct_mesh_data.grib2
 grib_check_key_equals $input isOctahedral 1
 
 rm -f $temp
-

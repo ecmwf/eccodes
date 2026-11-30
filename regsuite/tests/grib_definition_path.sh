@@ -33,4 +33,3 @@ set `$tools_dir/grib_get -p name $temp`
 
 
 rm -f $temp $tempSample
-

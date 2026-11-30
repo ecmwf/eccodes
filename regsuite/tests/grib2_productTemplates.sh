@@ -28,12 +28,12 @@ pdtns="
 11 12 13 14 15 20
 30 31 32 35
 33  40 41 42 43
- 45 46 47 48 49 
+ 45 46 47 48 49
 53 54 55 56 57 58 59 60 61
  67 68 70 71 72 73
 76 77 78 79 80 81 82 83
-84 85 
-254 1000 1001 
+84 85
+254 1000 1001
 "
 
 # Exclude for now --- still work in progress
@@ -55,7 +55,7 @@ for pdtn in $pdtns; do
         esac
 
         ${tools_dir}/grib_set -s productDefinitionTemplateNumber=$pdtn,$EXTRA_KEY $sample2 $tempGrib
-        
+
         # Check MARS keys
         ${tools_dir}/grib_ls -j -m $tempGrib > $tempText
         ref=$my_ref/mars.grib2.PDTN.$pdtn.ref
@@ -69,7 +69,7 @@ for pdtn in $pdtns; do
    #cp $tempText $ref
         diff -w $ref $tempText
 
-        
+
         pdtns_tested=${pdtns_tested}" $pdtn"
     fi
 done

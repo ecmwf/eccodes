@@ -35,4 +35,3 @@ grep -q "airTemperatureAt2M->percentConfidence: 70" $fTmp
 
 #Clean up
 rm -f $fTmp
-

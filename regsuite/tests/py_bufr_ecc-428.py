@@ -23,7 +23,7 @@ def example(INPUT, mode):
             break
 
         codes_set(bufrh, 'unpack', 1)
-        
+
         if mode == 'single_element_constant_arrays' or mode == 'default':
             satID = codes_get(bufrh, 'satelliteIdentifier')
             #print('single_element_constant_arrays, satID=',satID)
@@ -32,8 +32,8 @@ def example(INPUT, mode):
             satID = codes_get_array(bufrh, 'satelliteIdentifier')
             #print('multi_element_constant_arrays, satID=',satID)
             assert len(satID) == 15
-            assert True == all(x == 784 for x in satID) 
-        
+            assert True == all(x == 784 for x in satID)
+
         codes_release(bufrh)
 
     f.close()

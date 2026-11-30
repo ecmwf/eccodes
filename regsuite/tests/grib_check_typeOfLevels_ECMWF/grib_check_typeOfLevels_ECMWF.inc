@@ -51,7 +51,7 @@ for pid in $(regsuite_part $all_params); do
             set_ok=0
         fi
     fi
-    
+
     if [ $set_ok -eq 1 ]; then
         current=`expr $current + 1`
         tol=$($tools_dir/grib_get -M -p typeOfLevel $temp)

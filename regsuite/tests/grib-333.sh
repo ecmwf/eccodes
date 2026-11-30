@@ -23,7 +23,7 @@ testp()
 	$tools_dir/grib_set -s shortName=$shortName $sample1 $temp
 	result=`$tools_dir/grib_get -p name,units,paramId,shortName $temp`
 	[ "$result" = "$expected" ]
-	
+
 	# Check file grib1/2.98.174.table is OK
 	# Unfortunately for params whose name has parentheses, grib_dump doesnt print all of it!!
 	# Cut the name up to the first paren
@@ -48,7 +48,7 @@ testp   140128    mwd3     "Mean wave direction of third swell partition"       
 testp   140129    mwp3     "Mean wave period of third swell partition"          "s"
 testp   140208    wstar    "Free convective velocity over the oceans"           "m s**-1"
 testp   140209    rhoao    "Air density over the oceans"                        "kg m**-3"
-testp   140210    mswsi    "Mean square wave strain in sea ice"                 "~" 
+testp   140210    mswsi    "Mean square wave strain in sea ice"                 "~"
 
 
 rm -f $temp

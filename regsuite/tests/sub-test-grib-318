@@ -13,4 +13,3 @@ for lon in `seq 0 179`; do
         ${tools_dir}/grib_get -l $lat,$lon $input > /dev/null
     done
 done
-

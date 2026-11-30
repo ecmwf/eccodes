@@ -23,7 +23,7 @@ testg()
 	step=$4
 	units=$5
 	expected=$6     # This should be "dataDate dataTime"
-	
+
 	sample=$samples_dir/GRIB${edition}.tmpl
 	${tools_dir}/grib_set -s stepUnits=$units,hour=$hour,minute=$minute,step=$step $sample $temp
 	result=`${tools_dir}/grib_get -p validityDate,validityTime $temp`

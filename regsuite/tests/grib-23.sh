@@ -20,4 +20,3 @@ set -e
 # Check command failed and no output produced
 [ $status != 0 ]
 [ ! -f "$temp" ]
-

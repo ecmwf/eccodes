@@ -66,4 +66,3 @@ set `$tools_dir/grib_get -p scaledValueOfSecondFixedSurface $temp`
 
 
 rm -f $temp
-

@@ -36,7 +36,7 @@ valgrind --error-exitcode=1 --log-file=$tempLog ${tools_dir}/grib_filter -o $tem
 grib_check_key_equals $tempGrib packingType grid_ieee
 
 export GRIB_IEEE_PACKING=64
-valgrind --error-exitcode=1 --log-file=$tempLog ${tools_dir}/grib_filter -o $tempGrib $tempFilter $infile 
+valgrind --error-exitcode=1 --log-file=$tempLog ${tools_dir}/grib_filter -o $tempGrib $tempFilter $infile
 grib_check_key_equals $tempGrib packingType grid_ieee
 
 

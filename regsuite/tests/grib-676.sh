@@ -20,12 +20,12 @@ testp()
 {
    paramID=$1
    expected=$2
-   
+
    # GRIB edition 1 only
    $tools_dir/grib_set -s paramId=$paramID $sample1 $temp
    r=`$tools_dir/grib_get -p $KEYS $temp`
    [ "$r" = "$expected" ]
- 
+
 }
 
 testp 228216 "228216 fzra m Accumulated freezing rain"

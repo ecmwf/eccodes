@@ -32,4 +32,3 @@ for f in `echo $files`; do
 		exit 1
 	fi
 done
-

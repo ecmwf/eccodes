@@ -24,12 +24,12 @@ for s in $streams; do
    $tools_dir/grib_set -s class=e2 $temp $temp.$s.fc.e2
    $tools_dir/grib_set -s class=er $temp $temp.$s.fc.er
    $tools_dir/grib_set -s class=uk $temp $temp.$s.fc.uk
-   
+
    grib_check_key_equals $temp.$s.fc.em mars.step 5
    grib_check_key_equals $temp.$s.fc.e2 mars.step 5
    grib_check_key_equals $temp.$s.fc.er mars.step 2
    grib_check_key_equals $temp.$s.fc.uk mars.step 2
-   
+
    rm -f $temp $temp.$s.fc.em $temp.$s.fc.e2 $temp.$s.fc.er $temp.$s.fc.uk
 
 done

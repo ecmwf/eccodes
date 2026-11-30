@@ -16,6 +16,6 @@ reference=$my_ref/one_point.ref
 input=$my_data/one_point.grib1
 
 $tools_dir/grib_get_data $input > $temp
-diff $reference $temp 
+diff $reference $temp
 
 rm -f $temp

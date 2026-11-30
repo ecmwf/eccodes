@@ -46,7 +46,7 @@ g2_wmo()
    $tools_dir/grib_set -s stepType=avg,paramId=$paramID $sample2 $temp
    paramId=`$tools_dir/grib_get -p $KEYS $temp`
    [ "$paramId" = "$expected" ]
-   
+
    # Make sure it is not local ecmwf coding
    disc=`$tools_dir/grib_get -p discipline $temp`
    [ "$disc" != "192" ]
@@ -62,7 +62,7 @@ g2_wmo_ml()
    $tools_dir/grib_set -s stepType=avg,typeOfFirstFixedSurface=105,paramId=$paramID $sample2 $temp
    paramId=`$tools_dir/grib_get -p $KEYS $temp`
    [ "$paramId" = "$expected" ]
-   
+
    # Make sure it is not local ecmwf coding
    disc=`$tools_dir/grib_get -p discipline $temp`
    [ "$disc" != "192" ]

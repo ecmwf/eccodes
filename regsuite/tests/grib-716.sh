@@ -26,7 +26,7 @@ testp()
    $tools_dir/grib_set -s paramId=$paramID $sample1 $temp
    paramId=`$tools_dir/grib_get -p $KEYS $temp`
    [ "$paramId" = "$expected" ]
-   
+
    rm -f $temp
 
    # Test with ECMWF grib2 sample

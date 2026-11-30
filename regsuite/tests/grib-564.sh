@@ -26,5 +26,3 @@ res=`${tools_dir}/grib_get -l 60,60,4 $input`
 
 res=`${tools_dir}/grib_get -l 9,25 $input`
 [ "$res" = "43236 44029.6 64372 54710.4 " ]
-
-

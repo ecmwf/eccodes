@@ -34,10 +34,10 @@ for edition in $editions; do
 
   # Code=04 -> Moscow RUMS
   check_centre $sample 4  rums
-  
+
   # Code=24 -> Pretoria FAPR
   check_centre $sample 24 fapr
-  
+
 done
 
 rm -f $tempGrib

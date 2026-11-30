@@ -55,17 +55,17 @@ testp()
 	$tools_dir/grib_set -s shortName=$shortName $sampleECMF $temp1
 	result=`$tools_dir/grib_get -p name,units,paramId,shortName $temp1`
 	[ "$result" = "$expected" ]
-	
+
 	# WMO check on discipline of the newly created gribs
 	result=`$tools_dir/grib_get -p discipline $temp1`
 	[ "$result" = "0" ]
-	
+
 	if [ $pid -gt 210060 ]; then
 		$tools_dir/grib_get -p constituentType $temp1 > /dev/null
 	else
 		$tools_dir/grib_get -p aerosolType $temp1     > /dev/null
 	fi
-	
+
 	# -----------------------------------------------------
 	# Decode old grib files created with old grib api
 	# version using local concepts only (using non-WMO defs)
@@ -73,7 +73,7 @@ testp()
 	oldgrib=$my_data/macc.pid_$pid.grib2
 	result=`$tools_dir/grib_get -p name,units,paramId,shortName $oldgrib`
 	[ "$result" = "$expected" ]
-	
+
 	# Check on discipline for local ecmf params
 	result=`$tools_dir/grib_get -p discipline $oldgrib`
 	[ "$result" = "192" ]

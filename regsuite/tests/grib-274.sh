@@ -62,4 +62,3 @@ result=`$tools_dir/grib_get -wcount=2 -p localUsePresent,model:s,domain:s $final
 
 ###############################################
 rm -f $sample1 $sample2 $final
-

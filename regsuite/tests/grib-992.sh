@@ -19,4 +19,3 @@ grib_check_key_equals $temp "paramId,name" "174096 2 metre specific humidity"
 
 
 rm -f $temp
-

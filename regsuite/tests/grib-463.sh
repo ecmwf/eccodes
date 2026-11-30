@@ -25,7 +25,7 @@ testp()
    $tools_dir/grib_set -s \
      table2Version=3,indicatorOfParameter=17,indicatorOfTypeOfLevel=105,level=2 \
      $sampleTemp $temp
-     
+
    result=`$tools_dir/grib_get -p paramId,shortName,name $temp`
    [ "$result" = "$expected" ]
 }
