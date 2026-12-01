@@ -1,0 +1,151 @@
+#!/bin/sh
+# Generated from regsuite/regsuite_run.sh.in
+#
+# Runs one regression test for CTest:
+#     regsuite_run.sh <test.sh>     run a test from @REGSUITE_TEST_DIR@
+#     regsuite_run.sh --check       only check the test data
+#
+# Exit code 77 means "skipped" (SKIP_RETURN_CODE): the test data, a required tool
+# or a required ecCodes feature is missing. The reason is printed.
+#
+# Requirements are declared in the test scripts with lines like
+#     # REQUIRES: python netcdf cdo
+# A disabled test has a line
+#     # DISABLED: <reason>
+# (set ECCODES_REGSUITE_RUN_DISABLED=1 to run it anyway).
+#
+# Environment:
+#     ECCODES_REGSUITE_ROOT      directory with the test data (DATA and REF)
+#     ECCODES_REGSUITE_PYTHON    Python interpreter with the ecCodes bindings
+#                                (default: @ECCODES_REGSUITE_PYTHON@)
+#     ECCODES_REGSUITE_DEBUG=1   trace the test script (set -x)
+#     ECCODES_TEST_WITH_VALGRIND run the ecCodes tools with valgrind
+
+set -u
+
+test_script=${1:-}
+skip()
+{
+    if [ "$test_script" = "--check" ]; then
+        echo "SKIPPED: regression tests: $*"
+    else
+        echo "SKIPPED: ${test_script}: $*"
+    fi
+    exit 77
+}
+
+# Test data
+# ---------
+root=${ECCODES_REGSUITE_ROOT:-}
+[ -n "$root" ] || skip "environment variable ECCODES_REGSUITE_ROOT is not set"
+for d in DATA REF; do
+    [ -d "$root/$d" ] || skip "directory '$root/$d' not found (ECCODES_REGSUITE_ROOT must contain DATA and REF)"
+done
+[ "$test_script" = "--check" ] && exit 0
+
+script_path=@REGSUITE_TEST_DIR@/$test_script
+if [ ! -f "$script_path" ]; then
+    echo "ERROR: test script '$script_path' not found" >&2
+    exit 1
+fi
+
+# Disabled tests
+# --------------
+disabled=$(sed -n 's/^# *DISABLED: *//p' "$script_path" | head -1)
+if [ -n "$disabled" ] && [ -z "${ECCODES_REGSUITE_RUN_DISABLED:-}" ]; then
+    skip "test is disabled: $disabled"
+fi
+
+# Requirements
+# ------------
+need_feature()
+{
+    # $1: 1 if ecCodes was built with the feature, $2: description
+    [ "$1" = "1" ] || skip "ecCodes was built without $2"
+}
+
+PYTHON_EXEC=${ECCODES_REGSUITE_PYTHON:-@ECCODES_REGSUITE_PYTHON@}
+# The Python bindings must load the library of this build tree, not one of a wheel
+ECCODES_DIR=@CMAKE_BINARY_DIR@
+ECCODES_PYTHON_USE_FINDLIBS=1
+FINDLIBS_DISABLE_PACKAGE=yes
+FINDLIBS_DISABLE_PYTHON=yes
+# numpy (OpenBLAS) starts one thread per core in every process by default
+OPENBLAS_NUM_THREADS=${OPENBLAS_NUM_THREADS:-1}
+export OPENBLAS_NUM_THREADS
+export PYTHON_EXEC ECCODES_DIR ECCODES_PYTHON_USE_FINDLIBS FINDLIBS_DISABLE_PACKAGE FINDLIBS_DISABLE_PYTHON
+
+requires=$(sed -n 's/^# *REQUIRES: *//p' "$script_path")
+for req in $requires; do
+    case "$req" in
+        python)
+            [ -n "$PYTHON_EXEC" ] && command -v "$PYTHON_EXEC" >/dev/null 2>&1 ||
+                skip "no Python interpreter found (set ECCODES_REGSUITE_PYTHON)"
+            if ! lib=$("$PYTHON_EXEC" -c 'import os, eccodes, gribapi.bindings as b; print(os.path.realpath(b.library_path))' 2>&1); then
+                case "$lib" in
+                    *"No module named"*)
+                        skip "the Python module 'eccodes' cannot be imported with '$PYTHON_EXEC' (set ECCODES_REGSUITE_PYTHON)" ;;
+                esac
+                echo "ERROR: import of the Python module 'eccodes' failed:" >&2
+                echo "$lib" >&2
+                exit 1
+            fi
+            lib=$(echo "$lib" | tail -1)
+            build_dir=$(cd @CMAKE_BINARY_DIR@ && pwd -P)
+            case "$lib" in
+                "$build_dir"/*) ;;
+                *) skip "the Python bindings of '$PYTHON_EXEC' do not load the ecCodes library of this build ($lib)" ;;
+            esac
+            ;;
+        netcdf)  need_feature @REGSUITE_HAVE_NETCDF@  "NetCDF support (ENABLE_NETCDF)" ;;
+        jpeg)    need_feature @REGSUITE_HAVE_JPEG@    "JPEG support (ENABLE_JPG)" ;;
+        png)     need_feature @REGSUITE_HAVE_PNG@     "PNG support (ENABLE_PNG)" ;;
+        aec)     need_feature @REGSUITE_HAVE_AEC@     "AEC/CCSDS support (ENABLE_AEC)" ;;
+        fortran) need_feature @REGSUITE_HAVE_FORTRAN@ "Fortran support (ENABLE_FORTRAN)" ;;
+        threads)
+            [ "@REGSUITE_HAVE_ECCODES_THREADS@" = "1" ] || [ "@REGSUITE_HAVE_ECCODES_OMP_THREADS@" = "1" ] ||
+                skip "ecCodes was built without thread-safety (ENABLE_ECCODES_THREADS)"
+            ;;
+        valgrind)
+            command -v valgrind >/dev/null 2>&1 || skip "required tool 'valgrind' not found in PATH"
+            valgrind --error-exitcode=1 -q true >/dev/null 2>&1 ||
+                skip "valgrind does not work on this system (missing debug info for ld.so? try DEBUGINFOD_URLS)"
+            ;;
+        installed)
+            # The test uses the compiled-in definitions path (e.g. it unsets ECCODES_DEFINITION_PATH)
+            [ "@REGSUITE_HAVE_MEMFS@" = "1" ] || [ -d "@ECCODES_DEFINITION_PATH@" ] ||
+                skip "needs the definitions in the compiled-in path @ECCODES_DEFINITION_PATH@ (run 'cmake --install')"
+            ;;
+        network)
+            command -v wget >/dev/null 2>&1 || skip "required tool 'wget' not found in PATH"
+            wget --spider --tries=1 --timeout=10 -q https://sites.ecmwf.int/repository/eccodes/test-data/ ||
+                skip "no access to https://sites.ecmwf.int (network needed)"
+            ;;
+        *)
+            command -v "$req" >/dev/null 2>&1 || skip "required tool '$req' not found in PATH"
+            ;;
+    esac
+done
+
+# Run the test
+# ------------
+# Each test gets its own TMPDIR, so tests can run in parallel
+TMPDIR=@REGSUITE_SCRATCH_DIR@/${test_script%.sh}
+rm -rf "$TMPDIR"
+mkdir -p "$TMPDIR"
+export TMPDIR
+
+export ECCODES_REGSUITE_ROOT
+# Tests print no progress bars when this is set
+TESTS_RUNNING_IN_PARALLEL=1
+export TESTS_RUNNING_IN_PARALLEL
+
+cd @REGSUITE_TEST_DIR@
+if [ -x "$test_script" ]; then
+    ./"$test_script"
+else
+    sh ./"$test_script"
+fi
+status=$?
+[ $status -eq 0 ] && rm -rf "$TMPDIR"
+exit $status

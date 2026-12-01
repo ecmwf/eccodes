@@ -481,6 +481,7 @@ endif()
 add_subdirectory( fortran )
 
 add_subdirectory( tests )
+add_subdirectory( regsuite )
 add_subdirectory( examples )
 add_subdirectory( data )
 add_subdirectory( samples )

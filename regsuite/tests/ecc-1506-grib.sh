@@ -1,0 +1,38 @@
+#!/bin/sh
+
+# DESCRIPTION: ECC-1423: GRIB2: Add soil moisture
+
+# Always source the include script
+. ./include
+
+# Point to where the data and the reference files are to be found
+my_ID=ECC-1506
+this_test=$my_ID
+my_data=${data_dir}/${this_test}
+my_ref=${ref_dir}/${this_test}
+
+temp=$TMPDIR/temp.test.${my_ID}
+sample2=$samples_dir/GRIB2.tmpl
+
+KEYS="shortName,units,name"
+g2_wmo()
+{
+    paramID=$1
+    expected=$2
+
+    $tools_dir/grib_set -s paramId=$paramID $sample2 $temp
+    paramId=`$tools_dir/grib_get -M -p $KEYS $temp`
+    [ "$paramId" = "$expected" ]
+
+    # Ensure we do not use the ECMWF local codes. Change centre
+    $tools_dir/grib_set -s centre=255,paramId=$paramID $sample2 $temp
+    paramId=`$tools_dir/grib_get -M -p $KEYS $temp`
+    [ "$paramId" = "$expected" ]
+
+    result=`$tools_dir/grib_get -p discipline,parameterCategory,parameterNumber $temp`
+    [ "$result" = "2 3 19" ]
+}
+
+g2_wmo 260368 "som kg m**-3 Soil moisture"
+
+rm -f $temp
