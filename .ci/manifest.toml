@@ -5,6 +5,7 @@ visibility = "public"
 fork-pull-requests = true
 compiler-inputs = ["cxx-compiler"]
 add-to-path = ["bin"]
+set-env = { ECCODES_DEFINITION_PATH = "{prefix}/share/eccodes/definitions", ECCODES_SAMPLES_PATH = "{prefix}/share/eccodes/samples" }
 ci-yml = "custom"
 
 [[deps]]
