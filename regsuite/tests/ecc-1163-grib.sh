@@ -1,0 +1,126 @@
+#!/bin/sh
+
+# DESCRIPTION: ECC-1163: update 85 parameters for CAMS with their CF names
+
+# Always source the include script
+. ./include
+
+# Point to where the data and the reference files are to be found
+my_ID=ECC-1163
+this_test=$my_ID
+my_data=${data_dir}/${this_test}
+my_ref=${ref_dir}/${this_test}
+
+temp=$TMPDIR/temp.test.${my_ID}
+sample1=$samples_dir/GRIB1.tmpl
+sample2=$samples_dir/GRIB2.tmpl
+
+check()
+{
+    _p=$1
+    _n=$2
+    set +e
+    ${tools_dir}/grib_set -s paramId=$_p $sample1 $temp 2>/dev/null
+    status=$?
+    set -e
+    if [ $status -ne 0 ]; then
+        ${tools_dir}/grib_set -s paramId=$_p $sample2 $temp
+    fi
+
+    grib_check_key_equals $temp cfName $_n
+}
+
+check 210072 mass_concentration_of_pm1_ambient_aerosol_particles_in_air
+check 210073 mass_concentration_of_pm2p5_ambient_aerosol_particles_in_air
+check 210074 mass_concentration_of_pm10_ambient_aerosol_particles_in_air
+check 210061 mass_fraction_of_carbon_dioxide_in_air
+check 210121 mass_fraction_of_nitrogen_dioxide_in_air
+check 210181 mass_fraction_of_radon_in_air
+check 210123 mass_fraction_of_carbon_monoxide_in_air
+check 210063 mass_fraction_of_nitrous_oxide_in_air
+check 210124 mass_fraction_of_formaldehyde_in_air
+check 217176 mass_fraction_of_bromine_monoxide_in_air
+check 217047 mass_fraction_of_propane_in_air
+check 217068 mass_fraction_of_hydrogen_bromide_in_air
+check 217027 mass_fraction_of_nitrogen_monoxide_in_air
+check 217013 mass_fraction_of_peroxyacetyl_nitrate_in_air
+check 217030 mass_fraction_of_hydroxyl_radical_in_air
+check 217096 mass_fraction_of_acetic_acid_in_air
+check 217063 mass_fraction_of_chlorine_dioxide_in_air
+check 217080 mass_fraction_of_methyl_bromide_in_air
+check 217010 mass_fraction_of_ethene_in_air
+check 217049 mass_fraction_of_terpenes_in_air
+check 217043 mass_fraction_of_formic_acid_in_air
+check 217003 mass_fraction_of_hydrogen_peroxide_in_air
+check 217046 mass_fraction_of_ethanol_in_air
+check 217048 mass_fraction_of_propene_in_air
+check 217086 mass_fraction_of_nitrous_acid_in_air
+check 217032 mass_fraction_of_nitrate_radical_in_air
+check 217064 mass_fraction_of_chlorine_nitrate_in_air
+check 217045 mass_fraction_of_ethane_in_air
+check 217085 mass_fraction_of_sulfuric_acid_in_air
+check 217194 mass_fraction_of_bromine_nitrate_in_air
+check 217078 mass_fraction_of_methyl_chloride_in_air
+check 217065 mass_fraction_of_hypochlorous_acid_in_air
+check 217019 mass_fraction_of_ammonia_in_air
+check 217070 mass_fraction_of_hypobromous_acid_in_air
+check 217174 mass_fraction_of_chlorine_monoxide_in_air
+check 217033 mass_fraction_of_dinitrogen_pentoxide_in_air
+check 217042 mass_fraction_of_methanol_in_air
+check 217200 mass_fraction_of_hydrogen_chloride_in_air
+check 217006 mass_fraction_of_nitric_acid_in_air
+check 217016 mass_fraction_of_isoprene_in_air
+check 210126 atmosphere_mass_content_of_sulfur_dioxide
+check 210125 atmosphere_mass_content_of_nitrogen_dioxide
+check 210128 atmosphere_mass_content_of_formaldehyde
+check 210183 atmosphere_mass_content_of_radon
+check 210066 atmosphere_mass_content_of_nitrous_oxide
+check 210127 atmosphere_mass_content_of_carbon_monoxide
+check 218032 atmosphere_mass_content_of_nitrate_radical
+check 218065 atmosphere_mass_content_of_hypochlorous_acid
+check 218045 atmosphere_mass_content_of_ethane
+check 218030 atmosphere_mass_content_of_hydroxyl_radical
+check 218064 atmosphere_mass_content_of_chlorine_nitrate
+check 218049 atmosphere_mass_content_of_terpenes
+check 218080 atmosphere_mass_content_of_methyl_bromide
+check 218010 atmosphere_mass_content_of_ethene
+check 218086 atmosphere_mass_content_of_nitrous_acid
+check 218070 atmosphere_mass_content_of_hypobromous_acid
+check 218013 atmosphere_mass_content_of_peroxyacetyl_nitrate
+check 218033 atmosphere_mass_content_of_dinitrogen_pentoxide
+check 218003 atmosphere_mass_content_of_hydrogen_peroxide
+check 218048 atmosphere_mass_content_of_propene
+check 218046 atmosphere_mass_content_of_ethanol
+check 218078 atmosphere_mass_content_of_methyl_chloride
+check 218020 atmosphere_mass_content_of_sulfate
+check 218016 atmosphere_mass_content_of_isoprene
+check 218047 atmosphere_mass_content_of_propane
+check 218006 atmosphere_mass_content_of_nitric_acid
+check 218018 atmosphere_mass_content_of_dimethyl_sulfide
+check 218200 atmosphere_mass_content_of_hydrogen_chloride
+check 218063 atmosphere_mass_content_of_chlorine_dioxide
+check 218043 atmosphere_mass_content_of_formic_acid
+check 218027 atmosphere_mass_content_of_nitrogen_monoxide
+check 218068 atmosphere_mass_content_of_hydrogen_bromide
+check 218176 atmosphere_mass_content_of_bromine_monoxide
+check 218174 atmosphere_mass_content_of_chlorine_monoxide
+check 218004 atmosphere_mass_content_of_methane
+check 218019 atmosphere_mass_content_of_ammonia
+check 218096 atmosphere_mass_content_of_acetic_acid
+check 218194 atmosphere_mass_content_of_bromine_nitrate
+check 218042 atmosphere_mass_content_of_methanol
+
+# Duplicates
+check 210203 mass_fraction_of_ozone_in_air
+check 203 mass_fraction_of_ozone_in_air
+check 210062 mass_fraction_of_methane_in_air
+check 217004 mass_fraction_of_methane_in_air
+check 206 atmosphere_mass_content_of_ozone
+check 210206 atmosphere_mass_content_of_ozone
+
+# In DB but no PID against it!
+check 210122 mass_fraction_of_sulfur_dioxide_in_air
+check 217018 mass_fraction_of_dimethyl_sulfide_in_air
+
+
+rm -f $temp
