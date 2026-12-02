@@ -90,4 +90,19 @@ set -e
 grep -q "ECCODES_SC_OPERATOR" $tempErr
 ECCODES_SC_OPERATOR=best ${tools_dir}/grib_get -p laplacianOperator ${data_dir}/spherical_model_level.grib1 > /dev/null
 
+# 7. Errors: the same exit status in all modes (ECC-246: 64 bits per value cannot be coded)
+for bits in 64 0; do
+    set +e
+    env -u ECCODES_SC_OPERATOR -u ECCODES_USE_SC ${tools_dir}/grib_set -r -s bitsPerValue=$bits ${data_dir}/spherical_model_level.grib1 $tempLegacy 2> /dev/null
+    s1=$?
+    env -u ECCODES_SC_OPERATOR ECCODES_USE_SC=1 ${tools_dir}/grib_set -r -s bitsPerValue=$bits ${data_dir}/spherical_model_level.grib1 $tempLegacy 2> /dev/null
+    s2=$?
+    ECCODES_SC_OPERATOR=optimal ${tools_dir}/grib_set -r -s bitsPerValue=$bits ${data_dir}/spherical_model_level.grib1 $tempLegacy 2> /dev/null
+    s3=$?
+    set -e
+    echo "bitsPerValue=$bits: exit status legacy $s1, library $s2, optimal $s3"
+    [ $s1 -eq $s2 ]
+    [ $s1 -eq $s3 ]
+done
+
 rm -f $tempOptimal $tempLegacy $tempOutOptimal $tempOutLegacy $tempDumpOptimal $tempDumpLegacy $tempFilter $tempErr
