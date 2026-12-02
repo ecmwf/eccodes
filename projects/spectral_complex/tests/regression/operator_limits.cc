@@ -7,6 +7,8 @@
 // - The search stopped at such a step: an operator with a larger error than the minimum.
 // - Zero packed coefficients with a step beyond the float range (D = -40) are coded exactly, but no
 //   operator was accepted: the function threw.
+// - Only a narrow range of operators far from the minimum of the continuous error can be unpacked:
+//   the function threw.
 
 #include <cmath>
 #include <cstdio>
@@ -91,6 +93,8 @@ const std::vector<double> zeroPacked = {
     0x0p+0, 0x0p+0, 0x0p+0, 0x0p+0, 0x0p+0, 0x0p+0,
 };
 
+const std::vector<double> narrowWindow = { -0x1p+26, -0x1.34ap+10, -0x1.34ap+10, -0x1.cp+2, -0x1.cp+4, -0x1.cp+6, 0x0p+0, 0x0p+0, -0x1.cp+6, -0x1.cp+6, -0x1.cp+6, -0x1.cp+6 };
+
 // log of the expected error of P up to a constant; HUGE_VAL if P cannot be coded
 double expectedError(const std::vector<double>& v, const sc::Layout& layout, double P, const sc::Method& method)
 {
@@ -111,7 +115,13 @@ double expectedError(const std::vector<double>& v, const sc::Layout& layout, dou
 
 void checkMinimum(const std::vector<double>& v, const sc::Layout& layout, const sc::Method& method, const char* what)
 {
-    const sc::CodedOperator op = sc::optimalLaplacianOperator(v, layout, method, sc::OperatorCoding::GRIB1);
+    sc::CodedOperator op;
+    try {
+        op = sc::optimalLaplacianOperator(v, layout, method, sc::OperatorCoding::GRIB1);
+    }
+    catch (const std::exception& e) {
+        SC_CHECK(false, "%s: %s", what, e.what());
+    }
     const double found = expectedError(v, layout, op.value, method);
     double best = HUGE_VAL;
     int64_t bestUnits = 0;
@@ -145,6 +155,9 @@ int main()
         for (size_t i = 0; i < d.size(); i++)
             SC_CHECK(d[i] == zeroPacked[i], "zero packed coefficients: value %zu decoded %g", i, d[i]);
     }
+    // Only the largest GRIB1 operators (about 30.6 to 32.766) can be unpacked within the float range:
+    // the function threw
+    checkMinimum(narrowWindow, sc::Layout{ 2, 1 }, sc::Method::bits(1, -100), "narrowWindow");
     std::printf("operator_limits: the minimum near the limits of the floats\n");
     return 0;
 }
