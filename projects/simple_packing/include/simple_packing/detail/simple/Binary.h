@@ -82,11 +82,18 @@ private:
             throw std::invalid_argument("Simple packing: unsupported number of bits per value " + std::to_string(bitsPerValue) +
                                         " (must be between 1 and " + std::to_string(maxNBits) + ", or 0 for a constant field)");
         }
-        return *codecs_[bitsPerValue - 1];
+        return *codecs()[bitsPerValue - 1];
     }
 
     static constexpr uint8_t maxNBits = 64;
-    inline static const std::array<std::unique_ptr<BinaryInterface<ValueType>>, maxNBits> codecs_ = make_binary_codecs<ValueType, maxNBits>();
+
+    // The codecs, created at the first use (thread-safe). Not an inline static data member: icc
+    // (Intel classic) does not initialise the one of a class template (a null pointer for each codec).
+    static const std::array<std::unique_ptr<BinaryInterface<ValueType>>, maxNBits>& codecs()
+    {
+        static const std::array<std::unique_ptr<BinaryInterface<ValueType>>, maxNBits> table = make_binary_codecs<ValueType, maxNBits>();
+        return table;
+    }
 };
 
 template <typename ValueType>
