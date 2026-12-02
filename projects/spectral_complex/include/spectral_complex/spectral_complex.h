@@ -28,6 +28,7 @@
 #include "spectral_complex/version.h"  // IWYU pragma: export
 #include "spectral_complex/detail/Float.h"
 #include "spectral_complex/detail/Operator.h"
+#include "spectral_complex/detail/OptimalOperator.h"
 
 namespace sc
 {
@@ -49,6 +50,22 @@ enum class UnpackedFormat
     IEEE32,
     IEEE64,
     IBM32
+};
+
+// How a message stores the laplacian operator: as an integer number of units
+enum class OperatorCoding
+{
+    GRIB1,  // thousandths in 16 bits: -32.766 .. 32.766
+    GRIB2   // millionths in 32 bits: -2147.483646 .. 2147.483646
+};
+
+// A laplacian operator that a message can store
+struct CodedOperator
+{
+    // The integer the message stores (GRIB1: key P, GRIB2: key laplacianScalingFactor)
+    int64_t units = 0;
+    // The operator: units / 1000 (GRIB1) or units / 1000000 (GRIB2), as ecCodes reads the key laplacianOperator
+    double value = 0;
 };
 
 // How the scaling of the packed coefficients is chosen
@@ -82,6 +99,8 @@ private:
 
     friend struct Parameters parameters(const double* values, size_t count, const Layout& layout, double laplacianOperator,
                                         const Method& method, UnpackedFormat unpackedFormat, bool gribexShBug);
+    friend CodedOperator optimalLaplacianOperator(const double* values, size_t count, const Layout& layout, const Method& method,
+                                                  OperatorCoding coding);
 };
 
 // Everything needed to pack and unpack a field. sc::parameters fills it in for packing; to unpack
@@ -216,6 +235,43 @@ inline double laplacianOperator(const double* values, size_t count, const Layout
 inline double laplacianOperator(const std::vector<double>& values, const Layout& layout)
 {
     return laplacianOperator(values.data(), values.size(), layout);
+}
+
+// The laplacian operator with the smallest expected error of the packed coefficients (ECC-2393),
+// among the operators that the message can store and with which the coefficients can be coded:
+// sc::parameters(values, layout, result.value, method, ...) does not throw and has no underflow
+// (zeroCodes). The expected squared error is (2^E / 10^D)^2 / 12 * sum w(n) (n(n + 1))^(-2P) over
+// the packed degrees n, with w(n) = 2n + 1 packed values of degree n (without the imaginary part of
+// m = 0, which is unpacked as zero) and the scale factors E and D that sc::parameters chooses for P
+// (see detail/OptimalOperator.h).
+// Throws std::range_error if a coefficient is NaN or infinite or if no operator can be coded,
+// std::invalid_argument for invalid arguments.
+inline CodedOperator optimalLaplacianOperator(const double* values, size_t count, const Layout& layout, const Method& method,
+                                              OperatorCoding coding = OperatorCoding::GRIB2)
+{
+    detail::checkCount("optimalLaplacianOperator", count, valueCount(layout));
+    sp::detail::checkRange("bits per value", method.bitsPerValue_, 1, sp::detail::maxEncodingBitsPerValue);
+    sp::detail::checkRange("decimal scale factor", method.decimalScaleFactor_, -sp::detail::maxScaleFactor, sp::detail::maxScaleFactor);
+    if (coding != OperatorCoding::GRIB1 && coding != OperatorCoding::GRIB2) {
+        detail::invalid("unknown coding of the laplacian operator");
+    }
+    detail::OptimalOperatorRequest request;
+    request.bitsPerValue = method.bitsPerValue_;
+    request.bestPrecision = method.bestPrecision_;
+    request.decimalScaleFactor = method.decimalScaleFactor_;
+    request.ibmReference = method.referenceFormat_ == ReferenceFormat::IBM32;
+    request.unitsPerOne = coding == OperatorCoding::GRIB1 ? 1000 : 1000000;
+    request.maxUnits = coding == OperatorCoding::GRIB1 ? 32766 : 2147483646;
+    CodedOperator result;
+    result.units = detail::optimalOperatorUnits(values, layout.truncation, layout.subTruncation, request);
+    result.value = static_cast<double>(result.units) / static_cast<double>(request.unitsPerOne);
+    return result;
+}
+
+inline CodedOperator optimalLaplacianOperator(const std::vector<double>& values, const Layout& layout, const Method& method,
+                                              OperatorCoding coding = OperatorCoding::GRIB2)
+{
+    return optimalLaplacianOperator(values.data(), values.size(), layout, method, coding);
 }
 
 // The parameters to pack a field with the given laplacian operator (as the message will store it).

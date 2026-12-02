@@ -34,4 +34,7 @@ First version.
   also without a build type; the frozen legacy reference is compiled on its own with fixed
   floating-point options, so the tests detect a library that lost its protection, and it has no
   undefined behaviour for NaN or codes out of range.
+- `sc::optimalLaplacianOperator` (ECC-2393): the laplacian operator with the smallest expected error of the
+  packed coefficients, among the operators that the message can store (`sc::OperatorCoding`) and with which
+  the coefficients can be coded. Not used by `sc::laplacianOperator` or by ecCodes yet.
 - Tested on Linux (GCC, Clang, Intel icx; x86-64, AArch64, s390x) and on Windows with MinGW-w64.
