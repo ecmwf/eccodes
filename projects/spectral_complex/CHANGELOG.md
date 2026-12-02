@@ -36,5 +36,5 @@ First version.
   undefined behaviour for NaN or codes out of range.
 - `sc::optimalLaplacianOperator` (ECC-2393): the laplacian operator with the smallest expected error of the
   packed coefficients, among the operators that the message can store (`sc::OperatorCoding`) and with which
-  the coefficients can be coded. Not used by `sc::laplacianOperator` or by ecCodes yet.
+  the coefficients can be coded. In ecCodes: `ECCODES_SC_OPERATOR=optimal`.
 - Tested on Linux (GCC, Clang, Intel icx; x86-64, AArch64, s390x) and on Windows with MinGW-w64.

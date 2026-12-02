@@ -50,9 +50,12 @@ private:
     int unpack_real(T* val, size_t* len);
 
     // true: use the spectral_complex library (projects/spectral_complex, DataComplexPackingNew.cc),
-    // false: the legacy code. The legacy code is the default; ECCODES_USE_SC=1 selects the library.
+    // false: the legacy code. The legacy code is the default; ECCODES_USE_SC=1 selects the library,
+    // and so does ECCODES_SC_OPERATOR=optimal (the laplacian operator with the smallest error).
     static bool use_new_spectral_complex();
     int pack_double_new(const double* val, size_t* len);
+    // Stores the laplacian operator units / unitsPerOne exactly (DataComplexPackingNew.cc)
+    int set_coded_operator(long long units, double value, double unitsPerOne);
     int unpack_double_new(double* val, size_t* len);
 
 public:

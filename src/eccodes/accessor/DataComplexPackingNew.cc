@@ -11,6 +11,15 @@
 // Spectral complex packing with the spectral_complex library (projects/spectral_complex), selected
 // with ECCODES_USE_SC=1. The keys are handled as in the legacy code (DataComplexPacking.cc); the
 // library packs and unpacks the coefficients, byte-identical to the legacy code.
+//
+// ECCODES_SC_OPERATOR: how the laplacian operator is computed when packing (if the message does not
+// keep its operator, e.g. in GRIBEX mode, and the field has no fixed operator, ECC-2366):
+// - legacy (the default, also when unset or empty): the fit of legacy ecCodes (sc::laplacianOperator),
+//   byte-identical messages;
+// - optimal: the operator with the smallest expected error of the packed coefficients among the
+//   operators that the message can store (sc::optimalLaplacianOperator, ECC-2393). It selects the
+//   library (ECCODES_USE_SC is not needed).
+// Another value: encoding fails (GRIB_INVALID_ARGUMENT), decoding is not affected. Read once per process.
 
 #include "DataComplexPacking.h"
 
@@ -23,11 +32,37 @@
 namespace eccodes::accessor
 {
 
+namespace
+{
+
+// ECCODES_SC_OPERATOR (see above)
+enum class OperatorSetting
+{
+    Legacy,
+    Optimal,
+    Invalid
+};
+
+OperatorSetting operator_setting()
+{
+    static const OperatorSetting setting = [] {
+        const char* env = getenv("ECCODES_SC_OPERATOR");
+        if (env == nullptr || env[0] == '\0' || strcmp(env, "legacy") == 0)
+            return OperatorSetting::Legacy;
+        if (strcmp(env, "optimal") == 0)
+            return OperatorSetting::Optimal;
+        return OperatorSetting::Invalid;
+    }();
+    return setting;
+}
+
+}  // namespace
+
 bool DataComplexPacking::use_new_spectral_complex()
 {
     static const bool useNew = [] {
         const char* env = getenv("ECCODES_USE_SC");
-        return env != nullptr && env[0] != '\0' && strcmp(env, "0") != 0;
+        return (env != nullptr && env[0] != '\0' && strcmp(env, "0") != 0) || operator_setting() != OperatorSetting::Legacy;
     }();
     return useNew;
 }
@@ -96,6 +131,12 @@ int DataComplexPacking::pack_double_new(const double* val, size_t* len)
     if (!unpacked_format(ieee_floats, &format))
         return GRIB_NOT_IMPLEMENTED;
 
+    if (operator_setting() == OperatorSetting::Invalid) {
+        grib_context_log(context_, GRIB_LOG_ERROR, "%s: invalid value '%s' of ECCODES_SC_OPERATOR (legacy or optimal)", accessor_type().c_str(),
+                         getenv("ECCODES_SC_OPERATOR"));
+        return GRIB_INVALID_ARGUMENT;
+    }
+
     if (sub_j != sub_k || sub_j != sub_m || pen_j != pen_k || pen_j != pen_m) {
         grib_context_log(context_, GRIB_LOG_ERROR, "%s: Invalid pentagonal resolution parameters", accessor_type().c_str());
         return GRIB_ENCODING_ERROR;
@@ -154,20 +195,37 @@ int DataComplexPacking::pack_double_new(const double* val, size_t* len)
             return GRIB_SUCCESS;
         }
 
+        const sc::ReferenceFormat ref = ieee_floats == 0 ? sc::ReferenceFormat::IBM32 : sc::ReferenceFormat::IEEE32;
+        const sc::Method method = (optimize_scaling_factor ? sc::Method::bestPrecision(static_cast<int32_t>(bits_per_value))
+                                                           : sc::Method::bits(static_cast<int32_t>(bits_per_value),
+                                                                              static_cast<int32_t>(decimal_scale_factor)))
+                                      .referenceFormat(ref);
+
         if (!laplacianOperatorIsSet) {
             // Some fields use a fixed laplacian operator instead of a fitted one (ECC-2366)
-            if (grib_get_double(gh, "fixedLaplacianOperator", &laplacianOperator) != GRIB_SUCCESS)
+            if (grib_get_double(gh, "fixedLaplacianOperator", &laplacianOperator) == GRIB_SUCCESS) {
+                if ((ret = grib_set_double_internal(gh, laplacianOperator_, laplacianOperator)) != GRIB_SUCCESS)
+                    return ret;
+            }
+            else if (operator_setting() == OperatorSetting::Optimal) {
+                // ECC-2393: GRIB1 stores the operator in thousandths, GRIB2 in millionths
+                long edition = 0;
+                if ((ret = grib_get_long_internal(gh, "edition", &edition)) != GRIB_SUCCESS)
+                    return ret;
+                const sc::OperatorCoding coding = edition == 1 ? sc::OperatorCoding::GRIB1 : sc::OperatorCoding::GRIB2;
+                const sc::CodedOperator op = sc::optimalLaplacianOperator(val, *len, p.layout, method, coding);
+                if ((ret = set_coded_operator(op.units, op.value, coding == sc::OperatorCoding::GRIB1 ? 1000.0 : 1000000.0)) != GRIB_SUCCESS)
+                    return ret;
+            }
+            else {
                 laplacianOperator = sc::laplacianOperator(val, *len, p.layout);
-            if ((ret = grib_set_double_internal(gh, laplacianOperator_, laplacianOperator)) != GRIB_SUCCESS)
-                return ret;
+                if ((ret = grib_set_double_internal(gh, laplacianOperator_, laplacianOperator)) != GRIB_SUCCESS)
+                    return ret;
+            }
             grib_get_double_internal(gh, laplacianOperator_, &laplacianOperator);  // as the message stores it
         }
 
-        const sc::ReferenceFormat ref = ieee_floats == 0 ? sc::ReferenceFormat::IBM32 : sc::ReferenceFormat::IEEE32;
-        const sc::Method method = optimize_scaling_factor ? sc::Method::bestPrecision(static_cast<int32_t>(bits_per_value))
-                                                          : sc::Method::bits(static_cast<int32_t>(bits_per_value),
-                                                                             static_cast<int32_t>(decimal_scale_factor));
-        p = sc::parameters(val, *len, p.layout, laplacianOperator, method.referenceFormat(ref), format, p.gribexShBug);
+        p = sc::parameters(val, *len, p.layout, laplacianOperator, method, format, p.gribexShBug);
         buf.resize(sc::packedSize(p));
         sc::pack(val, *len, p, buf.data(), buf.size());
     }
@@ -207,6 +265,26 @@ int DataComplexPacking::pack_double_new(const double* val, size_t* len)
 
     grib_buffer_replace(this, buf.data(), buflen, 1, 1);
     return GRIB_SUCCESS;
+}
+
+// Stores the optimal laplacian operator exactly (op.units): the key laplacianOperator rounds or, with
+// truncateLaplacian=1, truncates the value to thousandths (GRIB1) or millionths (GRIB2); a value that
+// is not exactly representable can then lose a unit
+int DataComplexPacking::set_coded_operator(long long units, double value, double unitsPerOne)
+{
+    grib_handle* gh = get_enclosing_handle();
+    double stored = 0;
+    int ret = GRIB_SUCCESS;
+    for (const double v : { value, (static_cast<double>(units) + (units < 0 ? -0.5 : 0.5)) / unitsPerOne }) {
+        if ((ret = grib_set_double_internal(gh, laplacianOperator_, v)) != GRIB_SUCCESS)
+            return ret;
+        if ((ret = grib_get_double_internal(gh, laplacianOperator_, &stored)) != GRIB_SUCCESS)
+            return ret;
+        if (stored == value)
+            return GRIB_SUCCESS;
+    }
+    grib_context_log(context_, GRIB_LOG_ERROR, "%s: the laplacian operator %.17g is stored as %.17g", accessor_type().c_str(), value, stored);
+    return GRIB_INTERNAL_ERROR;
 }
 
 int DataComplexPacking::unpack_double_new(double* val, size_t* len)
@@ -260,6 +338,12 @@ int DataComplexPacking::unpack_double_new(double* val, size_t* len)
     sc::UnpackedFormat format;
     if (!unpacked_format(ieee_floats, &format))
         return GRIB_NOT_IMPLEMENTED;
+
+    if (operator_setting() == OperatorSetting::Invalid) {
+        grib_context_log(context_, GRIB_LOG_ERROR, "%s: invalid value '%s' of ECCODES_SC_OPERATOR (legacy or optimal)", accessor_type().c_str(),
+                         getenv("ECCODES_SC_OPERATOR"));
+        return GRIB_INVALID_ARGUMENT;
+    }
 
     if (sub_j != sub_k || sub_j != sub_m || pen_j != pen_k || pen_j != pen_m) {
         grib_context_log(context_, GRIB_LOG_ERROR, "%s: Invalid pentagonal resolution parameters", accessor_type().c_str());

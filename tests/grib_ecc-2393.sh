@@ -15,4 +15,7 @@
 # a very steep spectrum (SPP random patterns 213131-213160)
 # ---------------------------------------------------------
 
+# The legacy code, the spectral_complex library, and the library with the optimal laplacian operator
 $EXEC ${test_dir}/grib_ecc-2393
+ECCODES_USE_SC=1 $EXEC ${test_dir}/grib_ecc-2393
+ECCODES_SC_OPERATOR=optimal $EXEC ${test_dir}/grib_ecc-2393
