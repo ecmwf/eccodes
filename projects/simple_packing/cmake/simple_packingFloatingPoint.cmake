@@ -225,6 +225,44 @@ function(simple_packing_floating_point_flags)
     endif()
   endif()
 
+  # nvc++ before 24.11 vectorises the widening of unsigned 32-bit integers to 64 bits with a sign
+  # extension (sums of samples above 2^31 are wrong): -Mnovect, after the optimisation level, if a probe
+  # compiled with the flags of the build sees it
+  if(CMAKE_CXX_COMPILER_ID MATCHES "^(NVHPC|PGI)$" AND NOT CMAKE_CROSSCOMPILING)
+    foreach(config_flag_set IN LISTS config_flags)
+      string(MD5 key "${CMAKE_CXX_COMPILER} ${CMAKE_CXX_FLAGS} ${config_flag_set} ${arch_flags} ${flags}")
+      set(CMAKE_REQUIRED_FLAGS "${config_flag_set} -O3 ${flags} ${arch_flags}")
+      string(REPLACE ";" " " CMAKE_REQUIRED_FLAGS "${CMAKE_REQUIRED_FLAGS}")
+      set(CMAKE_REQUIRED_QUIET ON)
+      check_cxx_source_runs("
+        #include <cstdint>
+        volatile std::uint32_t init = 0xFFFFFFFFu;
+        std::uint64_t sum(const std::uint32_t* v, int n)
+        {
+            std::uint64_t s = 0;
+            for (int j = 0; j < n; ++j) {
+                s += v[j];
+            }
+            return s;
+        }
+        int main()
+        {
+            std::uint32_t v[64];
+            for (auto& x : v) {
+                x = init;
+            }
+            return sum(v, 64) == 64 * std::uint64_t{ 0xFFFFFFFFu } ? 0 : 1;
+        }"
+        SIMPLE_PACKING_WIDENS_UNSIGNED_${key})
+      if(NOT SIMPLE_PACKING_WIDENS_UNSIGNED_${key})
+        list(APPEND flags -Mnovect)
+        list(APPEND safety -Mnovect)
+        list(APPEND reasons "-Mnovect (the vectoriser of this nvc++ sign-extends unsigned integers)")
+        break()
+      endif()
+    endforeach()
+  endif()
+
   # A -ffast-math (or -ffinite-math-only) of the user that the flags above do not undo, with the flags
   # of the build (a later -O level undoes -Ofast, but not -ffast-math)
   foreach(config_flag_set IN LISTS config_flags)
