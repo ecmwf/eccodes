@@ -10,6 +10,10 @@
 
 . ./include.ctest.sh
 
+# The expected operators are those of the legacy fit (not of ECCODES_SC_OPERATOR=optimal)
+ECCODES_SC_OPERATOR=legacy
+export ECCODES_SC_OPERATOR
+
 # Test the Laplacian operator used in spectral complex packing and the associated keys:
 #   laplacianOperator, laplacianOperatorIsSet, computeLaplacianOperator, truncateLaplacian,
 #   P/PUnset (GRIB1), laplacianScalingFactor/laplacianScalingFactorUnset (GRIB2)
