@@ -10,6 +10,7 @@
 // sc::parameters must reject such operators (std::range_error), and sc::optimalLaplacianOperator
 // must not return them.
 
+#include <cfloat>
 #include <cmath>
 #include <cstdio>
 #include <stdexcept>
@@ -78,6 +79,15 @@ int main()
         checkOptimal(v, layout, sc::Method::bits(16), "decoding, mild");
         const sc::CodedOperator op = sc::optimalLaplacianOperator(v, layout, sc::Method::bits(16), sc::OperatorCoding::GRIB2);
         std::printf("decodable_values: mild field, operator %g\n", op.value);
+    }
+
+    // --- A coefficient at the largest double: unpacking rounds it up to infinity ---
+    {
+        const sc::Layout layout{ 17, 16 };
+        std::vector<double> v(sc::valueCount(layout), 0.0);
+        v.back() = DBL_MAX;
+        checkOptimal(v, layout, sc::Method::bits(63, -100), "DBL_MAX");
+        checkOptimal(v, layout, sc::Method::bits(16), "DBL_MAX, 16 bits");
     }
 
     std::printf("decodable_values: operators that overflow when packing or unpacking are errors\n");
