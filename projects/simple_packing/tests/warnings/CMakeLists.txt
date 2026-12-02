@@ -1,0 +1,31 @@
+# SPDX-FileCopyrightText: 2026 European Centre for Medium-Range Weather Forecasts (ECMWF)
+# SPDX-License-Identifier: Apache-2.0
+
+# The library compiles without warnings: the sources and a user program of the public headers
+# (warnings.cc), compiled with the warnings of this compiler as errors. The test builds the target
+# sp_warnings, which is not part of the build (so that a warning of a new compiler does not break
+# it).
+if(CMAKE_CXX_COMPILER_ID MATCHES "^(GNU|Clang|AppleClang|IntelLLVM)$")
+  set(sp_warning_flags -Wall -Wextra -Wpedantic -Werror)
+elseif(CMAKE_CXX_COMPILER_ID STREQUAL "Intel")
+  set(sp_warning_flags -Wall -Wextra -Werror -diag-disable=10441)  # 10441: icpc is deprecated
+elseif(CMAKE_CXX_COMPILER_ID MATCHES "^(NVHPC|PGI)$")
+  set(sp_warning_flags -Werror)
+elseif(MSVC)
+  set(sp_warning_flags /W4 /WX)
+else()
+  return()
+endif()
+
+add_library(sp_warnings OBJECT EXCLUDE_FROM_ALL
+  ${CMAKE_CURRENT_SOURCE_DIR}/warnings.cc
+  ${PROJECT_SOURCE_DIR}/src/Utils.cc
+  ${PROJECT_SOURCE_DIR}/src/optimizer/BinDecOptimizer.cc)
+target_link_libraries(sp_warnings PRIVATE simple_packing::headers)
+target_compile_options(sp_warnings PRIVATE ${SIMPLE_PACKING_OPT_FLAGS} ${sp_warning_flags})
+target_compile_definitions(sp_warnings PRIVATE NDEBUG)
+
+add_test(NAME ${SP_TEST_PREFIX}warnings
+         COMMAND ${CMAKE_COMMAND} --build ${CMAKE_BINARY_DIR} --target sp_warnings --config $<CONFIG>)
+# One build at a time in the build tree
+set_tests_properties(${SP_TEST_PREFIX}warnings PROPERTIES LABELS "regression;simple_packing" RESOURCE_LOCK build_tree TIMEOUT 600)

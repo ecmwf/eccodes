@@ -46,6 +46,8 @@ find_package(Threads REQUIRED)
 # Unit tests of the components; regression tests for bugs that were found
 add_subdirectory(unit)
 add_subdirectory(regression)
+# The library compiles without warnings
+add_subdirectory(warnings)
 
 # Install test: install into a temporary prefix, then find_package(simple_packing <version>) from a user project
 # (only for native builds that install: the user program runs on the build machine)
