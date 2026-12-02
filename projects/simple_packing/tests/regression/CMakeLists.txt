@@ -52,7 +52,8 @@ add_test(NAME ${SP_TEST_PREFIX}binary_scale_tiny_range COMMAND sp_binary_scale_t
 # provide the sanitizer runtime only for unoptimised code or lack the non-recovering handlers)
 set(CMAKE_REQUIRED_FLAGS "-O2 -fsanitize=undefined,float-cast-overflow -fno-sanitize-recover=undefined,float-cast-overflow")
 set(CMAKE_REQUIRED_LINK_OPTIONS "-fsanitize=undefined,float-cast-overflow")
-check_cxx_source_compiles("int main(int argc, char** argv) { return *reinterpret_cast<const int*>(argv[0] + argc); }" SIMPLE_PACKING_HAVE_UBSAN)
+check_cxx_source_compiles("int main(int argc, char** argv) { return *reinterpret_cast<const int*>(argv[0] + argc); }" SIMPLE_PACKING_HAVE_UBSAN
+                          FAIL_REGEX "not supported" "unrecognized" "[Uu]nknown")  # icc only warns
 unset(CMAKE_REQUIRED_FLAGS)
 unset(CMAKE_REQUIRED_LINK_OPTIONS)
 if(SIMPLE_PACKING_HAVE_UBSAN)
@@ -73,7 +74,8 @@ add_test(NAME ${SP_TEST_PREFIX}optimizer_overflow COMMAND sp_optimizer_overflow)
 # Misaligned memory accesses are detected by the alignment sanitizer
 set(CMAKE_REQUIRED_FLAGS "-O2 -fsanitize=alignment -fno-sanitize-recover=alignment")
 set(CMAKE_REQUIRED_LINK_OPTIONS "-fsanitize=alignment")
-check_cxx_source_compiles("int main(int argc, char** argv) { return *reinterpret_cast<const int*>(argv[0] + argc); }" SIMPLE_PACKING_HAVE_ALIGNMENT_SANITIZER)
+check_cxx_source_compiles("int main(int argc, char** argv) { return *reinterpret_cast<const int*>(argv[0] + argc); }" SIMPLE_PACKING_HAVE_ALIGNMENT_SANITIZER
+                          FAIL_REGEX "not supported" "unrecognized" "[Uu]nknown")
 unset(CMAKE_REQUIRED_FLAGS)
 unset(CMAKE_REQUIRED_LINK_OPTIONS)
 if(SIMPLE_PACKING_HAVE_ALIGNMENT_SANITIZER)
@@ -115,15 +117,24 @@ add_test(NAME ${SP_TEST_PREFIX}bit_packing_reference COMMAND sp_bit_packing_refe
 # sources so check that this suffices for the validation of the values and parameters. Not the tests of denormal values: linking with
 # -ffast-math makes the CPU flush them to zero, which a library cannot prevent.
 check_cxx_compiler_flag(-ffast-math SIMPLE_PACKING_HAVE_FAST_MATH)
-if(SIMPLE_PACKING_HAVE_FAST_MATH)
+check_cxx_compiler_flag(-fno-fast-math SIMPLE_PACKING_HAVE_NO_FAST_MATH)  # not icc
+# Clang 14 reports that -fno-fast-math after -ffast-math resets the contraction: as intended here
+set(sp_no_overriding_option "")
+if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+  check_cxx_compiler_flag(-Wno-overriding-t-option SIMPLE_PACKING_HAVE_WNO_OVERRIDING_T_OPTION)
+  if(SIMPLE_PACKING_HAVE_WNO_OVERRIDING_T_OPTION)
+    set(sp_no_overriding_option -Wno-overriding-t-option)
+  endif()
+endif()
+if(SIMPLE_PACKING_HAVE_FAST_MATH AND SIMPLE_PACKING_HAVE_NO_FAST_MATH)
   foreach(name field_range optimizer_direct_range reference_value_range optimizer_scaling_overflow pack_value_range)
     add_executable(sp_${name}_fast_math ${CMAKE_CURRENT_SOURCE_DIR}/${name}.cc
                    ${PROJECT_SOURCE_DIR}/src/Utils.cc ${PROJECT_SOURCE_DIR}/src/optimizer/BinDecOptimizer.cc)
     target_link_libraries(sp_${name}_fast_math PRIVATE simple_packing::headers Threads::Threads)  # time limit (tests/time_limit.h)
-    target_compile_options(sp_${name}_fast_math PRIVATE -ffast-math -fno-fast-math ${SIMPLE_PACKING_OPT_FLAGS})
+    target_compile_options(sp_${name}_fast_math PRIVATE -ffast-math -fno-fast-math ${SIMPLE_PACKING_OPT_FLAGS} ${sp_no_overriding_option})
     sp_test_fp_flags(sp_${name}_fast_math -ffast-math -fno-fast-math ${SIMPLE_PACKING_FP_FLAGS})
     target_compile_definitions(sp_${name}_fast_math PRIVATE NDEBUG)
-    target_link_options(sp_${name}_fast_math PRIVATE -ffast-math -fno-fast-math)
+    target_link_options(sp_${name}_fast_math PRIVATE -ffast-math -fno-fast-math ${sp_no_overriding_option})
     add_test(NAME ${SP_TEST_PREFIX}${name}_fast_math COMMAND sp_${name}_fast_math)
     set_tests_properties(${SP_TEST_PREFIX}${name}_fast_math PROPERTIES TIMEOUT 120)
   endforeach()
@@ -137,10 +148,10 @@ if(SIMPLE_PACKING_HAVE_FAST_MATH AND "-fno-fast-math" IN_LIST SIMPLE_PACKING_FP_
   foreach(name api errors utils_ranges)
     add_executable(sp_${name}_user_fast_math ${PROJECT_SOURCE_DIR}/tests/unit/${name}.cc)
     target_link_libraries(sp_${name}_user_fast_math PRIVATE simple_packing::simple_packing Threads::Threads)  # errors.cc: threads
-    target_compile_options(sp_${name}_user_fast_math PRIVATE -ffast-math -O2 ${SIMPLE_PACKING_ARCH_FLAGS})
+    target_compile_options(sp_${name}_user_fast_math PRIVATE -ffast-math -O2 ${SIMPLE_PACKING_ARCH_FLAGS} ${sp_no_overriding_option})
     sp_test_fp_flags(sp_${name}_user_fast_math -ffast-math ${SIMPLE_PACKING_FP_SAFETY_FLAGS})
     target_compile_definitions(sp_${name}_user_fast_math PRIVATE NDEBUG)
-    target_link_options(sp_${name}_user_fast_math PRIVATE -ffast-math)
+    target_link_options(sp_${name}_user_fast_math PRIVATE -ffast-math ${sp_no_overriding_option})
     add_test(NAME ${SP_TEST_PREFIX}${name}_user_fast_math COMMAND sp_${name}_user_fast_math)
     set_tests_properties(${SP_TEST_PREFIX}${name}_user_fast_math PROPERTIES TIMEOUT 120)
   endforeach()

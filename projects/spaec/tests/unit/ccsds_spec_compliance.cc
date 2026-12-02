@@ -1512,5 +1512,4 @@ int main()
         std::cerr << "FAIL: " << e.what() << '\n';
         return 1;
     }
-    return 0;
 }
