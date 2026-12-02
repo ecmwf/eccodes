@@ -42,11 +42,14 @@ struct OptimalOperatorRequest
 //
 // - If all packed coefficients are equal (for example zero) and P = 0 can be coded: 0 (their range
 //   is then zero and they are coded exactly).
+// - If the coefficients are too small for every operator (an underflow with each of them): 0.
+//   sc::parameters then codes them all as zero, as legacy ecCodes.
 // - With bestPrecision, the scale factors use the bits for any P: the minimum of the error with a
 //   continuous step is returned (the nearest operator that can be coded).
 // - No packed coefficients (JS = J): 0.
 //
-// Throws std::range_error if a coefficient is NaN or infinite or if no operator can be coded,
+// Throws std::range_error if a coefficient is NaN or infinite or if the coefficients are too large
+// for every operator,
 // std::invalid_argument if the decimal scale factor is out of range.
 // values: (J + 1) * (J + 2) coefficients in ecCodes order; 0 <= JS <= J, 1 <= bitsPerValue <= 63,
 // unitsPerOne >= 1, 0 <= maxUnits < 2^52 (checked by the caller, sc::optimalLaplacianOperator).

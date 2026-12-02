@@ -240,12 +240,13 @@ inline double laplacianOperator(const std::vector<double>& values, const Layout&
 // The laplacian operator with the smallest expected error of the packed coefficients (ECC-2393),
 // among the operators that the message can store and with which the coefficients can be coded:
 // sc::parameters(values, layout, result.value, method, ...) does not throw and has no underflow
-// (zeroCodes). The expected squared error is (2^E / 10^D)^2 / 12 * sum w(n) (n(n + 1))^(-2P) over
+// (zeroCodes). Only if the coefficients are too small for every operator, the result is 0 and
+// sc::parameters has an underflow (all coefficients are coded as zero, as legacy ecCodes). The expected squared error is (2^E / 10^D)^2 / 12 * sum w(n) (n(n + 1))^(-2P) over
 // the packed degrees n, with w(n) = 2n + 1 packed values of degree n (without the imaginary part of
 // m = 0, which is unpacked as zero) and the scale factors E and D that sc::parameters chooses for P
 // (see detail/OptimalOperator.h).
-// Throws std::range_error if a coefficient is NaN or infinite or if no operator can be coded,
-// std::invalid_argument for invalid arguments.
+// Throws std::range_error if a coefficient is NaN or infinite or if the coefficients are too large
+// for every operator, std::invalid_argument for invalid arguments.
 inline CodedOperator optimalLaplacianOperator(const double* values, size_t count, const Layout& layout, const Method& method,
                                               OperatorCoding coding = OperatorCoding::GRIB2)
 {
