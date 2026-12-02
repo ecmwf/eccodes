@@ -233,14 +233,14 @@ SPAEC_ALWAYS_INLINE uint64_t blockShiftedSum(const T* v, uint32_t k, [[maybe_unu
     }
 #endif
 #if defined(__AVX2__)
-    constexpr bool avx2 = hasAvx2Sum<J, T>;
+    [[maybe_unused]] constexpr bool avx2 = hasAvx2Sum<J, T>;
 #else
-    constexpr bool avx2 = false;
+    [[maybe_unused]] constexpr bool avx2 = false;
 #endif
 #if defined(SPAEC_HAVE_SSE2)
-    constexpr bool sse2 = hasSse2Sum<J, T>;
+    [[maybe_unused]] constexpr bool sse2 = hasSse2Sum<J, T>;
 #else
-    constexpr bool sse2 = false;
+    [[maybe_unused]] constexpr bool sse2 = false;
 #endif
     if constexpr (avx2) {
         return avx2Sum<J>(v, k, bits);
