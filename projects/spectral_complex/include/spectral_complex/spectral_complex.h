@@ -299,6 +299,9 @@ inline double laplacianOperator(const std::vector<double>& values, const Layout&
 // (see detail/OptimalOperator.h).
 // The minimum is guaranteed for packed coefficients that are not all positive or all negative (every
 // real field: its imaginary parts of m = 0 are zero); else the result is a local minimum.
+// The error is the expected one (a uniform rounding error): for fields with few packed values the
+// measured error of an operator can differ from it, and a neighbouring operator can be better.
+// Needs the default rounding mode (to nearest), as packing: other modes can change the result.
 // Throws std::range_error if a coefficient is NaN or infinite or if the coefficients are too large
 // for every operator, std::invalid_argument for invalid arguments.
 inline CodedOperator optimalLaplacianOperator(const double* values, size_t count, const Layout& layout, const Method& method,
