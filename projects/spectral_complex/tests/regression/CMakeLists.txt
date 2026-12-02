@@ -12,6 +12,9 @@ add_test(NAME ${SC_TEST_PREFIX}ecc_2393_steep_spectrum COMMAND sc_ecc_2393_steep
 sc_add_test(optimal_operator_underflow)
 add_test(NAME ${SC_TEST_PREFIX}optimal_operator_underflow COMMAND sc_optimal_operator_underflow)
 
+sc_add_test(parameters_out_of_range)
+add_test(NAME ${SC_TEST_PREFIX}parameters_out_of_range COMMAND sc_parameters_out_of_range)
+
 sc_add_test(grib_172_single_row)
 add_test(NAME ${SC_TEST_PREFIX}grib_172_single_row COMMAND sc_grib_172_single_row)
 
