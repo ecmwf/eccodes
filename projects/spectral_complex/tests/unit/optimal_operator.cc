@@ -3,7 +3,8 @@
 
 // sc::optimalLaplacianOperator (ECC-2393): the operator with the smallest expected error.
 // - Against brute force: for small random fields, the expected error of every operator that GRIB1
-//   can store (65533 of them) is computed with sc::parameters; none is smaller than the result.
+//   can store (65533 of them) is computed with sc::parameters; none is smaller than the result
+//   (fields of one sign: the result can be coded).
 // - The result can always be coded (sc::parameters does not throw, no underflow), also for GRIB2
 //   and with bestPrecision.
 // - Special fields: no packed coefficients, all zero, constant, one packed degree, NaN.
@@ -178,6 +179,8 @@ int main()
                 bestUnits = k;
             }
         }
+        if (sign != 0)
+            continue;  // all positive or all negative: the result can be coded, the minimum is not guaranteed
         SC_CHECK(found <= best + 1e-9, "field %d (J=%d JS=%d bits=%d kind=%d sign=%d): operator %lld with error %.12g, but %lld has %.12g", c, J, JS, bits,
                  kind, sign, static_cast<long long>(op.units), found, static_cast<long long>(bestUnits), best);
         bruteForce++;

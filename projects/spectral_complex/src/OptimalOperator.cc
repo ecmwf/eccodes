@@ -11,8 +11,14 @@
 // The error to minimise is G(P) = log(step(P)) + log(W(P)) / 2 with step = 2^E / 10^D and
 // W(P) = sum w(n) (n(n + 1))^(-2P). W falls with P, and the step is constant on intervals of P
 // (it grows with P): only the largest operator of each step can be the minimum. The search starts
-// at the minimum of F(P) = log(range(P)) + log(W(P)) / 2, the error with a continuous step. F is
-// convex for fields with coefficients of both signs and bounds G from below, which ends the search.
+// at the minimum of F(P) = log(range(P)) + log(W(P)) / 2, the error with a continuous step. F bounds
+// G from below, which ends the search.
+//
+// This needs a largest scaled coefficient that grows with P and a smallest one that falls: packed
+// coefficients that are not all positive or all negative. Then the range and the step grow with P
+// and F is convex. A real field always qualifies: its imaginary parts of m = 0 are zero. For other
+// fields the range can have a dip (where the scaled coefficients are nearly equal) and the result
+// is an operator that can be coded and is a local minimum, but not necessarily the smallest error.
 
 #include "spectral_complex/detail/OptimalOperator.h"
 
@@ -248,7 +254,7 @@ public:
             !(decimal_ * (max - min) <= rangeLimit_)) {
             return c;
         }
-        if (!(max > min) && !r_.constant) {
+        if (!(decimal_ * max > decimal_ * min) && !r_.constant) {
             // Different coefficients have the same scaled value: the products underflow
             c.state = State::TooSmall;
             return c;
