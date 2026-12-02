@@ -36,6 +36,10 @@ struct OptimalOperatorRequest
 // part of m = 0 to zero), and E and D are the scale factors that sc::parameters chooses for P: the
 // error of a coded value is uniform within the step 2^E / 10^D, and unpacking divides it by (n(n + 1))^P.
 //
+// The minimum is found if the packed coefficients are not all positive or all negative, which holds
+// for every real field (its imaginary parts of m = 0 are zero). For other fields the result can be
+// coded and is a local minimum of the error.
+//
 // An operator can be coded if all factors (n(n + 1))^P and their inverses are normal numbers, the
 // reference value fits its 32-bit float and the binary scale factor is within -127..127 (no
 // underflow: legacy ecCodes then codes all coefficients as zero).

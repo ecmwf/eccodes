@@ -245,6 +245,8 @@ inline double laplacianOperator(const std::vector<double>& values, const Layout&
 // the packed degrees n, with w(n) = 2n + 1 packed values of degree n (without the imaginary part of
 // m = 0, which is unpacked as zero) and the scale factors E and D that sc::parameters chooses for P
 // (see detail/OptimalOperator.h).
+// The minimum is guaranteed for packed coefficients that are not all positive or all negative (every
+// real field: its imaginary parts of m = 0 are zero); else the result is a local minimum.
 // Throws std::range_error if a coefficient is NaN or infinite or if the coefficients are too large
 // for every operator, std::invalid_argument for invalid arguments.
 inline CodedOperator optimalLaplacianOperator(const double* values, size_t count, const Layout& layout, const Method& method,
