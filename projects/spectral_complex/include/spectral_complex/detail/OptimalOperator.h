@@ -7,15 +7,19 @@
 
 #include <cstdint>
 
-#include "spectral_complex/detail/Scaling.h"
-
 namespace sc::detail
 {
 
-// How the packed coefficients are scaled and how the message stores the operator
+// How the packed coefficients are coded and how the message stores the operator
 struct OptimalOperatorRequest
 {
-    ScalingRequest scaling;
+    int32_t bitsPerValue = 16;
+    // true: the decimal and the binary scale factor are optimised (sc::Method::bestPrecision)
+    bool bestPrecision = false;
+    // The decimal scale factor D of sc::Method::bits (unused with bestPrecision)
+    int32_t decimalScaleFactor = 0;
+    // The reference value is an IBM32 float (GRIB1), else an IEEE32 float (GRIB2)
+    bool ibmReference = false;
     // The message stores the operator as an integer number of units: P = units / unitsPerOne,
     // -maxUnits <= units <= maxUnits
     int64_t unitsPerOne = 1000000;
@@ -35,10 +39,9 @@ struct OptimalOperatorRequest
 // for every real field (its imaginary parts of m = 0 are zero). For other fields the result can be
 // coded and is a local minimum of the error.
 //
-// An operator can be coded if all factors (n(n + 1))^P and their inverses are normal numbers and
-// sc::parameters accepts it without an underflow (detail::chooseScaling: the reference value fits its
-// 32-bit float, the binary scale factor is within -127..127, packing and unpacking stay finite and
-// precise), and if different coefficients keep different scaled values.
+// An operator can be coded if all factors (n(n + 1))^P and their inverses are normal numbers, the
+// reference value fits its 32-bit float and the binary scale factor is within -127..127 (no
+// underflow: legacy ecCodes then codes all coefficients as zero).
 //
 // - If all packed coefficients are equal (for example zero) and P = 0 can be coded: 0 (their range
 //   is then zero and they are coded exactly).
@@ -47,11 +50,11 @@ struct OptimalOperatorRequest
 // - With bestPrecision, E and D are those of sc::Method::bestPrecision for P, as with sc::parameters.
 // - No packed coefficients (JS = J): 0.
 //
-// Throws std::range_error if a coefficient is NaN or infinite or if no operator can be coded (and
-// not all of them underflow).
-// values: (J + 1) * (J + 2) coefficients in ecCodes order; 0 <= JS <= J, 1 <= bitsPerValue <= 63, a
-// valid decimal scale factor, unitsPerOne >= 1, 0 <= maxUnits < 2^52 (checked by the caller,
-// sc::optimalLaplacianOperator).
+// Throws std::range_error if a coefficient is NaN or infinite or if the coefficients are too large
+// for every operator,
+// std::invalid_argument if the decimal scale factor is out of range.
+// values: (J + 1) * (J + 2) coefficients in ecCodes order; 0 <= JS <= J, 1 <= bitsPerValue <= 63,
+// unitsPerOne >= 1, 0 <= maxUnits < 2^52 (checked by the caller, sc::optimalLaplacianOperator).
 int64_t optimalOperatorUnits(const double* values, int32_t truncation, int32_t subTruncation, const OptimalOperatorRequest& request);
 
 }  // namespace sc::detail

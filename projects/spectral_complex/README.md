@@ -15,9 +15,12 @@ version 1.0.0 the interface may still change.
 
 ## Features
 
-- One header, `spectral_complex/spectral_complex.h`, with `sc::laplacianOperator`,
+- The legacy algorithm, `spectral_complex/spectral_complex.h`: `sc::laplacianOperator`,
   `sc::parameters`, `sc::pack`, `sc::unpack`, `sc::Layout` (truncation J and sub-truncation JS),
   `sc::Parameters` and `sc::Method`.
+- The new laplacian operator, separate from the legacy algorithm, `spectral_complex/optimal_operator.h`:
+  `sc::optimalLaplacianOperator` (ECC-2393), the operator with the smallest expected error of the
+  packed coefficients. The legacy algorithm does not depend on it.
 - Triangular truncations (J = K = M), coefficients in ecCodes order: m = 0..J, n = m..J, a real and
   an imaginary part each, `(J + 1) * (J + 2)` values.
 - The laplacian operator of legacy ecCodes: a weighted least squares fit of the row norms, with
