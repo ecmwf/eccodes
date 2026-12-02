@@ -119,7 +119,8 @@ target_link_options(spectral_complex_headers INTERFACE ${SPECTRAL_COMPLEX_FP_LIN
 
 add_library(spectral_complex_objects OBJECT
   src/Float.cc
-  src/Operator.cc)
+  src/Operator.cc
+  src/OptimalOperator.cc)
 target_link_libraries(spectral_complex_objects PUBLIC spectral_complex_headers)
 set_target_properties(spectral_complex_objects PROPERTIES POSITION_INDEPENDENT_CODE ON)
 target_compile_options(spectral_complex_objects PRIVATE ${SPECTRAL_COMPLEX_OPT_FLAGS})
