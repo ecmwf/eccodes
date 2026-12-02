@@ -104,6 +104,7 @@ constexpr bool hasSse2Sum = true;
 template <size_t J, typename T>
 SPAEC_ALWAYS_INLINE uint64_t avx2Sum(const T* v, uint32_t k, [[maybe_unused]] uint32_t bits)
 {
+    static_assert(hasAvx2Sum<J, T>, "no variant for this sample type and block size");
     if constexpr (sizeof(T) == 1 && J % 32 == 0) {
         const __m256i zero = _mm256_setzero_si256();
         const __m256i mask = _mm256_set1_epi8(static_cast<char>(0xFF >> k));
@@ -141,10 +142,7 @@ SPAEC_ALWAYS_INLINE uint64_t avx2Sum(const T* v, uint32_t k, [[maybe_unused]] ui
         }
         return sums::totalU32(low) + (sums::totalU32(high) << 16);
     }
-    else {
-        static_assert(J == 0, "no variant for this sample type and block size");
-        return 0;
-    }
+    return 0;  // not reached (the static_assert above)
 }
 #else
 template <size_t J, typename T>
@@ -155,6 +153,7 @@ uint64_t avx2Sum(const T* v, uint32_t k, uint32_t bits);
 template <size_t J, typename T>
 SPAEC_ALWAYS_INLINE uint64_t sse2Sum(const T* v, uint32_t k, [[maybe_unused]] uint32_t bits)
 {
+    static_assert(sizeof(T) == 1 || sizeof(T) == 2 || sizeof(T) == 4, "no variant for this sample type");
     if constexpr (sizeof(T) == 1 && J % 16 == 0) {
         const __m128i zero = _mm_setzero_si128();
         const __m128i mask = _mm_set1_epi8(static_cast<char>(0xFF >> k));
@@ -208,10 +207,7 @@ SPAEC_ALWAYS_INLINE uint64_t sse2Sum(const T* v, uint32_t k, [[maybe_unused]] ui
         }
         return sums::totalU32(low) + (sums::totalU32(high) << 16);
     }
-    else {
-        static_assert(J == 0, "no variant for this sample type and block size");
-        return 0;
-    }
+    return 0;  // not reached (the static_assert above)
 }
 #else
 template <size_t J, typename T>
@@ -248,14 +244,12 @@ SPAEC_ALWAYS_INLINE uint64_t blockShiftedSum(const T* v, uint32_t k, [[maybe_unu
     else if constexpr (sse2) {
         return sse2Sum<J>(v, k, bits);
     }
-    else {
-        using Sum = std::conditional_t<(sizeof(T) <= 2), uint32_t, uint64_t>;
-        Sum s = 0;
-        for (size_t j = 0; j < J; ++j) {
-            s += static_cast<Sum>(v[j]) >> k;  // shifted unsigned: icc sign-extends the int of v[j] >> k
-        }
-        return s;
+    using Sum = std::conditional_t<(sizeof(T) <= 2), uint32_t, uint64_t>;
+    Sum s = 0;
+    for (size_t j = 0; j < J; ++j) {
+        s += static_cast<Sum>(v[j]) >> k;  // shifted unsigned: icc sign-extends the int of v[j] >> k
     }
+    return s;
 }
 
 }  // namespace encoder
