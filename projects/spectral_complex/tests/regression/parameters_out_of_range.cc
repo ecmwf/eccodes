@@ -72,6 +72,8 @@ int main()
         SC_CHECK(test::throws<std::range_error>([&] { sc::parameters(v, layout, -1074.0, sc::Method::bits(16)); }), "the operator -1074 must be out of range");
         SC_CHECK(test::throws<std::range_error>([&] { sc::parameters(v, layout, -2000.0, sc::Method::bits(16)); }), "the operator -2000 must be out of range");
         SC_CHECK(test::throws<std::range_error>([&] { sc::parameters(v, layout, 2000.0, sc::Method::bits(16)); }), "the operator 2000 must be out of range");
+        SC_CHECK(test::throws<std::range_error>([&] { sc::parameters(v, layout, std::nan(""), sc::Method::bits(16)); }), "the operator NaN must be an error");
+        SC_CHECK(test::throws<std::range_error>([&] { sc::parameters(v, layout, HUGE_VAL, sc::Method::bits(16)); }), "an infinite operator must be an error");
     }
 
     std::printf("parameters_out_of_range: decimal scale factors and operators that cannot be coded are errors\n");

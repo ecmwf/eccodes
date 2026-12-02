@@ -14,6 +14,7 @@
 
 #pragma once
 
+#include <cfloat>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -154,6 +155,32 @@ inline void checkCount(const char* what, size_t count, size_t expected)
     }
 }
 
+// The decimal scale factor D must fit the 16 bits of GRIB and 10^D must be a normal number (not
+// zero, subnormal or infinite): throws std::invalid_argument otherwise. Checked before 10^D is
+// computed, which takes |D| multiplications.
+inline void checkDecimalScaleFactor(int32_t decimalScaleFactor)
+{
+    sp::detail::checkRange("decimal scale factor", decimalScaleFactor, -sp::detail::maxScaleFactor, sp::detail::maxScaleFactor);
+    if (decimalScaleFactor < DBL_MIN_10_EXP || decimalScaleFactor > DBL_MAX_10_EXP) {
+        invalid("the decimal scale factor " + std::to_string(decimalScaleFactor) + " is out of range (10^D must be between 1e" +
+                std::to_string(DBL_MIN_10_EXP) + " and 1e" + std::to_string(DBL_MAX_10_EXP) + ")");
+    }
+}
+
+// The factors (n(n + 1))^P of the packed degrees n > JS and their inverses (unpacking multiplies by
+// them) must be normal numbers: throws std::range_error otherwise. An infinite factor times a zero
+// coefficient is NaN, and the inverse of a subnormal factor is infinite.
+inline void checkFactors(const std::vector<double>& scals, int32_t subTruncation, double laplacianOperator)
+{
+    for (size_t n = static_cast<size_t>(subTruncation) + 1; n < scals.size(); n++) {
+        // NaN (an operator that is NaN) from the bits: not folded away by -ffast-math in consumer code
+        if (!isFiniteBits(scals[n]) || !(scals[n] >= DBL_MIN && scals[n] <= 1.0 / DBL_MIN)) {
+            throw std::range_error("Spectral complex packing: the laplacian operator " + std::to_string(laplacianOperator) +
+                                   " is out of range (the factor of the degree " + std::to_string(n) + " or its inverse is not a normal number)");
+        }
+    }
+}
+
 // (n(n + 1))^P for n = 0..J (0 for n = 0), as legacy ecCodes packs
 inline std::vector<double> packingFactors(int32_t truncation, double laplacianOperator)
 {
@@ -254,7 +281,7 @@ inline CodedOperator optimalLaplacianOperator(const double* values, size_t count
 {
     detail::checkCount("optimalLaplacianOperator", count, valueCount(layout));
     sp::detail::checkRange("bits per value", method.bitsPerValue_, 1, sp::detail::maxEncodingBitsPerValue);
-    sp::detail::checkRange("decimal scale factor", method.decimalScaleFactor_, -sp::detail::maxScaleFactor, sp::detail::maxScaleFactor);
+    detail::checkDecimalScaleFactor(method.bestPrecision_ ? 0 : method.decimalScaleFactor_);
     if (coding != OperatorCoding::GRIB1 && coding != OperatorCoding::GRIB2) {
         detail::invalid("unknown coding of the laplacian operator");
     }
@@ -279,12 +306,15 @@ inline CodedOperator optimalLaplacianOperator(const std::vector<double>& values,
 
 // The parameters to pack a field with the given laplacian operator (as the message will store it).
 // Throws std::range_error if the scaled coefficients cannot be coded (their reference value or
-// their range is too large), std::invalid_argument for invalid arguments.
+// their range is too large, or a factor (n(n + 1))^P or its inverse is not a normal number),
+// std::invalid_argument for invalid arguments (also a decimal scale factor D beyond 16 bits or
+// with a 10^D that is not a normal number).
 inline Parameters parameters(const double* values, size_t count, const Layout& layout, double laplacianOperator, const Method& method,
                              UnpackedFormat unpackedFormat = UnpackedFormat::IEEE32, bool gribexShBug = false)
 {
     detail::checkCount("parameters", count, valueCount(layout));
     sp::detail::checkRange("bits per value", method.bitsPerValue_, 1, sp::detail::maxEncodingBitsPerValue);
+    detail::checkDecimalScaleFactor(method.bestPrecision_ ? 0 : method.decimalScaleFactor_);
 
     Parameters p;
     p.layout = layout;
@@ -304,6 +334,7 @@ inline Parameters parameters(const double* values, size_t count, const Layout& l
 
     // The range of the scaled packed coefficients (without the decimal scaling, as legacy ecCodes)
     const std::vector<double> scals = detail::packingFactors(J, laplacianOperator);
+    detail::checkFactors(scals, JS, laplacianOperator);
     double min = 0;
     double max = 0;
     bool first = true;
