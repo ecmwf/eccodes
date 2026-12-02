@@ -95,6 +95,8 @@ const std::vector<double> zeroPacked = {
 
 const std::vector<double> narrowWindow = { -0x1p+26, -0x1.34ap+10, -0x1.34ap+10, -0x1.cp+2, -0x1.cp+4, -0x1.cp+6, 0x0p+0, 0x0p+0, -0x1.cp+6, -0x1.cp+6, -0x1.cp+6, -0x1.cp+6 };
 
+const std::vector<double> zeroDegrees = { -0x0p+0, -0x0p+0, -0x0p+0, -0x0p+0, -0x0p+0, 0x0p+0, -0x0p+0, -0x0p+0, -0x0p+0, -0x0p+0, 0x0p+0, 0x0p+0, 0x1.1765566f7025ep-2, 0x1.05b95b2b47dc7p-5, 0x0p+0, -0x0p+0, 0x0p+0, 0x0p+0, -0x0p+0, -0x0p+0, 0x0p+0, 0x0p+0, 0x0p+0, -0x0p+0, -0x1.84a797693adafp-3, 0x1.92ede1e56c9a1p-4, 0x0p+0, -0x0p+0, -0x0p+0, -0x0p+0, 0x0p+0, 0x0p+0, 0x0p+0, 0x0p+0, -0x1.16ac4acb3e0d7p-2, 0x1.540c66a057d73p-2, 0x0p+0, 0x0p+0, -0x0p+0, 0x0p+0, -0x0p+0, 0x0p+0, 0x1.bbf349041787fp-2, 0x1.8de15030727ccp-2, 0x0p+0, 0x0p+0, 0x0p+0, 0x0p+0, 0x1.720355c423457p-2, 0x1.a49dcd824758dp-1, -0x0p+0, 0x0p+0, 0x1.4a8fd226b6e42p-4, -0x1.752e0ab648325p-1, 0x1.f475b6ec041b7p-4, 0x1.9e1598f8cda5bp-5 };
+
 // log of the expected error of P up to a constant; HUGE_VAL if P cannot be coded
 double expectedError(const std::vector<double>& v, const sc::Layout& layout, double P, const sc::Method& method)
 {
@@ -158,6 +160,9 @@ int main()
     // Only the largest GRIB1 operators (about 30.6 to 32.766) can be unpacked within the float range:
     // the function threw
     checkMinimum(narrowWindow, sc::Layout{ 2, 1 }, sc::Method::bits(1, -100), "narrowWindow");
+    // Rows of zeros and a few non-zero degrees (found by mutation testing: a wrong extreme of the
+    // rows with zeros was not detected by the other tests)
+    checkMinimum(zeroDegrees, sc::Layout{ 6, 3 }, sc::Method::bits(12).referenceFormat(sc::ReferenceFormat::IBM32), "zeroDegrees");
     std::printf("operator_limits: the minimum near the limits of the floats\n");
     return 0;
 }
