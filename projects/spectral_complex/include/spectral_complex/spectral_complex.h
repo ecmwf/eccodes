@@ -188,8 +188,10 @@ inline void checkFactors(const std::vector<double>& scals, int32_t subTruncation
 // divides (code * 2^E + R) / 10^D by the factor of its degree: both must stay finite and precise,
 // also for a degree with a small factor. maxAbs: the largest absolute packed coefficient; maxCoded:
 // the largest absolute scaled coefficient times 10^D; minFactor, maxFactor: the smallest and the
-// largest factor of the packed degrees.
-inline bool decodable(double maxAbs, double maxCoded, double minFactor, double maxFactor, int32_t binaryScaleFactor, int32_t decimalScaleFactor)
+// largest factor of the packed degrees; codedError: the largest error of a coded value,
+// min(2^E / 2, ymax - R) (a value closer to R than half a step gets the code 0).
+inline bool decodable(double maxAbs, double maxCoded, double minFactor, double maxFactor, int32_t binaryScaleFactor, int32_t decimalScaleFactor,
+                      double codedError)
 {
     const double ln2 = 0.69314718055994530942, ln10 = 2.30258509299404568402;
     const double logLimit = std::log(DBL_MAX / 4);
@@ -212,10 +214,11 @@ inline bool decodable(double maxAbs, double maxCoded, double minFactor, double m
     if (std::max(std::log(maxCoded) - decimalScaleFactor * ln10, logStep) + ln2 > logLimit) {
         return false;
     }
-    // Divided by the factor of its degree: the coefficient plus at most a step divided by the factor.
-    // Within the float range if the coefficients are (unpack<float>), with a margin for the rounding.
+    // Divided by the factor of its degree: the coefficient plus at most the error of the coded value
+    // divided by the factor. Within the float range if the coefficients are (unpack<float>), with a
+    // margin for the rounding.
     const double limit = maxAbs <= FLT_MAX / 2 ? FLT_MAX / 2 : DBL_MAX / 4;
-    const double logError = logStep - std::log(minFactor);
+    const double logError = std::log(codedError) - decimalScaleFactor * ln10 - std::log(minFactor);
     return logError <= std::log(limit) && maxAbs + std::exp(logError) <= limit;
 }
 
@@ -468,7 +471,8 @@ inline Parameters parameters(const double* values, size_t count, const Layout& l
             }
         }
         const double maxCoded = std::max(std::fabs(min), std::fabs(max)) * d;
-        if (!detail::decodable(maxAbs, maxCoded, minFactor, maxFactor, q.scaling.binaryScaleFactor, q.scaling.decimalScaleFactor) ||
+        const double codedError = std::min(std::ldexp(0.5, q.scaling.binaryScaleFactor), std::max(0.0, ymax - q.scaling.referenceValue));
+        if (!detail::decodable(maxAbs, maxCoded, minFactor, maxFactor, q.scaling.binaryScaleFactor, q.scaling.decimalScaleFactor, codedError) ||
             !detail::codesInRange(ymin, ymax, q.scaling.referenceValue, q.scaling.binaryScaleFactor, q.scaling.bitsPerValue)) {
             throw std::range_error("Spectral complex packing: the coefficients cannot be packed and unpacked with the laplacian operator " +
                                    std::to_string(laplacianOperator) + " (an intermediate value or a decoded value overflows or is not precise)");
