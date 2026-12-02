@@ -5,14 +5,14 @@
 //
 // One pass over the coefficients gives the largest and the smallest packed coefficient of each
 // degree n. With them the scaling that sc::parameters chooses for an operator P is computed exactly
-// in O(J): the scaled extremes are max(hi(n) * s(n)) and min(lo(n) * s(n)) with the factors
-// s(n) = (n(n + 1))^P, since a multiplication by a positive factor keeps the order.
+// in O(J) (detail::chooseScaling): the scaled extremes are max(hi(n) s(n)) and min(lo(n) s(n)) with
+// the factors s(n) = (n(n + 1))^P, since a multiplication by a positive factor keeps the order.
 //
 // The error to minimise is G(P) = log(step(P)) + log(W(P)) / 2 with step = 2^E / 10^D and
 // W(P) = sum w(n) (n(n + 1))^(-2P). W falls with P, and the step is constant on intervals of P
 // (it grows with P): only the largest operator of each step can be the minimum. The search starts
-// at the minimum of F(P) = log(range(P)) + log(W(P)) / 2, the error with a continuous step. F bounds
-// G from below, which ends the search.
+// at the minimum of F(P) = log(range(P)) + log(W(P)) / 2, the error with a continuous step, and
+// visits the steps upwards and downwards. F bounds G from below, which ends the search.
 //
 // This needs a largest scaled coefficient that grows with P and a smallest one that falls: packed
 // coefficients that are not all positive or all negative. Then the range and the step grow with P
@@ -27,22 +27,19 @@
 #include <cmath>
 #include <optional>
 #include <stdexcept>
-#include <string>
 #include <vector>
 
-#include "simple_packing/simple_packing.h"
 #include "spectral_complex/detail/Float.h"
-#include "spectral_complex/spectral_complex.h"
+#include "spectral_complex/detail/Scaling.h"
 
 namespace sc::detail
 {
 namespace
 {
 
-// The packed degrees n = first..last (JS + 1 .. J), arrays indexed by n - first
+// The packed degrees n = JS + 1 .. J, arrays indexed by n - JS - 1
 struct Rows
 {
-    int64_t first = 0;
     size_t count = 0;
     std::vector<double> hi, lo;        // the largest and the smallest packed coefficient of the degree
     std::vector<double> logHi, logLo;  // log of their absolute values (unused for a zero)
@@ -56,10 +53,9 @@ struct Rows
 Rows rowsOf(const double* values, int64_t J, int64_t JS)
 {
     Rows r;
-    r.first = JS + 1;
     r.count = static_cast<size_t>(J - JS);
-    r.hi.resize(r.count);
-    r.lo.resize(r.count);
+    r.hi.assign(r.count, -HUGE_VAL);
+    r.lo.assign(r.count, HUGE_VAL);
     bool special = false;
     size_t i = 0;
     for (int64_t m = 0; m <= J; m++) {
@@ -68,26 +64,11 @@ Rows rowsOf(const double* values, int64_t J, int64_t JS)
             i += 2 * static_cast<size_t>(JS - m + 1);
             n = JS + 1;
         }
-        double* hi = r.hi.data();
-        double* lo = r.lo.data();
-        const size_t end = static_cast<size_t>(J - r.first);
-        if (m == 0) {
-            // m = 0 has a coefficient of every packed degree
-            for (size_t j = static_cast<size_t>(n - r.first); j <= end; j++, i += 2) {
-                const double a = values[i], b = values[i + 1];
-                special |= !isFiniteBits(a) || !isFiniteBits(b);
-                hi[j] = a > b ? a : b;
-                lo[j] = a < b ? a : b;
-            }
-        }
-        else {
-            for (size_t j = static_cast<size_t>(n - r.first); j <= end; j++, i += 2) {
-                const double a = values[i], b = values[i + 1];
-                special |= !isFiniteBits(a) || !isFiniteBits(b);
-                const double mx = a > b ? a : b, mn = a < b ? a : b;
-                hi[j] = mx > hi[j] ? mx : hi[j];
-                lo[j] = mn < lo[j] ? mn : lo[j];
-            }
+        for (size_t j = static_cast<size_t>(n - JS - 1); j < r.count; j++, i += 2) {
+            const double a = values[i], b = values[i + 1];
+            special |= !isFiniteBits(a) || !isFiniteBits(b);
+            r.hi[j] = std::max({ r.hi[j], a, b });
+            r.lo[j] = std::min({ r.lo[j], a, b });
         }
     }
     if (special) {
@@ -100,7 +81,7 @@ Rows rowsOf(const double* values, int64_t J, int64_t JS)
     r.x.resize(r.count);
     r.w.resize(r.count);
     for (size_t j = 0; j < r.count; j++) {
-        const size_t n = static_cast<size_t>(r.first) + j;
+        const size_t n = static_cast<size_t>(JS) + 1 + j;
         r.base[j] = static_cast<double>(n * (n + 1));
         r.x[j] = std::log(r.base[j]);
         // n + 1 complex coefficients (m = 0..n); unpack sets the imaginary part of m = 0 to zero (a real field)
@@ -134,25 +115,18 @@ double logW(const Rows& r, double P, double* meanX = nullptr)
 // absolute coefficient: no overflow for any P
 struct Extremes
 {
-    double max = 0, min = 0, shift = 0;
+    double max = 0, min = 0, shift = -HUGE_VAL;
     size_t jmax = 0, jmin = 0;
 };
 
 Extremes extremes(const Rows& r, double P)
 {
     Extremes e;
-    bool any = false;
     for (size_t j = 0; j < r.count; j++) {
-        if (r.hi[j] != 0) {
-            const double l = r.logHi[j] + P * r.x[j];
-            e.shift = (!any || l > e.shift) ? l : e.shift;
-            any = true;
-        }
-        if (r.lo[j] != 0) {
-            const double l = r.logLo[j] + P * r.x[j];
-            e.shift = (!any || l > e.shift) ? l : e.shift;
-            any = true;
-        }
+        if (r.hi[j] != 0)
+            e.shift = std::max(e.shift, r.logHi[j] + P * r.x[j]);
+        if (r.lo[j] != 0)
+            e.shift = std::max(e.shift, r.logLo[j] + P * r.x[j]);
     }
     for (size_t j = 0; j < r.count; j++) {
         const double a = r.hi[j] != 0 ? std::copysign(std::exp(r.logHi[j] + P * r.x[j] - e.shift), r.hi[j]) : 0.0;
@@ -175,10 +149,7 @@ double continuousError(const Rows& r, double P)
 {
     const Extremes e = extremes(r, P);
     const double range = e.max - e.min;
-    if (!(range > 0)) {
-        return -HUGE_VAL;
-    }
-    return std::log(range) + e.shift + 0.5 * logW(r, P);
+    return range > 0 ? std::log(range) + e.shift + 0.5 * logW(r, P) : -HUGE_VAL;
 }
 
 // The derivative of F: the degree where the range grows minus the weighted mean degree of the error
@@ -194,144 +165,115 @@ double continuousSlope(const Rows& r, double P)
     return (e.max * r.x[e.jmax] - e.min * r.x[e.jmin]) / range - meanX;
 }
 
-enum class State
-{
-    Ok,
-    TooLarge,  // the scaled coefficients are too large: a smaller operator is needed
-    TooSmall   // too small (a factor or the binary scale factor underflows): a larger operator
-};
-
+// What sc::parameters does with an operator
 struct Coding
 {
+    enum class State
+    {
+        Ok,
+        TooLarge,  // a smaller operator is needed
+        TooSmall   // a larger operator is needed
+    };
     State state = State::TooLarge;
-    double logStep = 0;      // log(2^E / 10^D)
-    bool underflow = false;  // sc::parameters codes all coefficients as zero (no binary scale factor >= -127)
-    // The scaling exists (logStep is set), but packing or unpacking would overflow or lose precision
-    // (detail::decodable, detail::codesInRange): the state is TooSmall or TooLarge
-    bool undecodable = false;
+    // A scaling exists (Ok, or packing and unpacking would overflow or lose precision): logStep is
+    // log(2^E / 10^D), and the step grows with P
+    bool hasStep = false;
+    double logStep = 0;
+    bool underflow = false;  // sc::parameters codes all coefficients as zero
+
+    bool ok() const { return state == State::Ok; }
 };
+using State = Coding::State;
 
 class Search
 {
 public:
     Search(const Rows& rows, const OptimalOperatorRequest& request) :
-        r_(rows), q_(request), unitsPerOne_(static_cast<double>(request.unitsPerOne))
-    {
-        decimal_ = q_.bestPrecision ? 1.0 : sp::detail::sp_power<double>(q_.decimalScaleFactor, 10);
-        if (!(decimal_ >= DBL_MIN && decimal_ <= DBL_MAX)) {
-            throw std::invalid_argument("Spectral complex packing: the decimal scale factor " + std::to_string(q_.decimalScaleFactor) +
-                                        " is out of range");
-        }
-        refLimit_ = 0.5 * (q_.ibmReference ? ibm32Max() : ieee32Max());
-        rangeLimit_ = std::ldexp(std::ldexp(1.0, q_.bitsPerValue) - 1, 127);
+        r_(rows), q_(request), unitsPerOne_(static_cast<double>(request.unitsPerOne)),
         // 2^E / 10^D * (2^bits - 0.5) > range: the bound of the step from below
-        logCodes_ = std::log(std::ldexp(1.0, q_.bitsPerValue) - 0.5);
+        logCodes_(std::log(std::ldexp(1.0, request.scaling.bitsPerValue) - 0.5)), factors_(rows.count)
+    {
     }
 
     // The operator of k units, as ecCodes reads it from the message
     double operatorOf(int64_t k) const { return static_cast<double>(k) / unitsPerOne_; }
 
-    // The scaling that sc::parameters chooses for the operator of k units
+    // What sc::parameters does with the operator of k units
     Coding coding(int64_t k) const
     {
         Coding c;
         const double P = operatorOf(k);
-        // The factor and its inverse (used by unpack) must be normal numbers
-        const double factorMin = DBL_MIN, factorMax = 1.0 / DBL_MIN;
-        double max = 0, min = 0, minFactor = 0, maxFactor = 0;
-        factors_.resize(r_.count);
+        ScaledRange range;
         for (size_t j = 0; j < r_.count; j++) {
+            // The factor and its inverse (used by unpack) must be normal numbers
             const double s = std::pow(r_.base[j], P);
-            factors_[j] = s;
-            minFactor = (j == 0 || s < minFactor) ? s : minFactor;
-            maxFactor = (j == 0 || s > maxFactor) ? s : maxFactor;
-            if (!(s >= factorMin)) {
+            if (!(s >= DBL_MIN)) {
                 c.state = State::TooSmall;
                 return c;
             }
-            if (!(s <= factorMax)) {
-                c.state = State::TooLarge;
+            if (!(s <= 1.0 / DBL_MIN)) {
                 return c;
             }
+            factors_[j] = s;
             const double a = r_.hi[j] * s, b = r_.lo[j] * s;
-            if (j == 0) {
-                max = a;
-                min = b;
-            }
-            max = a > max ? a : max;
-            min = b < min ? b : min;
+            range.max = j == 0 ? a : std::max(range.max, a);
+            range.min = j == 0 ? b : std::min(range.min, b);
         }
-        c.state = State::TooLarge;
-        if (!isFiniteBits(min) || !isFiniteBits(max) || std::fabs(decimal_ * min) > refLimit_ || std::fabs(decimal_ * max) > refLimit_ ||
-            !(decimal_ * (max - min) <= rangeLimit_)) {
+        range.maxAbs = r_.maxAbs;
+        range.minFactor = std::min(factors_.front(), factors_.back());  // the factors grow or fall with n
+        range.maxFactor = std::max(factors_.front(), factors_.back());
+
+        if (!scaledRangeFits(range, q_.scaling)) {
             return c;
         }
-        if (!(decimal_ * max > decimal_ * min) && !r_.constant) {
-            // Different coefficients have the same scaled value: the products underflow
+        // Different coefficients with the same scaled value (the products underflow): not coded
+        const double dd = q_.scaling.bestPrecision ? 1.0 : sp::detail::sp_power<double>(q_.scaling.decimalScaleFactor, 10);
+        if (!r_.constant && !(dd * range.max > dd * range.min)) {
             c.state = State::TooSmall;
             return c;
         }
-        const sp::ReferenceFormat format = q_.ibmReference ? sp::ReferenceFormat::IBM32 : sp::ReferenceFormat::IEEE32;
-        if (q_.bestPrecision) {
-            try {
-                const sp::Scaling s = sp::scaling(min, max, sp::Method::bestPrecision(q_.bitsPerValue).referenceFormat(format));
-                c.logStep = static_cast<double>(s.binaryScaleFactor) * std::log(2.0) - static_cast<double>(s.decimalScaleFactor) * std::log(10.0);
-                c.state = decodableState(P, min, max, minFactor, maxFactor, s.referenceValue, s.binaryScaleFactor, s.decimalScaleFactor);
-                c.undecodable = c.state != State::Ok;
+
+        // The extremes of each degree give the extremes of the coded values (the products keep the order)
+        const auto codedExtremes = [&](double d, double& ymin, double& ymax) {
+            for (size_t j = 0; j < r_.count; j++) {
+                const double a = (r_.hi[j] * d) * factors_[j], b = (r_.lo[j] * d) * factors_[j];
+                ymax = j == 0 ? a : std::max(ymax, a);
+                ymin = j == 0 ? b : std::min(ymin, b);
             }
-            catch (const std::exception&) {
-            }
+        };
+        sp::Scaling s;
+        const ScalingResult result = chooseScaling(range, q_.scaling, codedExtremes, s);
+        if (result == ScalingResult::TooLarge) {
             return c;
         }
-        const std::optional<double> ref =
-            sp::detail::nearest_smaller_value(decimal_ * min, q_.ibmReference ? sp::detail::FloatType::IBM32 : sp::detail::FloatType::IEEE32);
-        if (!ref) {
-            return c;
-        }
-        std::optional<int64_t> e;
-        try {
-            e = sp::detail::get_binary_scale_factor(decimal_ * max, *ref, q_.bitsPerValue);
-        }
-        catch (const std::range_error&) {
-            return c;  // a binary scale factor above 127
-        }
-        if (!e) {
-            c.state = State::TooSmall;  // underflow: all codes would be zero
+        if (result == ScalingResult::Underflow) {
+            c.state = State::TooSmall;
             c.underflow = true;
             return c;
         }
-        c.logStep = static_cast<double>(*e) * std::log(2.0) - static_cast<double>(q_.decimalScaleFactor) * std::log(10.0);
-        c.state = decodableState(P, min, max, minFactor, maxFactor, *ref, static_cast<int32_t>(*e), q_.decimalScaleFactor);
-        c.undecodable = c.state != State::Ok;
+        c.hasStep = true;
+        c.logStep = s.binaryScaleFactor * std::log(2.0) - s.decimalScaleFactor * std::log(10.0);
+        if (result == ScalingResult::Ok) {
+            c.state = State::Ok;
+        }
+        else {
+            // Undecodable: the factor of a degree is too small compared with the step
+            c.state = P < 0 ? State::TooSmall : State::TooLarge;
+        }
         return c;
     }
 
-    // Ok if packing and unpacking stay finite and precise (detail::decodable) and the codes that
-    // sc::pack computes, (v * 10^D) * factor, are in range (detail::codesInRange; min and max are the
-    // scaled extremes without 10^D, factors_ the factors of the degrees). Else a larger operator is
-    // needed if P < 0 (the factor of a degree is too small), a smaller one if P > 0.
-    State decodableState(double P, double min, double max, double minFactor, double maxFactor, double referenceValue, int32_t binaryScaleFactor,
-                         int32_t decimalScaleFactor) const
+    int64_t run() const
     {
-        const double d = sp::detail::sp_power<double>(decimalScaleFactor, 10);
-        double ymin = min, ymax = max;
-        if (decimalScaleFactor != 0) {
-            // The extremes of each degree give the extremes of the coded values (the products keep the order)
-            for (size_t j = 0; j < r_.count; j++) {
-                const double a = (r_.hi[j] * d) * factors_[j], b = (r_.lo[j] * d) * factors_[j];
-                ymax = (j == 0 || a > ymax) ? a : ymax;
-                ymin = (j == 0 || b < ymin) ? b : ymin;
-            }
-        }
-        const double maxCoded = std::max(std::fabs(min), std::fabs(max)) * d;
-        const double codedError = std::min(std::ldexp(0.5, binaryScaleFactor), std::max(0.0, ymax - referenceValue));
-        if (decodable(r_.maxAbs, maxCoded, minFactor, maxFactor, binaryScaleFactor, decimalScaleFactor, codedError) &&
-            codesInRange(ymin, ymax, referenceValue, binaryScaleFactor, q_.bitsPerValue)) {
-            return State::Ok;
-        }
-        return P < 0 ? State::TooSmall : State::TooLarge;
+        const int64_t k0 = start();
+        int64_t best = k0;
+        double bestError = error(k0, coding(k0));
+        walkUp(k0, best, bestError);
+        walkDown(k0, best, bestError);
+        return best;
     }
 
+private:
     // G: the log of the expected error (up to a constant) with the step of the coding c
     double error(int64_t k, const Coding& c) const { return c.logStep + 0.5 * logW(r_, operatorOf(k)); }
 
@@ -354,88 +296,90 @@ public:
         }
         while (b - a > 1) {
             const int64_t mid = a + (b - a) / 2;
-            if (slope(mid) < 0)
-                a = mid;
-            else
-                b = mid;
+            (slope(mid) < 0 ? a : b) = mid;
         }
         return continuousError(r_, operatorOf(a)) <= continuousError(r_, operatorOf(b)) ? a : b;
     }
 
-    int64_t run() const
+    // An operator that can be coded, near the minimum of the continuous error. Throws if there is
+    // none; 0 if the coefficients are too small for every operator.
+    int64_t start() const
     {
-        // 1. The minimum of the continuous error, or the nearest operator that can be coded
-        int64_t k0 = continuousOptimum();
-        Coding c0 = coding(k0);
-        if (c0.state == State::TooLarge) {
-            const auto notTooLarge = [&](int64_t k) { return coding(k).state != State::TooLarge; };
-            const std::optional<Found> f = seek(k0, -q_.maxUnits, notTooLarge);
+        int64_t k = continuousOptimum();
+        Coding c = coding(k);
+        if (!c.ok()) {
+            // The nearest operator that is not too large (or not too small)
+            const bool tooLarge = c.state == State::TooLarge;
+            const auto pred = [&](int64_t kk) { return coding(kk).state != c.state; };
+            const std::optional<Found> f = seek(k, tooLarge ? -q_.maxUnits : q_.maxUnits, pred);
             if (f) {
-                k0 = boundary(f->at, f->before, notTooLarge);
-                c0 = coding(k0);
+                k = boundary(f->at, f->before, pred);
+                c = coding(k);
             }
         }
-        else if (c0.state == State::TooSmall) {
-            const auto notTooSmall = [&](int64_t k) { return coding(k).state != State::TooSmall; };
-            const std::optional<Found> f = seek(k0, q_.maxUnits, notTooSmall);
-            if (f) {
-                k0 = boundary(f->at, f->before, notTooSmall);
-                c0 = coding(k0);
+        if (!c.ok()) {
+            // Near the limits of the doubles and floats the operators that can be coded need not be
+            // next to the minimum of the continuous error
+            const std::optional<int64_t> scanned = scanForCodable(k);
+            if (scanned) {
+                return *scanned;
             }
-        }
-        if (c0.state != State::Ok) {
-            // Near the limits of the doubles and floats the operators that can be packed and unpacked
-            // need not be next to the minimum of the continuous error: scan for them
-            const std::optional<int64_t> k = scanForCodable(k0);
-            if (k) {
-                k0 = *k;
-                c0 = coding(k0);
-            }
-        }
-        if (c0.state != State::Ok) {
             if (coding(0).underflow) {
-                // Too small for every operator: sc::parameters codes them all as zero (as legacy ecCodes)
-                return 0;
+                return 0;  // too small for every operator: sc::parameters codes them all as zero
             }
             throw std::range_error("Spectral complex packing: the coefficients cannot be coded with any laplacian operator");
         }
+        return k;
+    }
 
-        // 2. The error falls with P while the step is constant: only the largest operator of each
-        //    step can be the minimum. The steps are visited upwards and downwards, until the lower
-        //    bound of the error (convex, with its minimum at k0) exceeds the smallest error found.
-        //    A step whose largest operator cannot be packed and unpacked (an overflow or a loss of
-        //    precision near the limits of the doubles and floats) is skipped, not the end.
-        const auto withStep = [&](double logStep, bool undecodable) {
-            return [this, logStep, undecodable](int64_t k) {
-                const Coding c = coding(k);
-                return (c.state == State::Ok || (undecodable && c.undecodable)) && c.logStep <= logStep;
-            };
+    // The operators of a step: Ok (or, with undecodable, any with a scaling) and the step at most logStep
+    auto withStep(double logStep, bool undecodable) const
+    {
+        return [this, logStep, undecodable](int64_t k) {
+            const Coding c = coding(k);
+            return (c.ok() || (undecodable && c.hasStep)) && c.logStep <= logStep;
         };
-        int64_t best = extend(k0, q_.maxUnits, withStep(c0.logStep, false));
-        double bestError = error(best, coding(best));
-        for (int64_t last = best; last < q_.maxUnits;) {
-            const int64_t start = last + 1;
-            const Coding cs = coding(start);
-            if ((cs.state != State::Ok && !cs.undecodable) || !(errorBound(start) < bestError)) {
-                break;
-            }
-            last = extend(start, q_.maxUnits, withStep(cs.logStep, cs.undecodable));
-            const Coding cl = coding(last);
-            if (cl.state != State::Ok) {
-                continue;
-            }
-            const double e = error(last, cl);
+    }
+
+    // Keeps k if its error is smaller than the best one
+    void consider(int64_t k, const Coding& c, int64_t& best, double& bestError) const
+    {
+        if (c.ok()) {
+            const double e = error(k, c);
             if (e < bestError) {
                 bestError = e;
-                best = last;
+                best = k;
             }
         }
-        double logStep = c0.logStep;
+    }
+
+    // The steps above k0: the largest operator of each, until the lower bound of the error exceeds
+    // the best one. A step whose largest operator cannot be packed and unpacked (an overflow or a
+    // loss of precision near the limits of the doubles and floats) is skipped, not the end.
+    void walkUp(int64_t k0, int64_t& best, double& bestError) const
+    {
+        int64_t last = extend(k0, withStep(coding(k0).logStep, false));
+        consider(last, coding(last), best, bestError);
+        while (last < q_.maxUnits) {
+            const int64_t first = last + 1;
+            const Coding c = coding(first);
+            if (!c.hasStep || !(errorBound(first) < bestError)) {
+                break;
+            }
+            last = extend(first, withStep(c.logStep, !c.ok()));
+            consider(last, coding(last), best, bestError);
+        }
+    }
+
+    // The steps below k0: the largest operator of each smaller step, until the lower bound of the
+    // error exceeds the best one or no smaller step can be coded
+    void walkDown(int64_t k0, int64_t& best, double& bestError) const
+    {
+        double logStep = coding(k0).logStep;
         for (int64_t first = k0; first > -q_.maxUnits;) {
-            // The largest operator below with a smaller step (or with an underflow: then there is none)
             const auto below = [&](int64_t k) {
                 const Coding c = coding(k);
-                return (c.state == State::TooSmall && !c.undecodable) || ((c.state == State::Ok || c.undecodable) && c.logStep < logStep);
+                return (c.state == State::TooSmall && !c.hasStep) || (c.hasStep && c.logStep < logStep);
             };
             const std::optional<Found> f = seek(first, -q_.maxUnits, below);
             if (!f) {
@@ -443,25 +387,17 @@ public:
             }
             const int64_t k = boundary(f->at, f->before, below);
             const Coding c = coding(k);
-            if ((c.state != State::Ok && !c.undecodable) || !(errorBound(k) < bestError)) {
+            if (!c.hasStep || !(errorBound(k) < bestError)) {
                 break;
             }
-            if (c.state == State::Ok) {
-                const double e = error(k, c);
-                if (e < bestError) {
-                    bestError = e;
-                    best = k;
-                }
-            }
+            consider(k, c, best, bestError);
             logStep = c.logStep;
             first = k;
         }
-        return best;
     }
 
-private:
-    // The operator with the smallest error among about 4200 operators that can be coded: evenly spaced
-    // over all operators, and spaced by powers of two from both ends and from k0
+    // The operator with the smallest error among about 4200 operators that can be coded: evenly
+    // spaced over all operators, and spaced by powers of two from both ends and from k0
     std::optional<int64_t> scanForCodable(int64_t k0) const
     {
         std::vector<int64_t> candidates;
@@ -481,12 +417,9 @@ private:
         double bestError = HUGE_VAL;
         for (int64_t k : candidates) {
             const Coding c = coding(k);
-            if (c.state == State::Ok) {
-                const double e = error(k, c);
-                if (!best || e < bestError) {
-                    best = k;
-                    bestError = e;
-                }
+            if (c.ok() && (!best || error(k, c) < bestError)) {
+                best = k;
+                bestError = error(k, c);
             }
         }
         return best;
@@ -504,14 +437,12 @@ private:
     static std::optional<Found> seek(int64_t a, int64_t limit, Pred pred)
     {
         const int64_t direction = limit >= a ? 1 : -1;
-        int64_t step = 1;
-        while (a != limit) {
+        for (int64_t step = 1; a != limit; step *= 2) {
             const int64_t b = (direction * (limit - a) <= step) ? limit : a + direction * step;
             if (pred(b)) {
                 return Found{ b, a };
             }
             a = b;
-            step *= 2;
         }
         return std::nullopt;
     }
@@ -523,30 +454,24 @@ private:
     {
         while (b - a > 1 || a - b > 1) {
             const int64_t mid = a + (b - a) / 2;
-            if (pred(mid))
-                a = mid;
-            else
-                b = mid;
+            (pred(mid) ? a : b) = mid;
         }
         return a;
     }
 
-    // pred holds at a: the last operator on the way to limit for which it still holds
+    // pred holds at a: the last operator above a for which it still holds
     template <typename Pred>
-    static int64_t extend(int64_t a, int64_t limit, Pred pred)
+    int64_t extend(int64_t a, Pred pred) const
     {
-        const std::optional<Found> f = seek(a, limit, [&](int64_t k) { return !pred(k); });
-        return f ? boundary(f->before, f->at, pred) : limit;
+        const std::optional<Found> f = seek(a, q_.maxUnits, [&](int64_t k) { return !pred(k); });
+        return f ? boundary(f->before, f->at, pred) : q_.maxUnits;
     }
 
     const Rows& r_;
     const OptimalOperatorRequest& q_;
-    mutable std::vector<double> factors_;  // the factors of the degrees, of the last coding()
     double unitsPerOne_;
-    double decimal_ = 1;
-    double refLimit_ = 0;
-    double rangeLimit_ = 0;
-    double logCodes_ = 0;
+    double logCodes_;
+    mutable std::vector<double> factors_;  // the factors of the degrees, of the last coding()
 };
 
 }  // namespace
@@ -558,7 +483,7 @@ int64_t optimalOperatorUnits(const double* values, int32_t truncation, int32_t s
     }
     const Rows rows = rowsOf(values, truncation, subTruncation);
     const Search search(rows, request);
-    if (rows.constant && search.coding(0).state == State::Ok) {
+    if (rows.constant && search.coding(0).ok()) {
         return 0;  // a zero range: coded exactly
     }
     return search.run();
