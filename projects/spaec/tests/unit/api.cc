@@ -94,7 +94,7 @@ int main()
 {
     // Defaults: 16 bits per sample, blocks of 32, reference interval 128, basic options, unit delay
     {
-        const spaec::Options options;
+        const spaec::Options options{};
         check(options.bitsPerSample == 16 && options.blockSize == 32 && options.referenceInterval == 128 && options.threads == 1, "defaults");
         roundTrip<uint16_t>(16, options, "defaults");
     }
@@ -186,7 +186,7 @@ int main()
 
     // Corrupt and truncated data
     {
-        const spaec::Options options;
+        const spaec::Options options{};
         const auto samples = field<uint16_t>(2000, 16, false, 11);
         std::vector<uint8_t> data = spaec::compress(samples, options);
         data.resize(data.size() / 2);
