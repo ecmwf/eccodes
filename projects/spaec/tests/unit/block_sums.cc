@@ -24,7 +24,7 @@ static void check(const std::vector<T>& v, uint32_t k, uint32_t bits, const std:
 {
     uint64_t expected = 0;
     for (size_t j = 0; j < J; ++j) {
-        expected += static_cast<uint64_t>(v[j] >> k);
+        expected += static_cast<uint64_t>(v[j]) >> k;  // shifted unsigned: icc sign-extends the int of v[j] >> k
     }
     const uint64_t got = blockShiftedSum<J>(v.data(), k, bits);
     if (got != expected && failures++ < 20) {
