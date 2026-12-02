@@ -70,7 +70,7 @@ repos:
           )$
 
   - repo: https://github.com/ecmwf/ci-infrastructure
-    rev: 551b8aedef244613548d51a2285920c52710d2c6
+    rev: 2255f0b9b6fee6cb12c49178b1552cce8061b1ef
     hooks:
       - id: check-ci-approval
       - id: check-ci-result
