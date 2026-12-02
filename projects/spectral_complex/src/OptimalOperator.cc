@@ -248,6 +248,11 @@ public:
             !(decimal_ * (max - min) <= rangeLimit_)) {
             return c;
         }
+        if (!(max > min) && !r_.constant) {
+            // Different coefficients have the same scaled value: the products underflow
+            c.state = State::TooSmall;
+            return c;
+        }
         const sp::ReferenceFormat format = q_.ibmReference ? sp::ReferenceFormat::IBM32 : sp::ReferenceFormat::IEEE32;
         if (q_.bestPrecision) {
             try {
@@ -332,6 +337,10 @@ public:
             }
         }
         if (c0.state != State::Ok) {
+            if (coding(0).state == State::TooSmall) {
+                // Too small for every operator: sc::parameters codes them all as zero (as legacy ecCodes)
+                return 0;
+            }
             throw std::range_error("Spectral complex packing: the coefficients cannot be coded with any laplacian operator");
         }
         if (q_.bestPrecision) {
