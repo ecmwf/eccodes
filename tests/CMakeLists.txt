@@ -70,6 +70,7 @@ list(APPEND test_c_bins
     grib_ecc-2188
     grib_ecc-2191
     grib_ecc-2393
+    grib_spectral_complex_optimal
     bufr_ecc-517
     bufr_ecc-1288
     bufr_ecc-2011
@@ -720,6 +721,12 @@ if( HAVE_BUILD_TOOLS )
                       TYPE SCRIPT
                       CONDITION ENABLE_EXTRA_TESTS
                       COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/grib_spectral_complex_legacy.sh
+                      TEST_DEPENDS eccodes_download_gribs )
+
+    ecbuild_add_test( TARGET eccodes_t_grib_spectral_complex_optimal
+                      TYPE SCRIPT
+                      CONDITION ENABLE_EXTRA_TESTS
+                      COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/grib_spectral_complex_optimal.sh
                       TEST_DEPENDS eccodes_download_gribs )
 
     ecbuild_add_test( TARGET eccodes_t_grib_simple_packing_data_size

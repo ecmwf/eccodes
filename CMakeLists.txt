@@ -186,7 +186,8 @@ ecbuild_add_option( FEATURE AEC
 # both built. The legacy code is the default; ECCODES_USE_SP=1 selects the library.
 # Spectral complex packing: the legacy code and the spectral_complex library
 # (projects/spectral_complex) are both built. The legacy code is the default; ECCODES_USE_SC=1
-# selects the library.
+# selects the library. ECCODES_SC_OPERATOR=optimal selects the library with the laplacian operator
+# of the smallest expected error (ECC-2393) instead of the fit of legacy ecCodes.
 
 ecbuild_find_python( VERSION 3.6 NO_LIBS )
 # find_package( NumPy )
