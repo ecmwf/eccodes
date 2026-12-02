@@ -61,6 +61,27 @@ double expectedError(const std::vector<double>& v, const sc::Layout& layout, dou
     }
     if (p.zeroCodes)
         return HUGE_VAL;
+    // Different coefficients with the same scaled value (the products underflow) are not coded
+    {
+        const double d = std::pow(10.0, p.scaling.decimalScaleFactor);
+        double ymin = HUGE_VAL, ymax = -HUGE_VAL, vmin = HUGE_VAL, vmax = -HUGE_VAL;
+        size_t i = 0;
+        for (int32_t m = 0; m <= layout.truncation; m++) {
+            for (int32_t n = m; n <= layout.truncation; n++) {
+                for (int k = 0; k < 2; k++, i++) {
+                    if (n <= layout.subTruncation)
+                        continue;
+                    const double y = d * (v[i] * std::pow(static_cast<double>(n) * (n + 1), P));
+                    ymin = std::min(ymin, y);
+                    ymax = std::max(ymax, y);
+                    vmin = std::min(vmin, v[i]);
+                    vmax = std::max(vmax, v[i]);
+                }
+            }
+        }
+        if (vmax > vmin && !(ymax > ymin))
+            return HUGE_VAL;
+    }
     // log(sum (2n + 1) (n(n + 1))^(-2P)) without underflow
     double top = -HUGE_VAL;
     for (int32_t n = layout.subTruncation + 1; n <= layout.truncation; n++)
@@ -197,6 +218,16 @@ int main()
             continue;  // checked by the attack tests: no operator can be coded
         }
         checkCodes(v, layout, method, op, "GRIB2");
+        bool constant = true;
+        size_t i = 0;
+        for (int32_t m = 0; m <= J; m++) {
+            for (int32_t n = m; n <= J; n++, i += 2)
+                constant = constant && (n <= JS || (v[i] == 0 && v[i + 1] == 0));
+        }
+        if (constant) {
+            SC_CHECK(op.units == 0, "field %d: zero packed coefficients, operator %lld", c, static_cast<long long>(op.units));
+            continue;
+        }
         if (c % 7 == 0)
             continue;  // bestPrecision: the minimum of the continuous error, not of the expected one
         const double found = expectedError(v, layout, op.value, method);
