@@ -326,6 +326,9 @@ inline double laplacianOperator(const std::vector<double>& values, const Layout&
 // The error is the expected one (a uniform rounding error): for fields with few packed values the
 // measured error of an operator can differ from it, and a neighbouring operator can be better.
 // Needs the default rounding mode (to nearest), as packing: other modes can change the result.
+// Re-packing decoded values: keep the operator of the message. The decoded values lie on its lattice
+// and are coded exactly with it; a recomputed operator re-quantizes them, and computing it again
+// after each pack and unpack can move it by one unit (GRIB2) each time.
 // Throws std::range_error if a coefficient is NaN or infinite or if the coefficients are too large
 // for every operator, std::invalid_argument for invalid arguments.
 inline CodedOperator optimalLaplacianOperator(const double* values, size_t count, const Layout& layout, const Method& method,
