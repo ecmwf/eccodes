@@ -148,10 +148,18 @@ int main()
         const double q = -3 + 10 * uniform(), jump = std::pow(10.0, static_cast<double>(range(-20, 20)));
         std::function<double(int32_t)> norm;
         switch (c % 4) {
-            case 0: norm = [=](int32_t n) { return std::pow(n + 1.0, -q); }; break;
-            case 1: norm = [=](int32_t n) { return n == n1 ? 1.0 : (n == n2 ? jump : 0.0); }; break;  // two degrees
-            case 2: norm = [=](int32_t n) { return n % 2 ? 0.0 : std::pow(n + 1.0, -q); }; break;     // zero rows
-            default: norm = [=](int32_t n) { return std::exp(-std::fabs(q) * n); }; break;
+            case 0:
+                norm = [=](int32_t n) { return std::pow(n + 1.0, -q); };
+                break;
+            case 1:
+                norm = [=](int32_t n) { return n == n1 ? 1.0 : (n == n2 ? jump : 0.0); };
+                break;  // two degrees
+            case 2:
+                norm = [=](int32_t n) { return n % 2 ? 0.0 : std::pow(n + 1.0, -q); };
+                break;  // zero rows
+            default:
+                norm = [=](int32_t n) { return std::exp(-std::fabs(q) * n); };
+                break;
         }
         const std::vector<double> v = field(J, norm);
         const sc::Layout layout{ J, JS };
