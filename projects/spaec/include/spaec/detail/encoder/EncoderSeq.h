@@ -120,7 +120,7 @@ public:
 
     // Zero Block
     template <ReferenceType RType>
-    void zbEncode(BitBuffer& buffer, DeltaType reference, size_t nBlocks)
+    void zbEncode(BitBuffer& buffer, [[maybe_unused]] DeltaType reference, size_t nBlocks)
     {
         assert(nBlocks > 0 && "Number of zero blocks must be greater than 0.");
 
