@@ -65,7 +65,9 @@ struct CodedOperator
 {
     // The integer the message stores (GRIB1: key P, GRIB2: key laplacianScalingFactor)
     int64_t units = 0;
-    // The operator: units / 1000 (GRIB1) or units / 1000000 (GRIB2), as ecCodes reads the key laplacianOperator
+    // The operator: units / 1000 (GRIB1) or units / 1000000 (GRIB2), as ecCodes reads the key laplacianOperator.
+    // To store the operator, set the integer key to units: converting value back by truncation,
+    // (long)(value * 1000), gives units - 1 for about 1% of the operators (rounding is exact).
     double value = 0;
 };
 
