@@ -10,6 +10,9 @@
 // C++17 replacements for C++20 features (std::endian, std::countl_zero, [[likely]]), and the
 // compiler-specific attributes and intrinsics SpAec uses. GCC, Clang and the Intel compilers use their
 // builtins and attributes, MSVC its intrinsics; other compilers portable code.
+//
+// The if constexpr chains of functions that return a value have no final else: the last case follows
+// the chain (icc before 2023 reports a missing return if another branch than the first is taken).
 
 #include <climits>
 #include <cstdint>
@@ -20,7 +23,16 @@
     #include <stdlib.h>
 #endif
 
-#if defined(__GNUC__) || defined(__clang__)
+#if defined(__INTEL_COMPILER)
+    // icc (Intel classic): no noinline, it reports each call of an inline function with it (the
+    // member functions defined in their class)
+    #define SPAEC_LIKELY(x)     __builtin_expect(!!(x), 1)
+    #define SPAEC_UNLIKELY(x)   __builtin_expect(!!(x), 0)
+    #define SPAEC_ALWAYS_INLINE __attribute__((always_inline)) inline
+    #define SPAEC_NOINLINE
+    #define SPAEC_COLD     __attribute__((cold))
+    #define SPAEC_RESTRICT __restrict__
+#elif defined(__GNUC__) || defined(__clang__)
     #define SPAEC_LIKELY(x)     __builtin_expect(!!(x), 1)
     #define SPAEC_UNLIKELY(x)   __builtin_expect(!!(x), 0)
     #define SPAEC_ALWAYS_INLINE __attribute__((always_inline)) inline
@@ -137,9 +149,7 @@ inline int countlZero(T x)
     if constexpr (sizeof(T) <= 4) {
         return countlZero32(static_cast<uint32_t>(x)) - (32 - digits);
     }
-    else {
-        return countlZero64(static_cast<uint64_t>(x));
-    }
+    return countlZero64(static_cast<uint64_t>(x));
 }
 
 }  // namespace SPAEC_ISA
