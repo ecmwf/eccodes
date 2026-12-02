@@ -45,31 +45,35 @@ grep '^synthetic' $tempOutOptimal | while read -r tag edition bits P rms; do
     awk -v a="$rms" -v b="$legacyRms" 'BEGIN { exit !(a <= b) }'
 done
 
+# The best-precision scaling (optimizeScaleFactor=1) has an error at most as large as the
+# scaling with the given bits per value, also with the optimal operator
+ECCODES_SC_OPERATOR=optimal $EXEC ${test_dir}/grib_optimize_scaling_sh
+
 # 3. The operator is stored in the message
 for f in $files; do
     ECCODES_SC_OPERATOR=optimal ${tools_dir}/grib_set -r -s bitsPerValue=16 ${data_dir}/$f $tempOptimal
-    ${tools_dir}/grib_set -r -s bitsPerValue=16 ${data_dir}/$f $tempLegacy
+    ECCODES_SC_OPERATOR=legacy ${tools_dir}/grib_set -r -s bitsPerValue=16 ${data_dir}/$f $tempLegacy
     po=$(${tools_dir}/grib_get -p laplacianOperator $tempOptimal | head -1)
     pl=$(${tools_dir}/grib_get -p laplacianOperator $tempLegacy | head -1)
     echo "$f: laplacianOperator optimal $po, legacy $pl"
     # Decoding does not depend on ECCODES_SC_OPERATOR
     echo 'print "[values%.17g]";' > $tempFilter
     ECCODES_SC_OPERATOR=optimal ${tools_dir}/grib_filter $tempFilter $tempOptimal > $tempDumpOptimal
-    ${tools_dir}/grib_filter $tempFilter $tempOptimal > $tempDumpLegacy
+    ECCODES_SC_OPERATOR=legacy ${tools_dir}/grib_filter $tempFilter $tempOptimal > $tempDumpLegacy
     cmp $tempDumpOptimal $tempDumpLegacy
 done
 
 # 4. legacy and unset: the same messages, also with the library
 for f in $files; do
     ECCODES_SC_OPERATOR=legacy ECCODES_USE_SC=1 ${tools_dir}/grib_set -r -s bitsPerValue=12 ${data_dir}/$f $tempOptimal
-    ${tools_dir}/grib_set -r -s bitsPerValue=12 ${data_dir}/$f $tempLegacy
+    env -u ECCODES_SC_OPERATOR -u ECCODES_USE_SC ${tools_dir}/grib_set -r -s bitsPerValue=12 ${data_dir}/$f $tempLegacy
     cmp $tempOptimal $tempLegacy
 done
 
 # 5. GRIBEX mode and a fixed operator (ECC-2366): the operator is kept, the same messages
 for f in spherical_model_level.grib1 spherical_pressure_level.grib1; do
     ECCODES_GRIBEX_MODE_ON=1 ECCODES_SC_OPERATOR=optimal ${tools_dir}/grib_set -r -s bitsPerValue=16 ${data_dir}/$f $tempOptimal
-    ECCODES_GRIBEX_MODE_ON=1 ${tools_dir}/grib_set -r -s bitsPerValue=16 ${data_dir}/$f $tempLegacy
+    ECCODES_GRIBEX_MODE_ON=1 ECCODES_SC_OPERATOR=legacy ${tools_dir}/grib_set -r -s bitsPerValue=16 ${data_dir}/$f $tempLegacy
     cmp $tempOptimal $tempLegacy
 done
 # spectral_complex.grib1 is geopotential on a model level: the fixed operator 0.5
