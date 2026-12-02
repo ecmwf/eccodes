@@ -90,6 +90,9 @@ target_include_directories(spaec INTERFACE
   $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/include>
   $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>)
 target_compile_features(spaec INTERFACE cxx_std_17)
+# The parallel coder (threads > 1) uses std::thread: with glibc before 2.34 it needs the thread library
+find_package(Threads REQUIRED)
+target_link_libraries(spaec INTERFACE Threads::Threads)
 # Users get the results of the project's own builds: the floating-point options that this compiler
 # needs for correct results (SPAEC_FP_SAFETY_FLAGS; the header code is compiled with the user's
 # flags). Not -fno-trapping-math, which only affects the speed.
