@@ -156,6 +156,12 @@ packing (scaling and pack) runs at about 5,000 MiB/s of doubles and unpacking at
   (`data_g1complex_packing`, `data_g2complex_packing`); the legacy code is the default. The keys are
   handled as before (`accessor/DataComplexPackingNew.cc`); the messages are byte-identical
   (ctest `eccodes_t_grib_spectral_complex_legacy`).
+- `ECCODES_SC_OPERATOR` selects the laplacian operator when packing: `legacy` (default, also unset or
+  empty: the fit of legacy ecCodes, byte-identical messages) or `optimal` (`sc::optimalLaplacianOperator`:
+  the smallest expected error of the packed coefficients, ECC-2393; it selects the library, `ECCODES_USE_SC`
+  is not needed). Another value: encoding fails with `GRIB_INVALID_ARGUMENT`. An operator kept by the
+  message (GRIBEX mode) and the fixed operator of ECC-2366 are not changed; decoding is not affected.
+  ctest `eccodes_t_grib_spectral_complex_optimal`.
 - Where the legacy code fails an assertion or reads past the message, the library path behaves
   better: values that cannot be coded and NaN are errors (`GRIB_OUT_OF_RANGE`, ...); if the keys
   describe more data than the message contains (e.g. after the truncation of a sample was changed
