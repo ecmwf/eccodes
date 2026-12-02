@@ -252,7 +252,7 @@ SPAEC_ALWAYS_INLINE uint64_t blockShiftedSum(const T* v, uint32_t k, [[maybe_unu
         using Sum = std::conditional_t<(sizeof(T) <= 2), uint32_t, uint64_t>;
         Sum s = 0;
         for (size_t j = 0; j < J; ++j) {
-            s += static_cast<Sum>(v[j] >> k);
+            s += static_cast<Sum>(v[j]) >> k;  // shifted unsigned: icc sign-extends the int of v[j] >> k
         }
         return s;
     }
