@@ -14,6 +14,7 @@
 
 #pragma once
 
+#include <algorithm>
 #include <cfloat>
 #include <cmath>
 #include <cstddef>
@@ -183,6 +184,28 @@ inline void checkFactors(const std::vector<double>& scals, int32_t subTruncation
     }
 }
 
+// Packing multiplies a coefficient by 10^D before the factor (as legacy ecCodes), and unpacking
+// divides (code * 2^E + R) / 10^D by the factor of its degree: both must stay finite, also for a
+// degree with a small factor. maxAbs: the largest absolute packed coefficient; maxCoded: the largest
+// absolute scaled coefficient times 10^D; minFactor: the smallest factor of the packed degrees.
+inline bool decodable(double maxAbs, double maxCoded, double minFactor, int32_t binaryScaleFactor, int32_t decimalScaleFactor)
+{
+    const double ln2 = 0.69314718055994530942, ln10 = 2.30258509299404568402;
+    const double logLimit = std::log(DBL_MAX / 4);
+    if (!isFiniteBits(maxAbs * sp::detail::sp_power<double>(decimalScaleFactor, 10))) {
+        return false;  // packing: the coefficient times 10^D
+    }
+    // The step 2^E / 10^D in the units of the coefficients
+    const double logStep = binaryScaleFactor * ln2 - decimalScaleFactor * ln10;
+    // Unpacking: (code * 2^E + R) / 10^D is at most (maxCoded + 2^E) / 10^D
+    if (std::max(std::log(maxCoded) - decimalScaleFactor * ln10, logStep) + ln2 > logLimit) {
+        return false;
+    }
+    // Divided by the factor of its degree: the coefficient plus at most a step divided by the factor
+    const double logError = logStep - std::log(minFactor);
+    return logError <= logLimit && isFiniteBits(maxAbs + std::exp(logError));
+}
+
 // (n(n + 1))^P for n = 0..J (0 for n = 0), as legacy ecCodes packs
 inline std::vector<double> packingFactors(int32_t truncation, double laplacianOperator)
 {
@@ -308,7 +331,8 @@ inline CodedOperator optimalLaplacianOperator(const std::vector<double>& values,
 
 // The parameters to pack a field with the given laplacian operator (as the message will store it).
 // Throws std::range_error if the scaled coefficients cannot be coded (their reference value or
-// their range is too large, or a factor (n(n + 1))^P or its inverse is not a normal number),
+// their range is too large, a factor (n(n + 1))^P or its inverse is not a normal number, or packing
+// or unpacking would overflow, see detail::decodable),
 // std::invalid_argument for invalid arguments (also a decimal scale factor D beyond 16 bits or
 // with a 10^D that is not a normal number).
 inline Parameters parameters(const double* values, size_t count, const Layout& layout, double laplacianOperator, const Method& method,
@@ -339,6 +363,7 @@ inline Parameters parameters(const double* values, size_t count, const Layout& l
     detail::checkFactors(scals, JS, laplacianOperator);
     double min = 0;
     double max = 0;
+    double maxAbs = 0;
     bool first = true;
     bool special = false;  // NaN or infinity: legacy ecCodes ignores NaN in the range and codes garbage; an error here
     size_t i = 0;
@@ -355,6 +380,7 @@ inline Parameters parameters(const double* values, size_t count, const Layout& l
                 // fast-math multiplication gives no NaN)
                 const double x = values[i++];
                 special |= !detail::isFiniteBits(x);
+                maxAbs = std::fabs(x) > maxAbs ? std::fabs(x) : maxAbs;
                 const double v = x * scals[n];
                 if (first) {
                     min = max = v;
@@ -382,11 +408,22 @@ inline Parameters parameters(const double* values, size_t count, const Layout& l
         }
     }
 
+    // ECC-2393: packing and unpacking must stay finite (see detail::decodable)
+    const double minFactor = scals[static_cast<size_t>(JS) + 1] < scals[static_cast<size_t>(J)] ? scals[static_cast<size_t>(JS) + 1] : scals[static_cast<size_t>(J)];
+    auto checkDecodable = [&](const Parameters& q) {
+        const double maxCoded = std::max(std::fabs(min), std::fabs(max)) * sp::detail::sp_power<double>(q.scaling.decimalScaleFactor, 10);
+        if (!detail::decodable(maxAbs, maxCoded, minFactor, q.scaling.binaryScaleFactor, q.scaling.decimalScaleFactor)) {
+            throw std::range_error("Spectral complex packing: the coefficients cannot be packed and unpacked with the laplacian operator " +
+                                   std::to_string(laplacianOperator) + " (an intermediate value or a decoded value overflows)");
+        }
+    };
+
     if (method.bestPrecision_) {
         const sp::Scaling s = sp::scaling(min, max, sp::Method::bestPrecision(bpv).referenceFormat(method.referenceFormat_));
         p.scaling.referenceValue = s.referenceValue;
         p.scaling.binaryScaleFactor = s.binaryScaleFactor;
         p.scaling.decimalScaleFactor = s.decimalScaleFactor;
+        checkDecodable(p);
         return p;
     }
 
@@ -402,6 +439,7 @@ inline Parameters parameters(const double* values, size_t count, const Layout& l
     }
     p.scaling.referenceValue = *ref;
     p.scaling.binaryScaleFactor = static_cast<int32_t>(*e);
+    checkDecodable(p);
     return p;
 }
 
