@@ -399,9 +399,6 @@ public:
             }
             throw std::range_error("Spectral complex packing: the coefficients cannot be coded with any laplacian operator");
         }
-        if (q_.bestPrecision) {
-            return k0;
-        }
 
         // 2. The error falls with P while the step is constant: only the largest operator of each
         //    step can be the minimum. The steps are visited upwards and downwards, until the lower
@@ -485,7 +482,7 @@ private:
         for (int64_t k : candidates) {
             const Coding c = coding(k);
             if (c.state == State::Ok) {
-                const double e = q_.bestPrecision ? continuousError(r_, operatorOf(k)) : error(k, c);
+                const double e = error(k, c);
                 if (!best || e < bestError) {
                     best = k;
                     bestError = e;

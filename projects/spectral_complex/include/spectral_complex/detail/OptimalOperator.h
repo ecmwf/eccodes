@@ -5,7 +5,6 @@
 
 #pragma once
 
-#include <cstddef>
 #include <cstdint>
 
 namespace sc::detail
@@ -48,8 +47,7 @@ struct OptimalOperatorRequest
 //   is then zero and they are coded exactly).
 // - If the coefficients are too small for every operator (an underflow with each of them): 0.
 //   sc::parameters then codes them all as zero, as legacy ecCodes.
-// - With bestPrecision, the scale factors use the bits for any P: the minimum of the error with a
-//   continuous step is returned (the nearest operator that can be coded).
+// - With bestPrecision, E and D are those of sc::Method::bestPrecision for P, as with sc::parameters.
 // - No packed coefficients (JS = J): 0.
 //
 // Throws std::range_error if a coefficient is NaN or infinite or if the coefficients are too large
