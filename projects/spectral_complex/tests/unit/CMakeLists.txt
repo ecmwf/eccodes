@@ -8,6 +8,9 @@ sc_add_test(operator_reference)
 add_test(NAME ${SC_TEST_PREFIX}operator_reference COMMAND sc_operator_reference)
 
 # The IEEE and IBM floats of the unpacked coefficients against frozen copies of legacy ecCodes
+sc_add_test(optimal_operator)
+add_test(NAME ${SC_TEST_PREFIX}optimal_operator COMMAND sc_optimal_operator)
+
 sc_add_test(float_codes)
 add_test(NAME ${SC_TEST_PREFIX}float_codes COMMAND sc_float_codes)
 
