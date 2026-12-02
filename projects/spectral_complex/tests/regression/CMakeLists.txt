@@ -15,6 +15,9 @@ add_test(NAME ${SC_TEST_PREFIX}optimal_operator_underflow COMMAND sc_optimal_ope
 sc_add_test(parameters_out_of_range)
 add_test(NAME ${SC_TEST_PREFIX}parameters_out_of_range COMMAND sc_parameters_out_of_range)
 
+sc_add_test(decodable_values)
+add_test(NAME ${SC_TEST_PREFIX}decodable_values COMMAND sc_decodable_values)
+
 sc_add_test(grib_172_single_row)
 add_test(NAME ${SC_TEST_PREFIX}grib_172_single_row COMMAND sc_grib_172_single_row)
 
