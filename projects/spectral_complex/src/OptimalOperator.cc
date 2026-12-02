@@ -204,7 +204,8 @@ enum class State
 struct Coding
 {
     State state = State::TooLarge;
-    double logStep = 0;  // log(2^E / 10^D)
+    double logStep = 0;      // log(2^E / 10^D)
+    bool underflow = false;  // sc::parameters codes all coefficients as zero (no binary scale factor >= -127)
 };
 
 class Search
@@ -234,10 +235,13 @@ public:
         const double P = operatorOf(k);
         // The factor and its inverse (used by unpack) must be normal numbers
         const double factorMin = DBL_MIN, factorMax = 1.0 / DBL_MIN;
-        double max = 0, min = 0, minFactor = 0;
+        double max = 0, min = 0, minFactor = 0, maxFactor = 0;
+        factors_.resize(r_.count);
         for (size_t j = 0; j < r_.count; j++) {
             const double s = std::pow(r_.base[j], P);
+            factors_[j] = s;
             minFactor = (j == 0 || s < minFactor) ? s : minFactor;
+            maxFactor = (j == 0 || s > maxFactor) ? s : maxFactor;
             if (!(s >= factorMin)) {
                 c.state = State::TooSmall;
                 return c;
@@ -269,8 +273,7 @@ public:
             try {
                 const sp::Scaling s = sp::scaling(min, max, sp::Method::bestPrecision(q_.bitsPerValue).referenceFormat(format));
                 c.logStep = static_cast<double>(s.binaryScaleFactor) * std::log(2.0) - static_cast<double>(s.decimalScaleFactor) * std::log(10.0);
-                c.state = decodableState(P, std::max(std::fabs(min), std::fabs(max)) * sp::detail::sp_power<double>(s.decimalScaleFactor, 10), minFactor,
-                                         s.binaryScaleFactor, s.decimalScaleFactor);
+                c.state = decodableState(P, min, max, minFactor, maxFactor, s.referenceValue, s.binaryScaleFactor, s.decimalScaleFactor);
             }
             catch (const std::exception&) {
             }
@@ -290,18 +293,34 @@ public:
         }
         if (!e) {
             c.state = State::TooSmall;  // underflow: all codes would be zero
+            c.underflow = true;
             return c;
         }
         c.logStep = static_cast<double>(*e) * std::log(2.0) - static_cast<double>(q_.decimalScaleFactor) * std::log(10.0);
-        c.state = decodableState(P, std::max(std::fabs(decimal_ * min), std::fabs(decimal_ * max)), minFactor, static_cast<int32_t>(*e), q_.decimalScaleFactor);
+        c.state = decodableState(P, min, max, minFactor, maxFactor, *ref, static_cast<int32_t>(*e), q_.decimalScaleFactor);
         return c;
     }
 
-    // Ok if packing and unpacking stay finite (detail::decodable). Else the factor of a degree is too
-    // small compared with the step: a larger operator is needed if P < 0, a smaller one if P > 0.
-    State decodableState(double P, double maxCoded, double minFactor, int32_t binaryScaleFactor, int32_t decimalScaleFactor) const
+    // Ok if packing and unpacking stay finite and precise (detail::decodable) and the codes that
+    // sc::pack computes, (v * 10^D) * factor, are in range (detail::codesInRange; min and max are the
+    // scaled extremes without 10^D, factors_ the factors of the degrees). Else a larger operator is
+    // needed if P < 0 (the factor of a degree is too small), a smaller one if P > 0.
+    State decodableState(double P, double min, double max, double minFactor, double maxFactor, double referenceValue, int32_t binaryScaleFactor,
+                         int32_t decimalScaleFactor) const
     {
-        if (decodable(r_.maxAbs, maxCoded, minFactor, binaryScaleFactor, decimalScaleFactor)) {
+        const double d = sp::detail::sp_power<double>(decimalScaleFactor, 10);
+        double ymin = min, ymax = max;
+        if (decimalScaleFactor != 0) {
+            // The extremes of each degree give the extremes of the coded values (the products keep the order)
+            for (size_t j = 0; j < r_.count; j++) {
+                const double a = (r_.hi[j] * d) * factors_[j], b = (r_.lo[j] * d) * factors_[j];
+                ymax = (j == 0 || a > ymax) ? a : ymax;
+                ymin = (j == 0 || b < ymin) ? b : ymin;
+            }
+        }
+        const double maxCoded = std::max(std::fabs(min), std::fabs(max)) * d;
+        if (decodable(r_.maxAbs, maxCoded, minFactor, maxFactor, binaryScaleFactor, decimalScaleFactor) &&
+            codesInRange(ymin, ymax, referenceValue, binaryScaleFactor, q_.bitsPerValue)) {
             return State::Ok;
         }
         return P < 0 ? State::TooSmall : State::TooLarge;
@@ -359,7 +378,7 @@ public:
             }
         }
         if (c0.state != State::Ok) {
-            if (coding(0).state == State::TooSmall) {
+            if (coding(0).underflow) {
                 // Too small for every operator: sc::parameters codes them all as zero (as legacy ecCodes)
                 return 0;
             }
@@ -470,6 +489,7 @@ private:
 
     const Rows& r_;
     const OptimalOperatorRequest& q_;
+    mutable std::vector<double> factors_;  // the factors of the degrees, of the last coding()
     double unitsPerOne_;
     double decimal_ = 1;
     double refLimit_ = 0;
