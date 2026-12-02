@@ -166,7 +166,7 @@ public:
 
     // Writes the value; keeps the bits before it in the first byte, the bits after it must be 0
     // (Block: the rest of the word is overwritten with 0)
-    SIMPLE_PACKING_ALWAYS_INLINE void encode(uint8_t* ptr, uint8_t bitOffset, const ValueType value) const noexcept
+    SIMPLE_PACKING_ALWAYS_INLINE void encode(uint8_t* ptr, [[maybe_unused]] uint8_t bitOffset, const ValueType value) const noexcept
     {
         if constexpr (BPV == 8 || BPV == 16 || BPV == 32 || BPV == 64) {
             store_word(ptr, swap_bytes<ValueType>(value));  // byte-aligned: bitOffset is 0
@@ -183,7 +183,7 @@ public:
         }
     }
 
-    SIMPLE_PACKING_ALWAYS_INLINE ValueType decode(const uint8_t* ptr, uint8_t bitOffset) const noexcept
+    SIMPLE_PACKING_ALWAYS_INLINE ValueType decode(const uint8_t* ptr, [[maybe_unused]] uint8_t bitOffset) const noexcept
     {
         if constexpr (BPV == 16 || BPV == 32 || BPV == 64) {
             return swap_bytes<ValueType>(load_word<ValueType>(ptr));  // byte-aligned: bitOffset is 0
