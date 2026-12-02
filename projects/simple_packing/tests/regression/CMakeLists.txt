@@ -20,11 +20,9 @@ sp_add_test(unpack_buffer_size)
 add_test(NAME ${SP_TEST_PREFIX}unpack_buffer_size COMMAND sp_unpack_buffer_size)
 
 sp_add_test(field_range)
-target_link_libraries(sp_field_range PRIVATE Threads::Threads)  # time limit (tests/time_limit.h)
 add_test(NAME ${SP_TEST_PREFIX}field_range COMMAND sp_field_range)
 
 sp_add_test(optimizer_parameters)
-target_link_libraries(sp_optimizer_parameters PRIVATE Threads::Threads)  # time limit (tests/time_limit.h)
 add_test(NAME ${SP_TEST_PREFIX}optimizer_parameters COMMAND sp_optimizer_parameters)
 
 sp_add_test(scale_factor_range)
@@ -37,15 +35,12 @@ sp_add_test(no_optimizer)
 add_test(NAME ${SP_TEST_PREFIX}no_optimizer COMMAND sp_no_optimizer)
 
 sp_add_test(optimizer_direct_range)
-target_link_libraries(sp_optimizer_direct_range PRIVATE Threads::Threads)  # time limit (tests/time_limit.h)
 add_test(NAME ${SP_TEST_PREFIX}optimizer_direct_range COMMAND sp_optimizer_direct_range)
 
 sp_add_test(optimizer_scaling_overflow)
-target_link_libraries(sp_optimizer_scaling_overflow PRIVATE Threads::Threads)  # time limit (tests/time_limit.h)
 add_test(NAME ${SP_TEST_PREFIX}optimizer_scaling_overflow COMMAND sp_optimizer_scaling_overflow)
 
 sp_add_test(binary_scale_tiny_range)
-target_link_libraries(sp_binary_scale_tiny_range PRIVATE Threads::Threads)  # time limit (tests/time_limit.h)
 add_test(NAME ${SP_TEST_PREFIX}binary_scale_tiny_range COMMAND sp_binary_scale_tiny_range)
 
 
@@ -94,7 +89,6 @@ add_test(NAME ${SP_TEST_PREFIX}u128_shift COMMAND sp_u128_shift)
 # Calls from several threads at once. A data race is reported by a build of the whole project with
 # the thread sanitizer (-fsanitize=thread, e.g. the tsan preset of ecCodes)
 sp_add_test(table_init_race)
-target_link_libraries(sp_table_init_race PRIVATE Threads::Threads)
 add_test(NAME ${SP_TEST_PREFIX}table_init_race COMMAND sp_table_init_race)
 
 sp_add_test(unpack_float_precision)
@@ -125,7 +119,7 @@ if(SIMPLE_PACKING_HAVE_FAST_MATH)
   foreach(name field_range optimizer_direct_range reference_value_range optimizer_scaling_overflow pack_value_range)
     add_executable(sp_${name}_fast_math ${CMAKE_CURRENT_SOURCE_DIR}/${name}.cc
                    ${PROJECT_SOURCE_DIR}/src/Utils.cc ${PROJECT_SOURCE_DIR}/src/optimizer/BinDecOptimizer.cc)
-    target_link_libraries(sp_${name}_fast_math PRIVATE simple_packing::headers)
+    target_link_libraries(sp_${name}_fast_math PRIVATE simple_packing::headers Threads::Threads)  # time limit (tests/time_limit.h)
     target_compile_options(sp_${name}_fast_math PRIVATE -ffast-math -fno-fast-math ${SIMPLE_PACKING_OPT_FLAGS})
     sp_test_fp_flags(sp_${name}_fast_math -ffast-math -fno-fast-math ${SIMPLE_PACKING_FP_FLAGS})
     target_compile_definitions(sp_${name}_fast_math PRIVATE NDEBUG)
@@ -142,7 +136,7 @@ endif()
 if(SIMPLE_PACKING_HAVE_FAST_MATH AND "-fno-fast-math" IN_LIST SIMPLE_PACKING_FP_SAFETY_FLAGS)
   foreach(name api errors utils_ranges)
     add_executable(sp_${name}_user_fast_math ${PROJECT_SOURCE_DIR}/tests/unit/${name}.cc)
-    target_link_libraries(sp_${name}_user_fast_math PRIVATE simple_packing::simple_packing)
+    target_link_libraries(sp_${name}_user_fast_math PRIVATE simple_packing::simple_packing Threads::Threads)  # errors.cc: threads
     target_compile_options(sp_${name}_user_fast_math PRIVATE -ffast-math -O2 ${SIMPLE_PACKING_ARCH_FLAGS})
     sp_test_fp_flags(sp_${name}_user_fast_math -ffast-math ${SIMPLE_PACKING_FP_SAFETY_FLAGS})
     target_compile_definitions(sp_${name}_user_fast_math PRIVATE NDEBUG)
