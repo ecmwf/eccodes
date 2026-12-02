@@ -73,9 +73,7 @@ T swap_bytes(const T& value)
     else if constexpr (NBytes == 16) {
         return bswap128(value);
     }
-    else {
-        return value;
-    }
+    return value;
 #endif
 }
 
@@ -106,9 +104,7 @@ SIMPLE_PACKING_ALWAYS_INLINE W load_be(const uint8_t* ptr, size_t n) noexcept
     if constexpr (std::is_same_v<W, UInt128>) {
         return UInt128(swap_bytes<uint64_t>(load_word<uint64_t>(b)), swap_bytes<uint64_t>(load_word<uint64_t>(b + 8)));
     }
-    else {
-        return swap_bytes<W>(load_word<W>(b));
-    }
+    return swap_bytes<W>(load_word<W>(b));
 }
 
 // Big-endian store of the first n <= sizeof(W) bytes of a word W
@@ -188,10 +184,8 @@ public:
         if constexpr (BPV == 16 || BPV == 32 || BPV == 64) {
             return swap_bytes<ValueType>(load_word<ValueType>(ptr));  // byte-aligned: bitOffset is 0
         }
-        else {
-            const Word coded = load_be<Word>(ptr, Method == Optimization::Block ? sizeof(Word) : nBytes(bitOffset));
-            return static_cast<ValueType>((coded >> shift(bitOffset)) & mask());
-        }
+        const Word coded = load_be<Word>(ptr, Method == Optimization::Block ? sizeof(Word) : nBytes(bitOffset));
+        return static_cast<ValueType>((coded >> shift(bitOffset)) & mask());
     }
 };
 

@@ -188,7 +188,7 @@ private:
     }
 
 protected:
-    [[noreturn]] [[gnu::cold, gnu::noinline]] static void throwCorrupt(const std::string& what)
+    [[noreturn]] SPAEC_COLD static void throwCorrupt(const std::string& what)
     {
         throw std::runtime_error("CCSDS decoding failed: the compressed data is corrupt (" + what + ")");
     }
@@ -519,11 +519,9 @@ public:
             copyBackPartSegment(segment);
             return reference;
         }
-        else {
-            decodeAltFullSegment(buffer, paddedSpan, maxBlocks);
-            copyBackPartSegment(segment);
-            return ValueType(0);
-        }
+        decodeAltFullSegment(buffer, paddedSpan, maxBlocks);
+        copyBackPartSegment(segment);
+        return ValueType(0);
     }
 
     void copyBackPartSegment(Span<ValueType> segment)

@@ -56,9 +56,7 @@ public:
         if constexpr (Selector == SplitSelector::Estimate) {
             return selectEstimated<RType>(values);
         }
-        else {
-            return selectSearched<RType>(values);
-        }
+        return selectSearched<RType>(values);
     }
 
     // SplitSelector::Search: the size of a split-sample block as a function of k has a
