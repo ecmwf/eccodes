@@ -384,6 +384,15 @@ public:
             }
         }
         if (c0.state != State::Ok) {
+            // Near the limits of the doubles and floats the operators that can be packed and unpacked
+            // need not be next to the minimum of the continuous error: scan for them
+            const std::optional<int64_t> k = scanForCodable(k0);
+            if (k) {
+                k0 = *k;
+                c0 = coding(k0);
+            }
+        }
+        if (c0.state != State::Ok) {
             if (coding(0).underflow) {
                 // Too small for every operator: sc::parameters codes them all as zero (as legacy ecCodes)
                 return 0;
@@ -454,6 +463,38 @@ public:
     }
 
 private:
+    // The operator with the smallest error among about 4200 operators that can be coded: evenly spaced
+    // over all operators, and spaced by powers of two from both ends and from k0
+    std::optional<int64_t> scanForCodable(int64_t k0) const
+    {
+        std::vector<int64_t> candidates;
+        const int64_t n = 4096;
+        for (int64_t i = 0; i <= n; i++) {
+            candidates.push_back(-q_.maxUnits + static_cast<int64_t>(static_cast<double>(2 * q_.maxUnits) * static_cast<double>(i) / static_cast<double>(n)));
+        }
+        for (int64_t d = 1; d <= q_.maxUnits; d *= 2) {
+            candidates.push_back(q_.maxUnits - d);
+            candidates.push_back(-q_.maxUnits + d);
+            if (k0 + d <= q_.maxUnits)
+                candidates.push_back(k0 + d);
+            if (k0 - d >= -q_.maxUnits)
+                candidates.push_back(k0 - d);
+        }
+        std::optional<int64_t> best;
+        double bestError = HUGE_VAL;
+        for (int64_t k : candidates) {
+            const Coding c = coding(k);
+            if (c.state == State::Ok) {
+                const double e = q_.bestPrecision ? continuousError(r_, operatorOf(k)) : error(k, c);
+                if (!best || e < bestError) {
+                    best = k;
+                    bestError = e;
+                }
+            }
+        }
+        return best;
+    }
+
     struct Found
     {
         int64_t at = 0;      // pred holds here
