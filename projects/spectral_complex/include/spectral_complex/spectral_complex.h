@@ -201,9 +201,10 @@ inline bool decodable(double maxAbs, double maxCoded, double minFactor, int32_t 
     if (std::max(std::log(maxCoded) - decimalScaleFactor * ln10, logStep) + ln2 > logLimit) {
         return false;
     }
-    // Divided by the factor of its degree: the coefficient plus at most a step divided by the factor
+    // Divided by the factor of its degree: the coefficient plus at most a step divided by the factor,
+    // with a margin for the rounding of the products
     const double logError = logStep - std::log(minFactor);
-    return logError <= logLimit && isFiniteBits(maxAbs + std::exp(logError));
+    return logError <= logLimit && maxAbs + std::exp(logError) <= DBL_MAX / 4;
 }
 
 // (n(n + 1))^P for n = 0..J (0 for n = 0), as legacy ecCodes packs
