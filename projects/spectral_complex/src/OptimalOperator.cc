@@ -22,6 +22,7 @@
 
 #include "spectral_complex/detail/OptimalOperator.h"
 
+#include <algorithm>
 #include <cfloat>
 #include <cmath>
 #include <optional>
@@ -31,6 +32,7 @@
 
 #include "simple_packing/simple_packing.h"
 #include "spectral_complex/detail/Float.h"
+#include "spectral_complex/spectral_complex.h"
 
 namespace sc::detail
 {
@@ -47,6 +49,7 @@ struct Rows
     std::vector<double> base;          // n(n + 1), as sc::parameters computes it
     std::vector<double> x;             // log(n(n + 1))
     std::vector<double> w;             // the number of packed values with an error: 2n + 1
+    double maxAbs = 0;                 // the largest absolute packed coefficient
     bool constant = true;              // all packed coefficients are equal
 };
 
@@ -105,6 +108,7 @@ Rows rowsOf(const double* values, int64_t J, int64_t JS)
         r.logHi[j] = r.hi[j] != 0 ? std::log(std::fabs(r.hi[j])) : 0.0;
         r.logLo[j] = r.lo[j] != 0 ? std::log(std::fabs(r.lo[j])) : 0.0;
         r.constant = r.constant && r.hi[j] == r.lo[j] && r.hi[j] == r.hi[0];
+        r.maxAbs = std::max({ r.maxAbs, std::fabs(r.hi[j]), std::fabs(r.lo[j]) });
     }
     return r;
 }
@@ -230,9 +234,10 @@ public:
         const double P = operatorOf(k);
         // The factor and its inverse (used by unpack) must be normal numbers
         const double factorMin = DBL_MIN, factorMax = 1.0 / DBL_MIN;
-        double max = 0, min = 0;
+        double max = 0, min = 0, minFactor = 0;
         for (size_t j = 0; j < r_.count; j++) {
             const double s = std::pow(r_.base[j], P);
+            minFactor = (j == 0 || s < minFactor) ? s : minFactor;
             if (!(s >= factorMin)) {
                 c.state = State::TooSmall;
                 return c;
@@ -264,7 +269,8 @@ public:
             try {
                 const sp::Scaling s = sp::scaling(min, max, sp::Method::bestPrecision(q_.bitsPerValue).referenceFormat(format));
                 c.logStep = static_cast<double>(s.binaryScaleFactor) * std::log(2.0) - static_cast<double>(s.decimalScaleFactor) * std::log(10.0);
-                c.state = State::Ok;
+                c.state = decodableState(P, std::max(std::fabs(min), std::fabs(max)) * sp::detail::sp_power<double>(s.decimalScaleFactor, 10), minFactor,
+                                         s.binaryScaleFactor, s.decimalScaleFactor);
             }
             catch (const std::exception&) {
             }
@@ -287,8 +293,18 @@ public:
             return c;
         }
         c.logStep = static_cast<double>(*e) * std::log(2.0) - static_cast<double>(q_.decimalScaleFactor) * std::log(10.0);
-        c.state = State::Ok;
+        c.state = decodableState(P, std::max(std::fabs(decimal_ * min), std::fabs(decimal_ * max)), minFactor, static_cast<int32_t>(*e), q_.decimalScaleFactor);
         return c;
+    }
+
+    // Ok if packing and unpacking stay finite (detail::decodable). Else the factor of a degree is too
+    // small compared with the step: a larger operator is needed if P < 0, a smaller one if P > 0.
+    State decodableState(double P, double maxCoded, double minFactor, int32_t binaryScaleFactor, int32_t decimalScaleFactor) const
+    {
+        if (decodable(r_.maxAbs, maxCoded, minFactor, binaryScaleFactor, decimalScaleFactor)) {
+            return State::Ok;
+        }
+        return P < 0 ? State::TooSmall : State::TooLarge;
     }
 
     // G: the log of the expected error (up to a constant) with the step of the coding c
