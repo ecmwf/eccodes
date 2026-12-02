@@ -206,6 +206,9 @@ struct Coding
     State state = State::TooLarge;
     double logStep = 0;      // log(2^E / 10^D)
     bool underflow = false;  // sc::parameters codes all coefficients as zero (no binary scale factor >= -127)
+    // The scaling exists (logStep is set), but packing or unpacking would overflow or lose precision
+    // (detail::decodable, detail::codesInRange): the state is TooSmall or TooLarge
+    bool undecodable = false;
 };
 
 class Search
@@ -274,6 +277,7 @@ public:
                 const sp::Scaling s = sp::scaling(min, max, sp::Method::bestPrecision(q_.bitsPerValue).referenceFormat(format));
                 c.logStep = static_cast<double>(s.binaryScaleFactor) * std::log(2.0) - static_cast<double>(s.decimalScaleFactor) * std::log(10.0);
                 c.state = decodableState(P, min, max, minFactor, maxFactor, s.referenceValue, s.binaryScaleFactor, s.decimalScaleFactor);
+                c.undecodable = c.state != State::Ok;
             }
             catch (const std::exception&) {
             }
@@ -298,6 +302,7 @@ public:
         }
         c.logStep = static_cast<double>(*e) * std::log(2.0) - static_cast<double>(q_.decimalScaleFactor) * std::log(10.0);
         c.state = decodableState(P, min, max, minFactor, maxFactor, *ref, static_cast<int32_t>(*e), q_.decimalScaleFactor);
+        c.undecodable = c.state != State::Ok;
         return c;
     }
 
@@ -319,7 +324,8 @@ public:
             }
         }
         const double maxCoded = std::max(std::fabs(min), std::fabs(max)) * d;
-        if (decodable(r_.maxAbs, maxCoded, minFactor, maxFactor, binaryScaleFactor, decimalScaleFactor) &&
+        const double codedError = std::min(std::ldexp(0.5, binaryScaleFactor), std::max(0.0, ymax - referenceValue));
+        if (decodable(r_.maxAbs, maxCoded, minFactor, maxFactor, binaryScaleFactor, decimalScaleFactor, codedError) &&
             codesInRange(ymin, ymax, referenceValue, binaryScaleFactor, q_.bitsPerValue)) {
             return State::Ok;
         }
@@ -391,22 +397,28 @@ public:
         // 2. The error falls with P while the step is constant: only the largest operator of each
         //    step can be the minimum. The steps are visited upwards and downwards, until the lower
         //    bound of the error (convex, with its minimum at k0) exceeds the smallest error found.
-        const auto withStep = [&](double logStep) {
-            return [this, logStep](int64_t k) {
+        //    A step whose largest operator cannot be packed and unpacked (an overflow or a loss of
+        //    precision near the limits of the doubles and floats) is skipped, not the end.
+        const auto withStep = [&](double logStep, bool undecodable) {
+            return [this, logStep, undecodable](int64_t k) {
                 const Coding c = coding(k);
-                return c.state == State::Ok && c.logStep <= logStep;
+                return (c.state == State::Ok || (undecodable && c.undecodable)) && c.logStep <= logStep;
             };
         };
-        int64_t best = extend(k0, q_.maxUnits, withStep(c0.logStep));
+        int64_t best = extend(k0, q_.maxUnits, withStep(c0.logStep, false));
         double bestError = error(best, coding(best));
         for (int64_t last = best; last < q_.maxUnits;) {
             const int64_t start = last + 1;
             const Coding cs = coding(start);
-            if (cs.state != State::Ok || !(errorBound(start) < bestError)) {
+            if ((cs.state != State::Ok && !cs.undecodable) || !(errorBound(start) < bestError)) {
                 break;
             }
-            last = extend(start, q_.maxUnits, withStep(cs.logStep));
-            const double e = error(last, coding(last));
+            last = extend(start, q_.maxUnits, withStep(cs.logStep, cs.undecodable));
+            const Coding cl = coding(last);
+            if (cl.state != State::Ok) {
+                continue;
+            }
+            const double e = error(last, cl);
             if (e < bestError) {
                 bestError = e;
                 best = last;
@@ -417,7 +429,7 @@ public:
             // The largest operator below with a smaller step (or with an underflow: then there is none)
             const auto below = [&](int64_t k) {
                 const Coding c = coding(k);
-                return c.state == State::TooSmall || (c.state == State::Ok && c.logStep < logStep);
+                return (c.state == State::TooSmall && !c.undecodable) || ((c.state == State::Ok || c.undecodable) && c.logStep < logStep);
             };
             const std::optional<Found> f = seek(first, -q_.maxUnits, below);
             if (!f) {
@@ -425,13 +437,15 @@ public:
             }
             const int64_t k = boundary(f->at, f->before, below);
             const Coding c = coding(k);
-            if (c.state != State::Ok || !(errorBound(k) < bestError)) {
+            if ((c.state != State::Ok && !c.undecodable) || !(errorBound(k) < bestError)) {
                 break;
             }
-            const double e = error(k, c);
-            if (e < bestError) {
-                bestError = e;
-                best = k;
+            if (c.state == State::Ok) {
+                const double e = error(k, c);
+                if (e < bestError) {
+                    bestError = e;
+                    best = k;
+                }
             }
             logStep = c.logStep;
             first = k;
