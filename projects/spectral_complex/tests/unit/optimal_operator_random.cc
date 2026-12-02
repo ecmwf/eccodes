@@ -17,6 +17,7 @@
 #include <stdexcept>
 #include <vector>
 
+#include "spectral_complex/optimal_operator.h"
 #include "spectral_complex/spectral_complex.h"
 #include "test_fields.h"
 
