@@ -218,7 +218,7 @@ static void roundTrips(uint32_t bits, bool isSigned)
 
 static void defaultsAndErrors()
 {
-    const spaec::Options options;
+    const spaec::Options options{};
     check(options.splitSelector == spaec::SplitSelector::Search, "Search is the default");
 
     const std::vector<uint16_t> s = samples<uint16_t>(10000, 16, false, 0, 1);

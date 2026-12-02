@@ -226,7 +226,7 @@ int main()
 
     // A Scaling that is not filled in is an error, not a constant field that discards the values
     {
-        const sp::Scaling unset;
+        const sp::Scaling unset{};
         expect<std::invalid_argument>("pack with a default Scaling", [&] { sp::pack(values, unset); });
         expect<std::invalid_argument>("unpack with a default Scaling", [&] { sp::unpack<double>(std::vector<uint8_t>(10), 10, unset); });
         expect<std::invalid_argument>("packedSize of a default Scaling", [&] { sp::packedSize(10, unset); });
