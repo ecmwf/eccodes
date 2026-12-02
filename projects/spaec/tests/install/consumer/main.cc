@@ -12,6 +12,7 @@ int main()
 {
     spaec::Options options;
     options.bitsPerSample = 12;
+    options.threads = 2;  // the installed package brings the thread library
     std::vector<uint16_t> samples(1000);
     for (size_t i = 0; i < samples.size(); ++i) {
         samples[i] = static_cast<uint16_t>((i * 37) % 4096);

@@ -72,6 +72,12 @@ target_compile_options(consumer_flags PRIVATE -O2 ${SPAEC_ARCH_FLAGS})
 spaec_test_fp_flags(consumer_flags ${SPAEC_FP_SAFETY_FLAGS})
 add_test(NAME ${SPAEC_TEST_PREFIX}consumer_flags COMMAND consumer_flags)
 
+# A user's program with several threads, linked only with spaec::spaec (no Threads::Threads of its own)
+add_executable(consumer_threads ${CMAKE_CURRENT_SOURCE_DIR}/consumer_threads.cc)
+target_link_libraries(consumer_threads PRIVATE spaec::spaec)
+target_compile_options(consumer_threads PRIVATE -O2 ${SPAEC_ARCH_FLAGS})
+add_test(NAME ${SPAEC_TEST_PREFIX}consumer_threads COMMAND consumer_threads)
+
 
 # Translation units compiled for different instruction sets in one program (x86-64: -mavx2 and the
 # baseline): each must use its own instances of the functions (One Definition Rule)
