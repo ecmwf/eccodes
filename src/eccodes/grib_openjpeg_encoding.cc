@@ -9,6 +9,7 @@
  */
 
 #include "grib_api_internal.h"
+#include "grib_scaling.h"
 
 #if HAVE_LIBOPENJPEG
 
@@ -100,7 +101,7 @@ int grib_openjpeg_encode(grib_context* c, j2k_encode_helper* helper)
     /* Simple packing */
     data = image->comps[0].data;
     for (i = 0; i < no_values; i++) {
-        unsigned long unsigned_val = (unsigned long)((((values[i] * decimal) - (reference_value)) * divisor) + 0.5);
+        unsigned long unsigned_val = eccodes::round_to_unsigned<unsigned long>(((values[i] * decimal) - reference_value) * divisor);
         data[i] = unsigned_val;
     }
 
@@ -394,7 +395,7 @@ int grib_openjpeg_encode(grib_context* c, j2k_encode_helper* helper)
     /* Simple packing */
     data = image->comps[0].data;
     for (i = 0; i < no_values; i++) {
-        unsigned long unsigned_val = (unsigned long)((((values[i] * decimal) - (reference_value)) * divisor) + 0.5);
+        unsigned long unsigned_val = eccodes::round_to_unsigned<unsigned long>(((values[i] * decimal) - reference_value) * divisor);
         data[i] = unsigned_val;
     }
 

@@ -9,6 +9,7 @@
  */
 
 #include "grib_api_internal.h"
+#include "grib_scaling.h"
 #include "sync/Mutex.h"
 
 #if HAVE_LIBJASPER
@@ -228,7 +229,7 @@ int grib_jasper_encode(grib_context* c, j2k_encode_helper* helper)
 
     for (i = 0; i < no_values; i++) {
         long blen = bits8;
-        unsigned long unsigned_val = (unsigned long)((((values[i] * decimal) - (reference_value)) * divisor) + 0.5);
+        unsigned long unsigned_val = eccodes::round_to_unsigned<unsigned long>(((values[i] * decimal) - reference_value) * divisor);
         while (blen >= 8) {
             blen -= 8;
             *p = (unsigned_val >> blen);

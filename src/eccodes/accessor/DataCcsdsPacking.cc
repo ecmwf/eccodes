@@ -299,25 +299,22 @@ int DataCcsdsPacking::pack_double(const double* val, size_t* len)
     */
 
     // ECC-1602: Performance improvement
-    // The scaled values are non-negative, and lround would add a libm call per value.
-    // NOLINTBEGIN(bugprone-incorrect-roundings)
     switch (nbytes) {
         case 1:
             for (i = 0; i < n_vals; i++) {
-                encoded[i] = static_cast<uint8_t>(((val[i] * d - reference_value) * divisor) + 0.5);
+                encoded[i] = round_to_unsigned<uint8_t>((val[i] * d - reference_value) * divisor);
             }
             break;
         case 2:
             for (i = 0; i < n_vals; i++) {
-                reinterpret_cast<uint16_t*>(encoded)[i] = static_cast<uint16_t>(((val[i] * d - reference_value) * divisor) + 0.5);
+                reinterpret_cast<uint16_t*>(encoded)[i] = round_to_unsigned<uint16_t>((val[i] * d - reference_value) * divisor);
             }
             break;
         case 4:
             for (i = 0; i < n_vals; i++) {
-                reinterpret_cast<uint32_t*>(encoded)[i] = static_cast<uint32_t>(((val[i] * d - reference_value) * divisor) + 0.5);
+                reinterpret_cast<uint32_t*>(encoded)[i] = round_to_unsigned<uint32_t>((val[i] * d - reference_value) * divisor);
             }
             break;
-        // NOLINTEND(bugprone-incorrect-roundings)
         default:
             grib_context_log(context_, GRIB_LOG_ERROR, "%s pack_double: packing %s, bitsPerValue=%ld (max %d)",
                              accessor_type().c_str(), name_, bits_per_value, MAX_BITS_PER_VALUE);
