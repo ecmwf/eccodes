@@ -96,7 +96,7 @@ std::optional<double> nearest_smaller_value(double val, FloatType type = FloatTy
  * these lanes as scalar code (with the NaN test, about 1 ns per value), so they
  * are written with vector types (GCC vector extensions, portable to all
  * targets): 4 vectors of 32 bytes, which makes the scan as fast as reading the
- * values (3 to 4x faster). Other compilers use the scalar lanes.
+ * values (3 to 4x faster). Other compilers (also icpc and nvc++) use the scalar lanes.
  */
 template <typename T>
 std::pair<T, T> sp_minmax(const T* values, size_t n)
@@ -109,7 +109,9 @@ std::pair<T, T> sp_minmax(const T* values, size_t n)
     bool rNan = false;
     size_t i = 0;
 
-#if defined(__GNUC__) || defined(__clang__)
+// Not the compilers with the EDG front end (icpc, nvc++): they define __GNUC__, but have no
+// comparisons, conditional operator and subscripts of vector types
+#if (defined(__GNUC__) || defined(__clang__)) && !defined(__EDG__)
     // v < m ? v : m per element keeps m for a NaN v, like the scalar ternary; NaN values are
     // recorded in a mask (v != v), infinite values are found in the result
     typedef T V __attribute__((vector_size(32)));
