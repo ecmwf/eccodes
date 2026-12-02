@@ -5,6 +5,8 @@
 // there are RSIs): an oversized pool (nThreads up to 255) used to be created for the whole
 // decoder, and many concurrent decodes could exhaust the process/thread limit of the
 // system. A watcher thread samples the thread count of the process while decoding.
+// The kernel counts a joined thread until it has fully exited: on a loaded machine the threads of
+// the previous decode can still be counted, so each decode waits for them first.
 
 #include <atomic>
 #include <chrono>
@@ -27,22 +29,39 @@ static int32_t failures = 0;
 // Peak number of threads of this process while the watcher runs
 static std::atomic<size_t> peakThreads{ 0 };
 
+// Thread count of this process (0 if unknown)
+static size_t processThreads()
+{
+    size_t n = 0;
+    FILE* f = fopen("/proc/self/status", "r");
+    if (f) {
+        char line[256];
+        while (fgets(line, sizeof(line), f)) {
+            if (strncmp(line, "Threads:", 8) == 0) {
+                n = static_cast<size_t>(std::strtoll(line + 8, nullptr, 10));
+                break;
+            }
+        }
+        fclose(f);
+    }
+    return n;
+}
+
+// Waits (at most a second) until the threads of the previous decode have exited
+static void waitForExitedThreads(size_t baseline)
+{
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(1);
+    while (processThreads() > baseline && std::chrono::steady_clock::now() < deadline) {
+        std::this_thread::sleep_for(std::chrono::microseconds(10));
+    }
+}
+
 static void watcherLoop(const std::atomic<bool>* stop)
 {
     while (!stop->load()) {
-        FILE* f = fopen("/proc/self/status", "r");
-        if (f) {
-            char line[256];
-            while (fgets(line, sizeof(line), f)) {
-                if (strncmp(line, "Threads:", 8) == 0) {
-                    const size_t n = static_cast<size_t>(std::strtoll(line + 8, nullptr, 10));
-                    size_t seen = peakThreads.load();
-                    while (seen < n && !peakThreads.compare_exchange_weak(seen, n)) {
-                    }
-                    break;
-                }
-            }
-            fclose(f);
+        const size_t n = processThreads();
+        size_t seen = peakThreads.load();
+        while (seen < n && !peakThreads.compare_exchange_weak(seen, n)) {
         }
         std::this_thread::sleep_for(std::chrono::microseconds(100));
     }
@@ -60,10 +79,12 @@ static void decodeMany(const char* what, uint8_t bpv, uint8_t blockSize, uint16_
     peakThreads = 0;
     std::atomic<bool> stop{ false };
     std::thread watcher(watcherLoop, &stop);
+    const size_t baseline = processThreads();  // this thread and the watcher
     {
         encoder::SpAec<double> dec{ bpv, blockSize, rsi, CodeOptionSet::Basic, 0.0, 0, 0, nThreads };
         std::vector<double> out(nValues, -1.0);
         for (size_t i = 0; i < repetitions; ++i) {
+            waitForExitedThreads(baseline);
             try {
                 std::fill(out.begin(), out.end(), -1.0);
                 dec.decode(Span<uint8_t>(encoded.data(), size), Span<double>(out));
