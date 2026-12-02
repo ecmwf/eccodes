@@ -5,8 +5,9 @@
 // testing found the unit test optimal_operator.cc to miss:
 // - few packed degrees with small n (the weights 2n + 1 matter), zero rows and two non-zero degrees
 //   far apart: brute force over all GRIB1 operators;
-// - extreme magnitudes, decimal scale factors and bits per value with GRIB2 operators: the result
-//   packs and unpacks to finite values within a step, and no sampled operator has a smaller error;
+// - extreme magnitudes, decimal scale factors and bits per value with GRIB2 operators, also with
+//   bestPrecision: the result packs and unpacks to finite values within a step, and no sampled
+//   operator has a smaller error;
 // - NaN in any packed coefficient is an error.
 
 #include <cmath>
@@ -236,8 +237,6 @@ int main()
             SC_CHECK(op.units == 0, "field %d: zero packed coefficients, operator %lld", c, static_cast<long long>(op.units));
             continue;
         }
-        if (c % 7 == 0)
-            continue;  // bestPrecision: the minimum of the continuous error, not of the expected one
         const double found = expectedError(v, layout, op.value, method);
         for (int t = 0; t < 300; t++) {
             const int64_t k = t < 100 ? op.units + range(-1000, 1000) : (t < 200 ? range(-2147483646, 2147483646) : range(-32766, 32766) * 1000);
