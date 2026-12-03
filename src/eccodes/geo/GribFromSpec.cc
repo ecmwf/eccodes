@@ -15,6 +15,7 @@
 #include <algorithm>
 #include <memory>
 #include <cmath>
+#include <cstring>
 
 #include "eckit/geo/Exceptions.h"
 #include "eckit/geo/Figure.h"
@@ -22,6 +23,7 @@
 #include "eckit/geo/PointLonLat.h"
 #include "eckit/geo/PointXY.h"
 #include "eckit/geo/Projection.h"
+#include "eckit/geo/Range.h"
 #include "eckit/spec/Spec.h"
 #include "eckit/geo/area/BoundingBox.h"
 #include "eckit/geo/figure/Earth.h"
@@ -30,6 +32,8 @@
 #include "eckit/geo/grid/reduced/ReducedLonLat.h"
 #include "eckit/geo/grid/reduced/ReducedGaussian.h"
 #include "eckit/geo/grid/regular/RegularGaussian.h"
+#include "eckit/geo/grid/regular/SpaceView.h"
+#include "eckit/geo/order/RegularScan.h"
 #include "eckit/geo/grid/SphericalHarmonics.h"
 #include "eckit/geo/projection/Rotation.h"
 #include "eckit/geo/util/mutex.h"
@@ -66,28 +70,6 @@ using ::eckit::types::is_approximately_equal;
 static inline double normalise_longitude(const double& lon, const double& minimum)
 {
     return PointLonLat::normalise_angle_to_minimum(lon, minimum);
-}
-
-
-bool get_edition(const grib_info& info, long& edition)
-{
-    static const std::string EDITION{ "edition" };
-
-    auto _edition = info.packing.editionNumber;
-
-    for (long j = 0; j < info.packing.extra_settings_count; ++j) {
-        if (const auto& set = info.packing.extra_settings[j]; set.name == EDITION) {
-            _edition = set.long_value;
-            break;
-        }
-    }
-
-    if (_edition != 0) {
-        edition = _edition;
-        return true;
-    }
-
-    return false;
 }
 
 
@@ -175,22 +157,40 @@ private:
 };
 
 
+// The scanning mode of a grid's order: all of its flags, as the message can have those of another grid. Alternating
+// rows are GRIB2 only (GRIB1 has the flag, read-only 0), so that flag is set if alternating or to unset it.
 class ScanningMode
 {
 public:
-    explicit ScanningMode(const ::eckit::geo::grid::Regular& grid) :
-        iScansNegatively_(grid.x().a() < grid.x().b() ? 0L : 1L),
-        jScansPositively_(grid.y().a() < grid.y().b() ? 1L : 0L) {}
+    explicit ScanningMode(const std::string& order) :
+        scan_(order) {}
 
-    void fillGrib(grib_info& info) const
+    void fillGrib(grib_info& info, const codes_handle* h) const
     {
-        info.grid.iScansNegatively = iScansNegatively_;
-        info.grid.jScansPositively = jScansPositively_;
+        info.grid.iScansNegatively = iScansNegatively();
+        info.grid.jScansPositively = jScansPositively();
+        info.extra_set("jPointsAreConsecutive", jPointsAreConsecutive());
+        if (long alternating = 0; scan_.is_scan_alternating() ||
+                                  (codes_get_long(h, "alternativeRowScanning", &alternating) == CODES_SUCCESS && alternating != 0)) {
+            info.extra_set("alternativeRowScanning", alternativeRowScanning());
+        }
+    }
+
+    void set(codes_handle* h) const
+    {
+        CHECK_CALL(codes_set_long(h, "iScansNegatively", iScansNegatively()));
+        CHECK_CALL(codes_set_long(h, "jScansPositively", jScansPositively()));
+        CHECK_CALL(codes_set_long(h, "jPointsAreConsecutive", jPointsAreConsecutive()));
+        CHECK_CALL(codes_set_long(h, "alternativeRowScanning", alternativeRowScanning()));
     }
 
 private:
-    long iScansNegatively_;
-    long jScansPositively_;
+    long iScansNegatively() const { return scan_.is_scan_i_positive() ? 0L : 1L; }
+    long jScansPositively() const { return scan_.is_scan_j_positive() ? 1L : 0L; }
+    long jPointsAreConsecutive() const { return scan_.is_scan_i_then_j() ? 0L : 1L; }
+    long alternativeRowScanning() const { return scan_.is_scan_alternating() ? 1L : 0L; }
+
+    const ::eckit::geo::order::RegularScan scan_;
 };
 
 
@@ -227,13 +227,9 @@ public:
         return figure.spherical() ? 1 : 7;
     }
 
+    // GRIB2 only
     void fillGrib(grib_info& info) const
     {
-        // GRIB edition=2 only
-        if (long edition = 0; get_edition(info, edition) && edition != 2) {
-            return;
-        }
-
         static const std::string SHAPE{ "shapeOfTheEarth" };
         static const auto* A = "earthMajorAxis";
         static const auto* B = "earthMinorAxis";
@@ -273,7 +269,7 @@ private:
 };
 
 
-void set_grid_type_regular_ll(grib_info& info, const Grid& grid, const BasicAngle& basic_angle)
+void set_grid_type_regular_ll(grib_info& info, const codes_handle* h, const Grid& grid, const BasicAngle& basic_angle)
 {
     const auto rotated = grid.projection().type() == "rotation";
     info.grid.grid_type = rotated ? CODES_UTIL_GRID_SPEC_ROTATED_LL : CODES_UTIL_GRID_SPEC_REGULAR_LL;
@@ -281,14 +277,15 @@ void set_grid_type_regular_ll(grib_info& info, const Grid& grid, const BasicAngl
     const auto& g =
         dynamic_cast<const ::eckit::geo::grid::Regular&>(grid);
 
-    auto order = g.order();
+    ScanningMode(g.order()).fillGrib(info, h);
 
-    // ECC-2318
-    // For dx==0 and dy==0 use default values iScansNegatively=0, jScansPositively=0, respectively.
-    info.grid.iScansNegatively = is_approximately_equal(g.dx(), 0.) ? 0L : order.find("i-") != std::string::npos ? 1L
-                                                                                                                 : 0L;
-    info.grid.jScansPositively = is_approximately_equal(g.dy(), 0.) ? 0L : order.find("j+") != std::string::npos ? 1L
-                                                                                                                 : 0L;
+    // ECC-2318: a single column (dx=0) or row (dy=0) is of the default direction
+    if (is_approximately_equal(g.dx(), 0.)) {
+        info.grid.iScansNegatively = 0L;
+    }
+    if (is_approximately_equal(g.dy(), 0.)) {
+        info.grid.jScansPositively = 0L;
+    }
 
     ASSERT((g.dx() < 0) == (info.grid.iScansNegatively == 1L));
     ASSERT((0 < g.dy()) == (info.grid.jScansPositively == 1L));
@@ -299,7 +296,10 @@ void set_grid_type_regular_ll(grib_info& info, const Grid& grid, const BasicAngl
     info.grid.Ni = static_cast<long>(g.nx());
     info.grid.Nj = static_cast<long>(g.ny());
 
-    BoundingBox bbox(std::get<PointLonLat>(g.first_point()), std::get<PointLonLat>(g.last_point()));
+    // first/last grid points are in the unrotated frame, as encoded
+    const auto& x = g.x().values();
+    const auto& y = g.y().values();
+    BoundingBox bbox(PointLonLat{ x.front(), y.front() }, PointLonLat{ x.back(), y.back() });
     bbox.fillGrib(info);
 
     if (rotated) {
@@ -314,13 +314,10 @@ void set_grid_type_regular_ll(grib_info& info, const Grid& grid, const BasicAngl
         BasicAngle basic(basic_angle.num, basic_angle.den);
         basic.fillGrib(info);
     }
-
-    Shape shape(grid.figure());
-    shape.fillGrib(info);
 }
 
 
-void set_grid_type_regular_gg(grib_info& info, const Grid& grid)
+void set_grid_type_regular_gg(grib_info& info, const codes_handle* h, const Grid& grid)
 {
     const auto rotated = grid.projection().type() == "rotation";
     info.grid.grid_type = rotated ? CODES_UTIL_GRID_SPEC_ROTATED_GG : CODES_UTIL_GRID_SPEC_REGULAR_GG;
@@ -328,22 +325,26 @@ void set_grid_type_regular_gg(grib_info& info, const Grid& grid)
     const auto& g =
         dynamic_cast<const ::eckit::geo::grid::regular::RegularGaussian&>(grid);
 
+    // the increment of the ni longitudes around the globe (4N by default)
+    const auto ni = g.ni() != 0 ? g.ni() : 4 * g.N();
     info.grid.N = static_cast<long>(g.N());
-    info.grid.iDirectionIncrementInDegrees = 90. / static_cast<double>(g.N());
+    info.grid.iDirectionIncrementInDegrees = 360. / static_cast<double>(ni);
+
+    ScanningMode(g.order()).fillGrib(info, h);
 
     info.grid.Ni = static_cast<long>(g.nx());
     info.grid.Nj = static_cast<long>(g.ny());
 
-    BoundingBox bbox(std::get<PointLonLat>(g.first_point()), std::get<PointLonLat>(g.last_point()));
+    // first/last grid points are in the unrotated frame, as encoded
+    const auto& x = g.x().values();
+    const auto& y = g.y().values();
+    BoundingBox bbox(PointLonLat{ x.front(), y.front() }, PointLonLat{ x.back(), y.back() });
     bbox.fillGrib(info);
 
     if (rotated) {
         Rotation rotation(dynamic_cast<const ::eckit::geo::projection::Rotation&>(grid.projection()));
         rotation.fillGrib(info);
     }
-
-    Shape shape(grid.figure());
-    shape.fillGrib(info);
 }
 
 
@@ -368,9 +369,6 @@ void set_grid_type_reduced_ll(grib_info& info, const Grid& grid)
     const auto east = bbox.periodic() ? bbox.west() + 360. - 360. / static_cast<double>(max_pl) : bbox.east();
 
     BoundingBox(bbox.north(), bbox.west(), bbox.south(), east).fillGrib(info);
-
-    Shape shape(grid.figure());
-    shape.fillGrib(info);
 }
 
 
@@ -382,24 +380,33 @@ void set_grid_type_reduced_gg(grib_info& info, const Grid& grid)
     const auto& g =
         dynamic_cast<const ::eckit::geo::grid::reduced::ReducedGaussian&>(grid);
 
-    info.grid.pl = g.pl().data();
-    info.grid.pl_size = static_cast<long>(g.pl().size());
-    info.grid.N = static_cast<long>(g.N());
+    // the rows with points (a sub-area has fewer), of their pl (number of points of the whole parallel)
+    size_t first = 0;
+    size_t last = g.latitudes().size();
+    while (first < last && g.longitudes(first).empty()) {
+        ++first;
+    }
+    while (last > first && g.longitudes(last - 1).empty()) {
+        --last;
+    }
+    ASSERT(first < last);
 
-    info.grid.Nj = static_cast<long>(g.ny());
+    info.grid.pl = g.pl().data() + first;
+    info.grid.pl_size = static_cast<long>(last - first);
+    info.grid.N = static_cast<long>(g.N());
+    info.grid.Nj = static_cast<long>(last - first);
 
     if (rotated) {
         // first/last grid points are in the unrotated frame, as encoded
-        const auto first = std::get<PointLonLat>(g.first_point());
-        auto west = first.lon();
-        auto east = g.longitudes(0).back();
-        for (size_t j = 1; j < g.ny(); ++j) {
+        auto west = g.longitudes(first).front();
+        auto east = g.longitudes(first).back();
+        for (size_t j = first + 1; j < last; ++j) {
             if (const auto& lons = g.longitudes(j); !lons.empty()) {
                 west = std::min(west, lons.front());
                 east = std::max(east, lons.back());
             }
         }
-        BoundingBox(first.lat(), west, g.latitudes().back(), east).fillGrib(info);
+        BoundingBox(g.latitudes()[first], west, g.latitudes()[last - 1], east).fillGrib(info);
 
         Rotation rotation(dynamic_cast<const ::eckit::geo::projection::Rotation&>(grid.projection()));
         rotation.fillGrib(info);
@@ -407,23 +414,30 @@ void set_grid_type_reduced_gg(grib_info& info, const Grid& grid)
     else {
         BoundingBox::make_from_points_minmax(g).fillGrib(info);
     }
-
-    Shape shape(grid.figure());
-    shape.fillGrib(info);
 }
 
 
 void set_grid_type_unstructured(grib_info& info, const Grid& grid)
 {
     info.grid.grid_type = CODES_UTIL_GRID_SPEC_UNSTRUCTURED;
-    info.packing.editionNumber = 2;
 
-    info.extra_set("unstructuredGridType", grid.name().c_str());
-    info.extra_set("unstructuredGridSubtype", grid.arrangement().c_str());
-    info.extra_set("uuidOfHGrid", grid.uid().c_str());
+    // the grid by its type and arrangement (FESOM, ORCA), its number of grid (ICON), or just its points
+    if (const auto type = grid.type(); type == "FESOM" || type == "ORCA") {
+        info.extra_set("unstructuredGridType", grid.name().c_str());
+        info.extra_set("unstructuredGridSubtype", grid.arrangement().c_str());
+        info.extra_set("uuidOfHGrid", grid.uid().c_str());
+    }
+    else if (type == "ICON") {
+        info.extra_set("uuidOfHGrid", grid.uid().c_str());
 
-    Shape shape(grid.figure());
-    shape.fillGrib(info);
+        const auto& catalog = grid.catalog();
+        if (static const std::string key{ "icon_number_of_grid_used" }; catalog.has(key)) {
+            info.extra_set("numberOfGridUsed", static_cast<long>(catalog.get_unsigned(key)));
+        }
+        if (static const std::string key{ "icon_number_of_grid_in_reference" }; catalog.has(key)) {
+            info.extra_set("numberOfGridInReference", static_cast<long>(catalog.get_unsigned(key)));
+        }
+    }
 }
 
 
@@ -437,9 +451,6 @@ void set_grid_type_healpix(grib_info& info, const Grid& grid)
     info.grid.longitudeOfFirstGridPointInDegrees = 45.;
 
     info.extra_set("orderingConvention", g.order().c_str());
-
-    Shape shape(grid.figure());
-    shape.fillGrib(info);
 }
 
 
@@ -459,113 +470,243 @@ void set_grid_type_spherical_harmonics(grib_info& info, const Grid& grid)
 }
 
 
-void set_grid_type_lambert_azimuthal_equal_area(grib_info& info, const Grid& grid)
+// GRIB1 cannot encode LaD, GRIB2 negative longitudes
+double grib_longitude(double lon, long edition)
+{
+    return edition == 2 ? normalise_longitude(lon, 0) : lon;
+}
+
+
+void set_projected(grib_info& info, const codes_handle* h, const ::eckit::geo::grid::Regular& grid, long edition)
+{
+    const auto first = std::get<PointLonLat>(grid.first_point());
+
+    info.grid.latitudeOfFirstGridPointInDegrees = first.lat();
+    info.grid.longitudeOfFirstGridPointInDegrees = grib_longitude(first.lon(), edition);
+
+    info.grid.Ni = static_cast<long>(grid.nx());
+    info.grid.Nj = static_cast<long>(grid.ny());
+
+    // the scanning directions are in the scanning mode, not in the increments
+    info.extra_set("DxInMetres", std::abs(grid.dx()));
+    info.extra_set("DyInMetres", std::abs(grid.dy()));
+
+    ScanningMode(grid.order()).fillGrib(info, h);
+
+    // GRIB1 figures (see encoding_edition), GRIB2 as other grids
+    if (edition == 1) {
+        info.extra_set("earthIsOblate", grid.figure() == ::eckit::geo::figure::EarthIau1965{} ? 1L : 0L);
+    }
+}
+
+
+void set_grid_type_lambert_azimuthal_equal_area(grib_info& info, const codes_handle* h, const Grid& grid, long edition)
 {
     info.grid.grid_type = CODES_UTIL_GRID_SPEC_LAMBERT_AZIMUTHAL_EQUAL_AREA;
 
-    const auto& g(dynamic_cast<const ::eckit::geo::grid::Regular&>(grid));
-    const auto reference = std::get<PointLonLat>(grid.projection().fwd(PointXY{ 0., 0. }));
-    const auto first = std::get<PointLonLat>(grid.first_point());
+    const auto& projection = grid.projection().spec();
+    info.extra_set("standardParallelInDegrees", projection.get_double("lat_0", 0.));
+    info.extra_set("centralLongitudeInDegrees", grib_longitude(projection.get_double("lon_0", 0.), edition));
 
-    info.packing.editionNumber = 2;
-
-    info.grid.Ni = static_cast<long>(g.nx());
-    info.grid.Nj = static_cast<long>(g.ny());
-
-    info.grid.latitudeOfFirstGridPointInDegrees = first.lat();
-    info.grid.longitudeOfFirstGridPointInDegrees = first.lon();
-
-    info.extra_set("DxInMetres", g.dx());
-    info.extra_set("DyInMetres", g.dy());
-    info.extra_set("standardParallelInDegrees", reference.lat());
-    info.extra_set("centralLongitudeInDegrees", reference.lon());
-
-    ScanningMode scan(g);
-    scan.fillGrib(info);
-
-    Shape shape(g.projection().figure());
-    shape.fillGrib(info);
+    set_projected(info, h, dynamic_cast<const ::eckit::geo::grid::Regular&>(grid), edition);
 }
 
 
-void set_grid_type_grid_type_lambert(grib_info& info, const Grid& grid)
+void set_grid_type_grid_type_lambert(grib_info& info, const codes_handle* h, const Grid& grid, long edition)
 {
     info.grid.grid_type = CODES_UTIL_GRID_SPEC_LAMBERT_CONFORMAL;
 
-    const auto& g(dynamic_cast<const ::eckit::geo::grid::Regular&>(grid));
-    const auto reference = std::get<PointLonLat>(grid.projection().fwd(PointXY{ 0., 0. }));
-    const auto first = std::get<PointLonLat>(grid.first_point());
+    // the projection is not rotated
+    info.grid.latitudeOfSouthernPoleInDegrees = -90.;
+    info.grid.longitudeOfSouthernPoleInDegrees = 0.;
 
-    auto writeLonPositive = false;
-    auto writeLaDInDegrees = false;
+    const auto& projection = grid.projection().spec();
+    const auto lat_1 = projection.get_double("lat_1");
 
-    if (long edition = 0; get_edition(info, edition)) {
-        writeLonPositive = edition >= 2;
-        writeLaDInDegrees = edition >= 2;
+    // the projection centre, south pole or north pole (not bipolar), as the message can have another's
+    info.extra_set("projectionCentreFlag", lat_1 < 0. ? 128L : 0L);
+    info.extra_set("Latin1InDegrees", lat_1);
+    info.extra_set("Latin2InDegrees", projection.get_double("lat_2", lat_1));
+    info.extra_set("LoVInDegrees", grib_longitude(projection.get_double("lon_0", 0.), edition));
+    if (edition == 2) {
+        info.extra_set("LaDInDegrees", projection.get_double("lat_0", 0.));
     }
 
-    info.grid.latitudeOfFirstGridPointInDegrees = first.lat();
-    info.grid.longitudeOfFirstGridPointInDegrees = writeLonPositive ? normalise_longitude(first.lon(), 0) : first.lon();
-
-    info.grid.Ni = static_cast<long>(g.nx());
-    info.grid.Nj = static_cast<long>(g.ny());
-
-    info.extra_set("DxInMetres", g.dx());
-    info.extra_set("DyInMetres", g.dy());
-    info.extra_set("Latin1InDegrees", reference.lat());
-    info.extra_set("Latin2InDegrees", reference.lat());
-    info.extra_set("LoVInDegrees", writeLonPositive ? normalise_longitude(reference.lon(), 0)
-                                                    : reference.lon());
-
-    if (writeLaDInDegrees) {
-        info.extra_set("LaDInDegrees", reference.lat());
-    }
-
-    ScanningMode scan(g);
-    scan.fillGrib(info);
-
-    Shape shape(g.projection().figure());
-    shape.fillGrib(info);
+    set_projected(info, h, dynamic_cast<const ::eckit::geo::grid::Regular&>(grid), edition);
 }
 
 
-void set_grid_type_polar_stereographic(grib_info& info, const Grid& grid)
+void set_grid_type_polar_stereographic(grib_info& info, const codes_handle* h, const Grid& grid, long edition)
 {
     info.grid.grid_type = CODES_UTIL_GRID_SPEC_POLAR_STEREOGRAPHIC;
 
-    const auto& g(dynamic_cast<const ::eckit::geo::grid::Regular&>(grid));
-    const auto reference = std::get<PointLonLat>(grid.projection().fwd(PointXY{ 0., 0. }));
-    const auto first = std::get<PointLonLat>(grid.first_point());
+    const auto& projection = grid.projection().spec();
+    const auto lat_0 = projection.get_double("lat_0");
 
-    auto writeLonPositive = false;
-    auto writeLaDInDegrees = false;
-
-    if (long edition = 0; get_edition(info, edition)) {
-        writeLonPositive = edition >= 2;
-        writeLaDInDegrees = edition >= 2;
+    info.extra_set("orientationOfTheGridInDegrees", grib_longitude(projection.get_double("lon_0", 0.), edition));
+    info.extra_set("southPoleOnProjectionPlane", lat_0 < 0. ? 1L : 0L);
+    if (edition == 2) {
+        info.extra_set("LaDInDegrees", projection.get_double("lat_ts", lat_0));
     }
 
+    set_projected(info, h, dynamic_cast<const ::eckit::geo::grid::Regular&>(grid), edition);
+}
 
-    info.grid.latitudeOfFirstGridPointInDegrees = first.lat();
-    info.grid.longitudeOfFirstGridPointInDegrees =
-        writeLonPositive ? normalise_longitude(first.lon(), 0) : first.lon();
 
-    info.grid.Ni = static_cast<long>(g.nx());
-    info.grid.Nj = static_cast<long>(g.ny());
+// GRIB2 templates without a grib_util grid type, set directly: mercator (3.10), transverse_mercator (3.12), albers
+// (3.31) and space_view (3.90)
+bool is_set_by_template(const Grid& grid)
+{
+    const auto p = grid.projection().type();
+    return (grid.type() == "regular_xy" && (p == "merc" || p == "tmerc" || p == "aea")) || grid.type() == "space_view";
+}
 
-    info.extra_set("DxInMetres", g.dx());
-    info.extra_set("DyInMetres", g.dy());
-    info.extra_set("orientationOfTheGridInDegrees", normalise_longitude(reference.lon(), 0));
 
-    if (writeLaDInDegrees) {
-        info.extra_set("LaDInDegrees", reference.lat());
+// The values of another grid don't belong to this one (even if as many), so they are a constant field (without bitmap)
+// as many as the points, for the caller to replace; this can change the packing (e.g. second-order to simple), which is
+// the caller's to set again
+void set_constant_values(codes_handle* h, size_t n)
+{
+    if (codes_is_defined(h, "bitmapPresent") != 0) {
+        CHECK_ERROR(codes_set_long(h, "bitmapPresent", 0), "bitmapPresent");
     }
 
-    ScanningMode scan(g);
-    scan.fillGrib(info);
+    const std::vector<double> values(n, 0.);
+    CHECK_ERROR(codes_set_double_array(h, "values", values.data(), values.size()), "values");
+}
 
-    Shape shape(g.projection().figure());
-    shape.fillGrib(info);
+
+void set_figure_and_values(codes_handle* h, const Grid& grid)
+{
+    auto set_long = [h](const char* key, long value) { CHECK_ERROR(codes_set_long(h, key, value), key); };
+    auto set_double = [h](const char* key, double value) { CHECK_ERROR(codes_set_double(h, key, value), key); };
+
+    // the figure, as other grids
+    grib_info info;
+    Shape(grid.projection().figure()).fillGrib(info);
+    for (long j = 0; j < info.packing.extra_settings_count; ++j) {
+        const auto& set = info.packing.extra_settings[j];
+        set.type == CODES_TYPE_LONG ? set_long(set.name, set.long_value) : set_double(set.name, set.double_value);
+    }
+
+    // values (as many as points)
+    const auto n = static_cast<long>(grid.size());
+    set_long("numberOfDataPoints", n);
+    set_long("numberOfValues", n);
+
+    set_constant_values(h, grid.size());
+}
+
+
+void set_space_view(codes_handle* h, const Grid& grid)
+{
+    auto set_long = [h](const char* key, long value) { CHECK_ERROR(codes_set_long(h, key, value), key); };
+
+    // as GribToSpec: the grid parameters as GRIB, the scanning mode as the order
+    const auto& p = dynamic_cast<const ::eckit::geo::grid::regular::SpaceView&>(grid).parameters();
+    set_long("edition", 2);
+    set_long("gridDefinitionTemplateNumber", 90);
+
+    set_long("Nx", static_cast<long>(p.nx));
+    set_long("Ny", static_cast<long>(p.ny));
+    set_long("latitudeOfSubSatellitePoint", 0);
+    set_long("longitudeOfSubSatellitePoint", std::lround(normalise_longitude(p.lon_0, -180.) * 1e6));
+    set_long("dx", std::lround(p.dx));
+    set_long("dy", std::lround(p.dy));
+    set_long("Xp", std::lround(p.xp * 1e3));
+    set_long("Yp", std::lround(p.yp * 1e3));
+    set_long("Xo", std::lround(p.xo));
+    set_long("Yo", std::lround(p.yo));
+    set_long("orientationOfTheGrid", 0);
+    set_long("Nr", std::lround(p.nr * 1e6));
+
+    ScanningMode(grid.order()).set(h);
+
+    set_figure_and_values(h, grid);
+}
+
+
+void set_by_template(codes_handle* h, const Grid& grid)
+{
+    ASSERT(is_set_by_template(grid));
+
+    if (grid.type() == "space_view") {
+        set_space_view(h, grid);
+        return;
+    }
+
+    auto set_long = [h](const char* key, long value) { CHECK_ERROR(codes_set_long(h, key, value), key); };
+    auto set_double = [h](const char* key, double value) { CHECK_ERROR(codes_set_double(h, key, value), key); };
+    auto centimetres = [](double metres) { return std::lround(metres * 100.); };
+
+    const auto& g = dynamic_cast<const ::eckit::geo::grid::Regular&>(grid);
+    const auto& spec = grid.spec();
+    const auto& projection = spec.spec("projection");
+    const auto x = spec.get_double_vector("x");
+    const auto y = spec.get_double_vector("y");
+    const auto false_xy = spec.get_double_vector("false_xy", { 0., 0. });
+    ASSERT(x.size() == 3 && y.size() == 3 && false_xy.size() == 2);
+
+    const auto type = grid.projection().type();
+    const auto tmerc = type == "tmerc";
+
+    set_long("edition", 2);
+    set_long("gridDefinitionTemplateNumber", type == "merc" ? 10 : tmerc ? 12
+                                                                         : 31);
+
+    if (type == "merc") {
+        // as GribToSpec: the first point, and the latitude of true scale; the last point and the grid lengths [mm]
+        auto microdegrees = [](double degrees) { return std::lround(degrees * 1e6); };
+        const auto first = std::get<PointLonLat>(grid.first_point());
+        const auto last = std::get<PointLonLat>(grid.last_point());
+
+        set_long("Ni", static_cast<long>(g.nx()));
+        set_long("Nj", static_cast<long>(g.ny()));
+        set_long("latitudeOfFirstGridPoint", microdegrees(first.lat()));
+        set_long("longitudeOfFirstGridPoint", microdegrees(normalise_longitude(first.lon(), 0)));
+        set_long("latitudeOfLastGridPoint", microdegrees(last.lat()));
+        set_long("longitudeOfLastGridPoint", microdegrees(normalise_longitude(last.lon(), 0)));
+        set_long("LaD", microdegrees(projection.get_double("lat_ts", 0.)));
+        set_long("orientationOfTheGrid", 0);
+        set_long("Di", std::lround(std::abs(x[2]) * 1e3));
+        set_long("Dj", std::lround(std::abs(y[2]) * 1e3));
+    }
+    else if (tmerc) {
+        // as GribToSpec: grid coordinates and false easting/northing [cm], reference point [microdegree]
+        set_long("Ni", static_cast<long>(g.nx()));
+        set_long("Nj", static_cast<long>(g.ny()));
+        set_long("latitudeOfReferencePoint", std::lround(projection.get_double("lat_0", 0.) * 1e6));
+        set_long("longitudeOfReferencePoint", std::lround(projection.get_double("lon_0", 0.) * 1e6));
+        set_double("scaleFactorAtReferencePoint", projection.get_double("k_0", 1.));
+        set_long("XR", centimetres(false_xy[0]));
+        set_long("YR", centimetres(false_xy[1]));
+        set_long("X1", centimetres(x[0]));
+        set_long("X2", centimetres(x[1]));
+        set_long("Di", centimetres(std::abs(x[2])));
+        set_long("Y1", centimetres(y[0]));
+        set_long("Y2", centimetres(y[1]));
+        set_long("Dj", centimetres(std::abs(y[2])));
+    }
+    else {
+        // as GribToSpec: the first point, and the projection
+        const auto first = std::get<PointLonLat>(grid.first_point());
+        const auto lat_1 = projection.get_double("lat_1");
+
+        set_long("Nx", static_cast<long>(g.nx()));
+        set_long("Ny", static_cast<long>(g.ny()));
+        set_double("latitudeOfFirstGridPointInDegrees", first.lat());
+        set_double("longitudeOfFirstGridPointInDegrees", normalise_longitude(first.lon(), 0));
+        set_double("LaDInDegrees", projection.get_double("lat_0"));
+        set_double("LoVInDegrees", normalise_longitude(projection.get_double("lon_0"), 0));
+        set_double("Latin1InDegrees", lat_1);
+        set_double("Latin2InDegrees", projection.get_double("lat_2", lat_1));
+        set_double("DxInMetres", std::abs(x[2]));
+        set_double("DyInMetres", std::abs(y[2]));
+    }
+
+    ScanningMode(grid.order()).set(h);
+
+    set_figure_and_values(h, grid);
 }
 
 
@@ -577,6 +718,34 @@ struct grib_handle_unique_ptr : std::unique_ptr<grib_handle, decltype(&codes_han
 
 
 }  // namespace
+
+
+// HEALPix and unstructured grids, of GRIB2 only (encoded from the generic GRIB2 sample)
+bool is_generic(const std::string& type)
+{
+    return type == "HEALPix" || type == "unstructured_ll" || type == "FESOM" || type == "ICON" || type == "ORCA";
+}
+
+
+// The edition encoding a grid: the message's, unless GRIB1 cannot encode the grid type, or the figure of a projected
+// grid (GRIB1 encodes two figures only, by earthIsOblate)
+long encoding_edition(const Grid& grid, long edition)
+{
+    if (edition != 1) {
+        return edition;
+    }
+
+    if (const auto g = grid.type(); is_generic(g)) {
+        return 2;
+    }
+    else if (g == "regular_xy") {
+        const auto& figure = grid.figure();
+        const auto grib1 = figure == ::eckit::geo::figure::EarthGrib1{} || figure == ::eckit::geo::figure::EarthIau1965{};
+        return grid.projection().type() == "laea" || !grib1 ? 2 : 1;
+    }
+
+    return 1;
+}
 
 
 codes_handle* GribFromSpec::set(const codes_handle* h, const Spec& spec, const std::map<std::string, long>& extra, const BasicAngle& basic_angle)
@@ -600,25 +769,50 @@ codes_handle* GribFromSpec::set(const codes_handle* h, const Spec& spec, const s
     std::unique_ptr<const Grid> grid(::eckit::geo::GridFactory::build(spec));
     ASSERT(grid);
 
+    if (is_set_by_template(*grid)) {
+        auto* result = const_cast<codes_handle*>(h);
+        set_by_template(result, *grid);
+
+        for (const auto& kv : extra) {
+            CHECK_ERROR(codes_set_long(result, kv.first.c_str(), kv.second), kv.first.c_str());
+        }
+
+        return result;
+    }
+
     grib_info info;
 
+    // converted first, so the keys (the figure too) are of that edition, as by a sample of it
+    long edition = 0;
+    CHECK_CALL(codes_get_long(h, "edition", &edition));
+    if (const auto e = encoding_edition(*grid, edition); e != edition) {
+        CHECK_CALL(codes_set_long(const_cast<codes_handle*>(h), "edition", e));
+        edition = e;
+    }
+    const bool has_figure = codes_is_defined(h, "shapeOfTheEarth") != 0;
+
+    char packingType[64] = { 0 };
+    size_t packingTypeLength = sizeof(packingType);
+    const bool spectral = codes_get_string(h, "packingType", packingType, &packingTypeLength) == CODES_SUCCESS &&
+                          std::strncmp(packingType, "spectral_", 9) == 0;
+
     if (const auto g = grid->type(), p = grid->projection().type(); g == "regular_ll") {
-        set_grid_type_regular_ll(info, *grid, basic_angle);
+        set_grid_type_regular_ll(info, h, *grid, basic_angle);
     }
     else if (g == "regular_xy" && p == "laea") {
-        set_grid_type_lambert_azimuthal_equal_area(info, *grid);
+        set_grid_type_lambert_azimuthal_equal_area(info, h, *grid, edition);
     }
     else if (g == "regular_xy" && p == "lcc") {
-        set_grid_type_grid_type_lambert(info, *grid);
+        set_grid_type_grid_type_lambert(info, h, *grid, edition);
     }
-    else if (g == "regular_xy" && p == "polar_stereographic") {
-        set_grid_type_polar_stereographic(info, *grid);
+    else if (g == "regular_xy" && p == "stere") {
+        set_grid_type_polar_stereographic(info, h, *grid, edition);
     }
     else if (g == "reduced_ll") {
         set_grid_type_reduced_ll(info, *grid);
     }
     else if (g == "regular_gg") {
-        set_grid_type_regular_gg(info, *grid);
+        set_grid_type_regular_gg(info, h, *grid);
     }
     else if (g == "reduced_gg") {
         set_grid_type_reduced_gg(info, *grid);
@@ -630,6 +824,10 @@ codes_handle* GribFromSpec::set(const codes_handle* h, const Spec& spec, const s
         set_grid_type_unstructured(info, *grid);
     }
     else if (g == "sh") {
+        // in place, the spectral data representation is of a spectral message only (not converted from gridded data)
+        if (!spectral) {
+            throw ::eckit::UserError("GribFromSpec: spherical harmonics are set on a message of spectral data only");
+        }
         set_grid_type_spherical_harmonics(info, *grid);
     }
     else {
@@ -643,13 +841,15 @@ codes_handle* GribFromSpec::set(const codes_handle* h, const Spec& spec, const s
         info.extra_set(key.c_str(), value);
     }
 
+    // the figure, as from a sample of the grid type: the grid's, but the default stands for none so the message keeps its
+    // own, and a message without one (e.g. spectral) gets the sample's (the default, but the generic sample's of HEALPix
+    // and unstructured grids)
+    if (const auto g = grid->type();
+        edition == 2 && g != "sh" && (!grid->figure().is_default() || (!has_figure && !is_generic(g)))) {
+        Shape(grid->figure()).fillGrib(info);
+    }
+
     // Ensure values size (edition >= 2)
-    long edition = 2;
-    CODES_CHECK(codes_get_long(h, "edition", &edition), nullptr);
-
-    get_edition(info, edition);
-    ASSERT(edition != 0);
-
     if (edition >= 2) {
         if (info.grid.grid_type == CODES_UTIL_GRID_SPEC_SH) {
             // For spherical harmonics, numberOfDataPoints is the number of real
@@ -666,22 +866,17 @@ codes_handle* GribFromSpec::set(const codes_handle* h, const Spec& spec, const s
         }
     }
 
-    try {
-        auto* result = const_cast<codes_handle*>(h);
-        if (auto err = grib_set_from_grid_spec(result, &info.grid, &info.packing); err != CODES_SUCCESS) {
-            grib_context_log(h->context, GRIB_LOG_ERROR, "GribFromSpec::set: %s", grib_get_error_message(err));
-            return nullptr;
-        }
-
-        // grib_handle_unique_ptr result(codes_grib_util_set_spec(const_cast<codes_handle*>(h), &info.grid, &info.packing, flags, nullptr, 0, &err));
-
-        return result;
-    }
-    catch (...) {
-        throw;
+    auto* result = const_cast<codes_handle*>(h);
+    if (auto err = grib_set_from_grid_spec(result, &info.grid, &info.packing); err != CODES_SUCCESS) {
+        grib_context_log(h->context, GRIB_LOG_ERROR, "GribFromSpec::set: %s", grib_get_error_message(err));
+        return nullptr;
     }
 
-    // never reached, but for completeness
+    // spherical harmonics: the real coefficients (two per complex coefficient)
+    const auto T = info.grid.truncation;
+    set_constant_values(result, info.grid.grid_type == CODES_UTIL_GRID_SPEC_SH ? static_cast<size_t>((T + 1) * (T + 2)) : grid->size());
+
+    return result;
 }
 
 
