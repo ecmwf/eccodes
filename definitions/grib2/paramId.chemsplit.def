@@ -20652,6 +20652,14 @@
 	 typeOfStatisticalProcessing = 0 ;
 	 sourceSinkChemicalPhysicalProcess = 10 ;
 	}
+#Time-integrated emission mass flux from wetlands
+'434002' = {
+	 discipline = 0 ;
+	 parameterCategory = 20 ;
+	 parameterNumber = 77 ;
+	 typeOfStatisticalProcessing = 1 ;
+	 sourceSinkChemicalPhysicalProcess = 10 ;
+	}
 #Time-maximum emission mass flux from wetlands
 '434003' = {
 	 discipline = 0 ;
