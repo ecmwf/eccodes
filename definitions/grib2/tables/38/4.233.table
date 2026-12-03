@@ -115,7 +115,11 @@
 10066 10066 Hexane C6H14
 10067 10067 Heptane C7H16
 10068 10068 Octane C8H18
-# 10069-10499 Reserved for other simple organic molecules (e.g. higher aldehydes, alcohols, peroxides, etc.)
+10069 10069 Methyl ethyl ketone / 2-butanone CH3COCH2CH3
+10070 10070 Trichloromethane / chloroform CHCl3
+10071 10071 Methyl iodide / iodomethane CH3I
+10072 10072 Methacrolein and methyl vinyl ketone MACR + MVK
+# 10073-10499 Reserved for other simple organic molecules (e.g. higher aldehydes, alcohols, peroxides, etc.)
 10500 10500 Dimethyl sulphide CH3SCH3 (DMS)
 10501 10501 DMSO (dimethyl sulfoxide) (CH3)2SO
 # 10502-20000 Reserved
@@ -138,7 +142,7 @@
 20017 20017 HCC-140a (1,1,1-trichloroethane) Cl3C-CH3
 20018 20018 HBC-40B1 (methyl bromide) CH3Br
 20019 20019 HCH (hexachlorocyclohexane) all isomers C6H6Cl6
-20020 20020 alpha-HCH (alpha-hexachlorocyclohexane) both enantiomers alpha-C6H6Cl6
+20020 20020 alpha-HCH (alpha-hexachlorocyclohexane) both enantiomers &alpha;-C6H6Cl6
 20021 20021 PCB-153 (2,2',4,4',5,5'-hexachlorobiphenyl) (C6H2Cl3)2
 20022 20022 HCFC-141a (1,1-dichloro-2-fluoroethane) Cl2HC-CH2F
 # 20023-29999 Reserved
@@ -326,7 +330,7 @@
 30189 30189 Promethium 146 Pm-146
 30190 30190 Promethium 147 Pm-147
 30191 30191 Promethium 151 Pm-151
-30192 30192 Europium 152 Eu-152
+30192 30192 Europium 152 Eu-152 
 30193 30193 Europium 154 Eu-154
 30194 30194 Europium 155 Eu-155
 30195 30195 Gadolinium 153 Gd-153
@@ -506,8 +510,8 @@
 30369 30369 Ruthenium 107 Ru-107
 30370 30370 Uranium 239 U-239
 # 30371-39999 Reserved
-40000 40000 Singlet sigma oxygen (dioxygen (sigma singlet)) O2(1Sigma+g)
-40001 40001 Singlet delta oxygen (dioxygen (delta singlet)) O2(1Deltag)
+40000 40000 Singlet sigma oxygen (dioxygen (sigma singlet)) O2(1&Sigma;+g)
+40001 40001 Singlet delta oxygen (dioxygen (delta singlet)) O2(1&Delta;g)
 40002 40002 Singlet excited oxygen atom O(1D)
 40003 40003 Triplet ground state oxygen atom O(3P)
 # 40004-59999 Reserved
@@ -547,7 +551,9 @@
 60033 60033 Anthropogenic volatile organic compounds aVOC
 60034 60034 Biomass burning volatile organic compounds bbVOC
 60035 60035 Gaseous molecules
-# 60036-61999 Reserved
+60036 60036 Gaseous non-methane organic compounds NMOC_g
+60037 60037 Non-methane hydrocarbons NMHC_g
+# 60038-61999 Reserved
 62000 62000 Total aerosol
 62001 62001 Dust dry
 62002 62002 Water in ambient
@@ -586,7 +592,16 @@
 62035 62035 Cloud water H2Ocloud
 62036 62036 Brown carbon dry
 62037 62037 Sea salt wet at 80% relative humidity
-# 62038-62099 Reserved
+62038 62038 Brown carbon hydrophilic dry
+62039 62039 Brown carbon hydrophobic dry
+62040 62040 Organic carbon dry
+62041 62041 Organic carbon hydrophilic dry
+62042 62042 Organic carbon hydrophobic dry
+62043 62043 Total carbon dry
+62044 62044 Total carbon hydrophilic dry
+62045 62045 Total carbon hydrophobic dry
+62046 62046 Burnt carbon as sum of carbon in all carbon species (CO, CO2, OC, BC, Ch4)
+# 62047-62099 Reserved
 62100 62100 Alnus (alder) pollen
 62101 62101 Betula (birch) pollen
 62102 62102 Castanea (chestnut) pollen
