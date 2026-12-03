@@ -201,7 +201,7 @@ int grib_openjpeg_decode(grib_context* c, unsigned char* buf, const size_t* bufl
     ECCODES_ASSERT(image->comps[0].prec < sizeof(mask) * 8 - 1);
 
     data = image->comps[0].data;
-    mask = (1 << image->comps[0].prec) - 1;
+    mask = (1UL << image->comps[0].prec) - 1;
 
     count = image->comps[0].w * image->comps[0].h;
 
@@ -523,7 +523,7 @@ int grib_openjpeg_decode(grib_context* c, unsigned char* buf, const size_t* bufl
     ECCODES_ASSERT(image->comps[0].prec < sizeof(mask) * 8 - 1);
 
     data = image->comps[0].data;
-    mask = (1 << image->comps[0].prec) - 1;
+    mask = (1UL << image->comps[0].prec) - 1;
 
     count = image->comps[0].w * image->comps[0].h;
 
