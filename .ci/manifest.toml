@@ -16,9 +16,17 @@ compiler-inputs = []
 
 [[deps]]
 repo = "ecmwf/stack-dependencies"
-package = ["libaec", "netcdf"]
+package = "netcdf"
 ref = "master"
 compiler-inputs = ["cxx-compiler"]
+
+# On Atos, libaec comes from the aec module.
+[[deps]]
+repo = "ecmwf/stack-dependencies"
+package = "libaec"
+ref = "master"
+compiler-inputs = ["cxx-compiler"]
+unless = { execution = "hpc-atos" }
 
 [[deps]]
 repo = "ecmwf/eckit"
@@ -45,9 +53,17 @@ compiler-inputs = []
 
 [[packages.eccodes-fortran.deps]]
 repo = "ecmwf/stack-dependencies"
-package = ["libaec", "netcdf"]
+package = "netcdf"
 ref = "master"
 compiler-inputs = ["cxx-compiler"]
+
+# On Atos, libaec comes from the aec module.
+[[packages.eccodes-fortran.deps]]
+repo = "ecmwf/stack-dependencies"
+package = "libaec"
+ref = "master"
+compiler-inputs = ["cxx-compiler"]
+unless = { execution = "hpc-atos" }
 
 [[packages.eccodes-fortran.deps]]
 repo = "ecmwf/eckit"
@@ -239,7 +255,7 @@ site = "hpc-batch"
 platform = "hpc-atos-gnu"
 # gcc/old, not a version number: as of now gives you 8.5.0
 # `module avail gcc` lists no 8.5.0 to pin directly.
-modules = ["load prgenv/gnu", "unload gcc", "load gcc/old", "load cmake", "load ninja"]
+modules = ["load prgenv/gnu", "unload gcc", "load gcc/old", "load cmake", "load ninja", "load aec/1.1.6"]
 c-compiler-binary = "gcc"
 cxx-compiler-binary = "g++"
 time = "01:30:00"
@@ -271,7 +287,7 @@ options = "eckit-geo"
 options = "eckit-geo"
 cxx-compiler = "icpx-2025.3.1"
 platform = "hpc-atos-intel"
-modules = ["load prgenv/intel-llvm", "unload intel", "load intel/2025.3.1", "load cmake", "load ninja"]
+modules = ["load prgenv/intel-llvm", "unload intel", "load intel/2025.3.1", "load cmake", "load ninja", "load aec/1.1.6"]
 c-compiler-binary = "icx"
 cxx-compiler-binary = "icpx"
 # icx/icpx default to fast math.
@@ -282,7 +298,7 @@ cxx-flags = "-fno-fast-math"
 options = "eckit-geo"
 cxx-compiler = "icpc-2023.2.0"
 platform = "hpc-atos-intel"
-modules = ["load prgenv/intel", "unload intel", "load intel/2023.2.0", "load cmake", "load ninja"]
+modules = ["load prgenv/intel", "unload intel", "load intel/2023.2.0", "load cmake", "load ninja", "load aec/1.1.6"]
 c-compiler-binary = "icc"
 cxx-compiler-binary = "icpc"
 
@@ -330,9 +346,18 @@ build-type-input = "deps-build-type"
 
 [[packages.eccodes-analysis.deps]]
 repo = "ecmwf/stack-dependencies"
-package = ["libaec", "netcdf"]
+package = "netcdf"
 ref = "master"
 compiler-inputs = ["cxx-compiler"]
+build-type-input = "deps-build-type"
+
+# On Atos, libaec comes from the aec module.
+[[packages.eccodes-analysis.deps]]
+repo = "ecmwf/stack-dependencies"
+package = "libaec"
+ref = "master"
+compiler-inputs = ["cxx-compiler"]
+unless = { execution = "hpc-atos" }
 build-type-input = "deps-build-type"
 
 # Strict warnings, clang-tidy and cppcheck: quick enough for every PR, run by
