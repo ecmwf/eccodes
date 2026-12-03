@@ -11,6 +11,8 @@
       "cacheVariables": {
         "ENABLE_EXTRA_TESTS": "ON",
         "ENABLE_ECCODES_THREADS": "ON",
+        "ENABLE_JPG": "ON",
+        "ENABLE_JPG_LIBOPENJPEG": "ON",
         "CMAKE_REQUIRE_FIND_PACKAGE_OpenJPEG": "ON"
       }
     },
