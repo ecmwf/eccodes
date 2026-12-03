@@ -11,6 +11,12 @@ repos:
           (?x)^(
           data/.*
           | examples/F90/bufr_ecc-1284\.sh
+          | regsuite/tests/diag\.sh
+          | regsuite/tests/ecc-1039-grib\.sh
+          | regsuite/tests/ecc-379-bufr\.sh
+          | regsuite/tests/ecc-915-grib\.sh
+          | regsuite/tests/ecc-968-bufr\.sh
+          | regsuite/tests/grib-816\.sh
           | tests/asca_139\.t1\.ref
           | tests/bufr_ecc-2300\.sh
           | tests/bufr_ecc-313\.sh
@@ -64,7 +70,7 @@ repos:
           )$
 
   - repo: https://github.com/ecmwf/ci-infrastructure
-    rev: 599ecf49c518a0100cb3ec0bab0531168ca75eaa
+    rev: 2255f0b9b6fee6cb12c49178b1552cce8061b1ef
     hooks:
       - id: check-ci-approval
       - id: check-ci-result

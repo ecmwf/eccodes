@@ -217,6 +217,10 @@ if( HAVE_BUILD_TOOLS )
         grib_ecc-2342
         grib_shape_of_the_earth
         grib_ecc-2359
+        grib_ecc-2374
+        grib_ecc-2382
+        grib_ecc-2380
+        grib_sh_zero_padded
     )
 
     # These tests require data downloads
@@ -583,6 +587,14 @@ if( HAVE_BUILD_TOOLS )
                           TYPE SCRIPT
                           COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/grib_encode_threads.sh )
 
+        ecbuild_add_executable( TARGET    grib_threads_gh-643-index
+                                NOINSTALL
+                                SOURCES   grib_threads_gh-643-index.cc
+                                LIBS      ${eccodes_thread_test_libs} )
+        ecbuild_add_test( TARGET eccodes_t_grib_threads_gh-643-index
+                          TYPE SCRIPT
+                          COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/grib_threads_gh-643-index.sh )
+
         foreach( test grib_encode_threads2 grib_threads_ecc-604-encode bufr_encode_threads )
             ecbuild_add_executable( TARGET    ${test}
                                     NOINSTALL
@@ -597,6 +609,14 @@ if( HAVE_BUILD_TOOLS )
                           TYPE SCRIPT
                           TEST_DEPENDS eccodes_download_bufrs
                           COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/bufr_encode_threads.sh )
+
+        ecbuild_add_executable( TARGET    grib_threads_ecc-899-index
+                                NOINSTALL
+                                SOURCES   grib_threads_ecc-899-index.cc
+                                LIBS      ${eccodes_thread_test_libs} )
+        ecbuild_add_test( TARGET eccodes_t_grib_threads_ecc-899-index
+                          TYPE SCRIPT
+                          COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/grib_threads_ecc-899-index.sh )
     endif()
 
     if( NOT ECCODES_ON_WINDOWS )
