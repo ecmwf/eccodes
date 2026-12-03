@@ -274,6 +274,9 @@ platform = "hpc-atos-intel"
 modules = ["load prgenv/intel-llvm", "unload intel", "load intel/2025.3.1", "load cmake", "load ninja"]
 c-compiler-binary = "icx"
 cxx-compiler-binary = "icpx"
+# icx/icpx default to fast math.
+c-flags = "-fno-fast-math"
+cxx-flags = "-fno-fast-math"
 
 [[matrix.build-hpc.include]]
 options = "eckit-geo"
