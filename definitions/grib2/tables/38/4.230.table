@@ -142,7 +142,7 @@
 20017 20017 HCC-140a (1,1,1-trichloroethane) Cl3C-CH3
 20018 20018 HBC-40B1 (methyl bromide) CH3Br
 20019 20019 HCH (hexachlorocyclohexane) all isomers C6H6Cl6
-20020 20020 alpha-HCH (alpha-hexachlorocyclohexane) both enantiomers &alpha;-C6H6Cl6
+20020 20020 alpha-HCH (alpha-hexachlorocyclohexane) both enantiomers alpha-C6H6Cl6
 20021 20021 PCB-153 (2,2',4,4',5,5'-hexachlorobiphenyl) (C6H2Cl3)2
 20022 20022 HCFC-141a (1,1-dichloro-2-fluoroethane) Cl2HC-CH2F
 # 20023-29999 Reserved
@@ -330,7 +330,7 @@
 30189 30189 Promethium 146 Pm-146
 30190 30190 Promethium 147 Pm-147
 30191 30191 Promethium 151 Pm-151
-30192 30192 Europium 152 Eu-152 
+30192 30192 Europium 152 Eu-152
 30193 30193 Europium 154 Eu-154
 30194 30194 Europium 155 Eu-155
 30195 30195 Gadolinium 153 Gd-153
