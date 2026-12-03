@@ -22,11 +22,11 @@
 20 20 Thunderstorm intensity index (Code table 4.246)
 21 21 Storm severity index (Numeric)
 22 22 Reciprocal Obukhov length (m-1)
-23 23 Storm relative helicity – right moving storm (J/kg)
-24 24 Storm relative helicity – left moving storm (J/kg)
-25 25 Effective storm relative helicity – mean flow (J/kg)
-26 26 Effective storm relative helicity – right moving storm (J/kg)
-27 27 Effective storm relative helicity – left moving storm (J/kg)
+23 23 Storm relative helicity - right moving storm (J/kg)
+24 24 Storm relative helicity - left moving storm (J/kg)
+25 25 Effective storm relative helicity - mean flow (J/kg)
+26 26 Effective storm relative helicity - right moving storm (J/kg)
+27 27 Effective storm relative helicity - left moving storm (J/kg)
 # 28-191 Reserved
 # 192-254 Reserved for local use
 255 255 Missing
