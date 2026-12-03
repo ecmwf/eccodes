@@ -302,6 +302,8 @@ const char* get_key(const std::string& name, codes_handle* h)
         { "east", "longitudeOfFirstGridPointInDegrees", is("iScansNegatively", 1L) },
         { "west", "longitudeOfFirstGridPointInDegrees" },
         { "east", "longitudeOfLastGridPointInDegrees_fix_for_global_reduced_grids", is("gridType", "reduced_gg") },
+        { "east", "longitudeOfLastGridPointInDegrees_fix_for_periodic_regular_grids",
+          _and(_or(is("gridType", "regular_ll"), is("gridType", "rotated_ll")), is("iScansNegatively", 0L)) },
         { "east", "longitudeOfLastGridPointInDegrees" },
 
         { "north", "latitudeOfFirstGridPointInDegrees_fix_for_gaussian_grids",
@@ -656,6 +658,42 @@ ProcessingT<double>* latitudeOfLastGridPointInDegrees_fix_for_gaussian_grids()
 }
 
 
+// Longitudes around the globe are periodic, of the exact increment (360/Ni, see grid_increment), so the last longitude is
+// of the first and that increment: the first/last longitudes as encoded (to the angular precision) don't span Ni - 1 exact
+// increments (e.g. 0.042/359.958 of Ni=4320, of increment 0.083 as encoded)
+ProcessingT<double>* longitudeOfLastGridPointInDegrees_fix_for_periodic_regular_grids()
+{
+    return new ProcessingT<double>([](codes_handle* h, double& Lon2) {
+        CHECK_CALL(codes_get_double(h, "longitudeOfLastGridPointInDegrees", &Lon2));
+
+        double Lon1 = 0.;
+        long Ni = 0;
+        CHECK_CALL(codes_get_double(h, "longitudeOfFirstGridPointInDegrees", &Lon1));
+        CHECK_CALL(codes_get_long(h, "Ni", &Ni));
+        if (Ni < 2) {
+            return true;
+        }
+
+        const auto span = eckit::geo::PointLonLat::normalise_angle_to_minimum(Lon2, Lon1) - Lon1;
+
+        double inc = span / static_cast<double>(Ni - 1);
+        if (long given = 0; codes_get_long(h, "iDirectionIncrementGiven", &given) == CODES_SUCCESS && given != 0 &&
+                            codes_is_well_defined(h, "iDirectionIncrementInDegrees")) {
+            CHECK_CALL(codes_get_double(h, "iDirectionIncrementInDegrees", &inc));
+        }
+
+        double eps = 0.;
+        ASSERT(std::unique_ptr<ProcessingT<double>>(angular_precision())->eval(h, eps));
+
+        if (eckit::types::is_approximately_equal(span + inc, 360., 1.5 * eps)) {
+            Lon2 = Lon1 + 360. * static_cast<double>(Ni - 1) / static_cast<double>(Ni);
+        }
+
+        return true;
+    });
+}
+
+
 ProcessingT<double>* iDirectionIncrementInDegrees_fix_for_periodic_regular_grids()
 {
     return new ProcessingT<double>([](codes_handle* h, double& we) {
@@ -738,8 +776,9 @@ ProcessingT<double>* grid_increment(const char* inc_key, const char* incgiven_ke
                 throw eckit::geo::exception::GridError("GribToSpec: number of points is zero, invalid increment", Here());
             }
 
+            // a single point, of the increment given (if any)
             if (n == 1) {
-                value = 0.;
+                value = given ? value : 0.;
                 return true;
             }
 
@@ -751,7 +790,22 @@ ProcessingT<double>* grid_increment(const char* inc_key, const char* incgiven_ke
                 x1 += sign == 0 ? -360. : 360.;
             }
 
-            if (auto value_calculated = (x1 - x0) / static_cast<double>(sign != 0 ? (n - 1) : (1 - n)); given) {
+            auto value_calculated = (x1 - x0) / static_cast<double>(sign != 0 ? (n - 1) : (1 - n));
+
+            // longitudes around the globe (to 3/2 the angular precision, of the first/last longitudes and the increment)
+            // are periodic, so of the exact increment
+            if (STR_EQUAL(n_key, "Ni")) {
+                double eps = 0.;
+                ASSERT(std::unique_ptr<ProcessingT<double>>(angular_precision())->eval(h, eps));
+
+                const auto inc = given ? value : value_calculated;
+                if (eckit::types::is_approximately_equal(std::abs(x1 - x0 + inc), 360., 1.5 * eps)) {
+                    value = 360. / static_cast<double>(n) * (inc < 0. ? -1. : 1.);
+                    return true;
+                }
+            }
+
+            if (given) {
                 if (!eckit::types::is_approximately_equal(value, value_calculated, 1e-6)) {
                     wrongly_encoded_grib(
                         "GribToSpec: inconsistent increment: '" + std::string{ inc_key } +
@@ -1463,6 +1517,8 @@ bool GribToSpec::get(const std::string& name, double& value) const
               longitudeOfLastGridPointInDegrees_fix_for_global_reduced_grids() },
             { "iDirectionIncrementInDegrees_fix_for_periodic_regular_grids",
               iDirectionIncrementInDegrees_fix_for_periodic_regular_grids() },
+            { "longitudeOfLastGridPointInDegrees_fix_for_periodic_regular_grids",
+              longitudeOfLastGridPointInDegrees_fix_for_periodic_regular_grids() },
             { "latitudeOfFirstGridPointInDegrees_fix_for_gaussian_grids",
               latitudeOfFirstGridPointInDegrees_fix_for_gaussian_grids() },
             { "latitudeOfLastGridPointInDegrees_fix_for_gaussian_grids",
