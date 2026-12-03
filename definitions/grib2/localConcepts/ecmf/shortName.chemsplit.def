@@ -621,12 +621,6 @@
 	 parameterCategory = 128 ;
 	 parameterNumber = 184 ;
 	}
-#Convective cloud cover
-'ccc' = {
-	 discipline = 192 ;
-	 parameterCategory = 128 ;
-	 parameterNumber = 185 ;
-	}
 #Low cloud cover
 'lcc' = {
 	 localTablesVersion = 1 ;
@@ -12443,30 +12437,6 @@
 	 discipline = 192 ;
 	 parameterCategory = 228 ;
 	 parameterNumber = 93 ;
-	}
-#Evaporation from the top of canopy
-'evatc' = {
-	 discipline = 192 ;
-	 parameterCategory = 228 ;
-	 parameterNumber = 100 ;
-	}
-#Evaporation from bare soil
-'evabs' = {
-	 discipline = 192 ;
-	 parameterCategory = 228 ;
-	 parameterNumber = 101 ;
-	}
-#Evaporation from open water surfaces excluding oceans
-'evaow' = {
-	 discipline = 192 ;
-	 parameterCategory = 228 ;
-	 parameterNumber = 102 ;
-	}
-#Evaporation from vegetation transpiration
-'evavt' = {
-	 discipline = 192 ;
-	 parameterCategory = 228 ;
-	 parameterNumber = 103 ;
 	}
 #Solar induced Chlorophyll fluorescence at 740nm
 'sif740' = {
