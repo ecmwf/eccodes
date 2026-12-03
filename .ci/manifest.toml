@@ -247,8 +247,8 @@ job-script = "./.ci/build.sh.j2"
 
 # [[matrix.build-hpc.include]]
 
-# [[matrix.build-hpc.include]]
-# options = "eckit-geo"
+[[matrix.build-hpc.include]]
+options = "eckit-geo"
 
 # [[matrix.build-hpc.include]]
 # options = "eckit-geo"
