@@ -402,5 +402,11 @@ for _ in $(seq 750); do printf "OVERFLOW" >> $tempIn; done
 expect_no_crash ${tools_dir}/bufr_ls $tempIn
 
 
+# ANT-2026-NIDJSROK: METAR with a runway visual range group longer than the buffer
+# --------------------------------------------------------------------------------
+printf 'METAR LQMO 022350Z 09003KT 6000 R12L/P%s FEW010 08/08 Q1003=\n' $(printf '%0505d' 0 | tr 0 1) > $tempIn
+expect_no_crash ${tools_dir}/grib_ls -TM $tempIn
+
+
 # Clean up
 rm -f $tempIn $tempOut $tempText $tempFilt
