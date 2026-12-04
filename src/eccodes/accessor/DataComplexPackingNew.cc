@@ -346,18 +346,6 @@ int DataComplexPacking::unpack_double_new(double* val, size_t* len)
     if (!unpacked_format(ieee_floats, &format))
         return GRIB_NOT_IMPLEMENTED;
 
-    // ECC-246: as the legacy code, more bits per value than an unsigned long can hold cannot be coded
-    if (bits_per_value > 63 && pen_j != sub_j) {
-        grib_context_log(context_, GRIB_LOG_ERROR, "%s: Cannot compute binary_scale_factor (%ld bits per value)", accessor_type().c_str(), bits_per_value);
-        return GRIB_OUT_OF_RANGE;
-    }
-
-    if (operator_setting() == OperatorSetting::Invalid) {
-        grib_context_log(context_, GRIB_LOG_ERROR, "%s: invalid value '%s' of ECCODES_SC_OPERATOR (legacy or optimal)", accessor_type().c_str(),
-                         getenv("ECCODES_SC_OPERATOR"));
-        return GRIB_INVALID_ARGUMENT;
-    }
-
     if (sub_j != sub_k || sub_j != sub_m || pen_j != pen_k || pen_j != pen_m) {
         grib_context_log(context_, GRIB_LOG_ERROR, "%s: Invalid pentagonal resolution parameters", accessor_type().c_str());
         return GRIB_DECODING_ERROR;
