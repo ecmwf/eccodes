@@ -218,6 +218,66 @@ inline bool codesInRange(double ymin, double ymax, double referenceValue, int32_
     return lo >= 0.0 && hi < limit;  // false for NaN
 }
 
+// ECC-2393: throws std::range_error unless the coefficients can be packed and unpacked with the
+// scaling: packing and unpacking must stay finite and precise (decodable), and the codes that
+// sc::pack computes, (v * 10^D) * factor, must be in range. min and max are the extremes of
+// v * factor, from which the scaling was chosen as legacy ecCodes does: 10^D * (v * factor) differs
+// from the coded values in the last bits, and when a product is subnormal.
+inline void checkPackable(const double* values, int32_t J, int32_t JS, const std::vector<double>& scals, double min, double max,
+                          const sp::Scaling& scaling, double laplacianOperator)
+{
+    // Calls f(v, factor) for every packed coefficient
+    const auto forEachPacked = [&](auto f) {
+        size_t i = 0;
+        for (int32_t m = 0; m <= J; m++) {
+            int32_t n = m;
+            if (m <= JS) {
+                i += 2 * static_cast<size_t>(JS - m + 1);
+                n = JS + 1;
+            }
+            for (; n <= J; n++, i += 2) {
+                f(values[i], scals[n]);
+                f(values[i + 1], scals[n]);
+            }
+        }
+    };
+
+    // The factors grow or fall with n
+    const double factor1 = scals[static_cast<size_t>(JS) + 1], factor2 = scals[static_cast<size_t>(J)];
+    const double minFactor = std::min(factor1, factor2), maxFactor = std::max(factor1, factor2);
+
+    // The extremes of the coded values, as sc::pack computes them
+    const double d = sp::detail::sp_power<double>(scaling.decimalScaleFactor, 10);
+    double ymin = min, ymax = max;
+    if (scaling.decimalScaleFactor != 0) {
+        bool first = true;
+        forEachPacked([&](double v, double factor) {
+            const double y = (v * d) * factor;
+            ymin = (first || y < ymin) ? y : ymin;
+            ymax = (first || y > ymax) ? y : ymax;
+            first = false;
+        });
+    }
+    const double maxCoded = std::max(std::fabs(min), std::fabs(max)) * d;
+    const double codedError = std::min(std::ldexp(0.5, scaling.binaryScaleFactor), std::max(0.0, ymax - scaling.referenceValue));
+
+    // The largest absolute packed coefficient: an upper bound, |v| <= |v * factor| / minFactor, is
+    // enough if the check passes with it (the check gets stricter with a larger value). Only
+    // otherwise the coefficients are scanned.
+    double maxAbs = std::max(std::fabs(min), std::fabs(max)) / minFactor * (1 + 4 * DBL_EPSILON);
+    const auto passes = [&] {
+        return decodable(maxAbs, maxCoded, minFactor, maxFactor, scaling.binaryScaleFactor, scaling.decimalScaleFactor, codedError);
+    };
+    if (!(maxAbs <= FLT_MAX / 2 && passes())) {
+        maxAbs = 0;
+        forEachPacked([&](double v, double) { maxAbs = std::max(maxAbs, std::fabs(v)); });
+    }
+    if (!passes() || !codesInRange(ymin, ymax, scaling.referenceValue, scaling.binaryScaleFactor, scaling.bitsPerValue)) {
+        throw std::range_error("Spectral complex packing: the coefficients cannot be packed and unpacked with the laplacian operator " +
+                               std::to_string(laplacianOperator) + " (an intermediate value or a decoded value overflows or is not precise)");
+    }
+}
+
 // (n(n + 1))^P for n = 0..J (0 for n = 0), as legacy ecCodes packs
 inline std::vector<double> packingFactors(int32_t truncation, double laplacianOperator)
 {
@@ -335,7 +395,6 @@ inline Parameters parameters(const double* values, size_t count, const Layout& l
     detail::checkFactors(scals, JS, laplacianOperator);
     double min = 0;
     double max = 0;
-    double maxAbs = 0;
     bool first = true;
     bool special = false;  // NaN or infinity: legacy ecCodes ignores NaN in the range and codes garbage; an error here
     size_t i = 0;
@@ -352,7 +411,6 @@ inline Parameters parameters(const double* values, size_t count, const Layout& l
                 // fast-math multiplication gives no NaN)
                 const double x = values[i++];
                 special |= !detail::isFiniteBits(x);
-                maxAbs = std::fabs(x) > maxAbs ? std::fabs(x) : maxAbs;
                 const double v = x * scals[n];
                 if (first) {
                     min = max = v;
@@ -380,50 +438,12 @@ inline Parameters parameters(const double* values, size_t count, const Layout& l
         }
     }
 
-    // ECC-2393: packing and unpacking must stay finite and precise (see detail::decodable), and the
-    // codes that sc::pack computes, (v * 10^D) * factor, must be in range: the range above was
-    // computed as 10^D * (v * factor), as legacy ecCodes, which differs in the last bits and when
-    // a product is subnormal
-    const double factor1 = scals[static_cast<size_t>(JS) + 1], factor2 = scals[static_cast<size_t>(J)];
-    const double minFactor = factor1 < factor2 ? factor1 : factor2, maxFactor = factor1 < factor2 ? factor2 : factor1;
-    auto checkDecodable = [&](const Parameters& q) {
-        const double d = sp::detail::sp_power<double>(q.scaling.decimalScaleFactor, 10);
-        double ymin = min, ymax = max;
-        if (q.scaling.decimalScaleFactor != 0) {
-            // The coded values as sc::pack computes them
-            bool firstY = true;
-            size_t iy = 0;
-            for (int32_t m = 0; m <= J; m++) {
-                int32_t n = m;
-                if (m <= JS) {
-                    iy += 2 * static_cast<size_t>(JS - m + 1);
-                    n = JS + 1;
-                }
-                for (; n <= J; n++) {
-                    for (int k = 0; k < 2; k++) {
-                        const double y = (values[iy++] * d) * scals[n];
-                        ymin = (firstY || y < ymin) ? y : ymin;
-                        ymax = (firstY || y > ymax) ? y : ymax;
-                        firstY = false;
-                    }
-                }
-            }
-        }
-        const double maxCoded = std::max(std::fabs(min), std::fabs(max)) * d;
-        const double codedError = std::min(std::ldexp(0.5, q.scaling.binaryScaleFactor), std::max(0.0, ymax - q.scaling.referenceValue));
-        if (!detail::decodable(maxAbs, maxCoded, minFactor, maxFactor, q.scaling.binaryScaleFactor, q.scaling.decimalScaleFactor, codedError) ||
-            !detail::codesInRange(ymin, ymax, q.scaling.referenceValue, q.scaling.binaryScaleFactor, q.scaling.bitsPerValue)) {
-            throw std::range_error("Spectral complex packing: the coefficients cannot be packed and unpacked with the laplacian operator " +
-                                   std::to_string(laplacianOperator) + " (an intermediate value or a decoded value overflows or is not precise)");
-        }
-    };
-
     if (method.bestPrecision_) {
         const sp::Scaling s = sp::scaling(min, max, sp::Method::bestPrecision(bpv).referenceFormat(method.referenceFormat_));
         p.scaling.referenceValue = s.referenceValue;
         p.scaling.binaryScaleFactor = s.binaryScaleFactor;
         p.scaling.decimalScaleFactor = s.decimalScaleFactor;
-        checkDecodable(p);
+        detail::checkPackable(values, J, JS, scals, min, max, p.scaling, laplacianOperator);
         return p;
     }
 
@@ -439,7 +459,7 @@ inline Parameters parameters(const double* values, size_t count, const Layout& l
     }
     p.scaling.referenceValue = *ref;
     p.scaling.binaryScaleFactor = static_cast<int32_t>(*e);
-    checkDecodable(p);
+    detail::checkPackable(values, J, JS, scals, min, max, p.scaling, laplacianOperator);
     return p;
 }
 
