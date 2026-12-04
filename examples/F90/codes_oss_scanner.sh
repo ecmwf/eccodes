@@ -19,5 +19,19 @@ tempIn=temp.$label.in
 tempOut=temp.$label.out
 
 
+# ANT-2026-3W07U2TJ: codes_get_string_array into strings shorter than the values
+# ------------------------------------------------------------------------------
+printf 'BUFR\000\001^\004\000\000\026\000\000b\000\000\000\000\000\000\000\037\000\007\344\001\001\000\000\000\000\000\021\000\000\001\200\001\017\210\377\001\017\210\000\001\017\000' > $tempIn
+printf '\001+\000AAAAAAAAAAAAAAAAAAAABBBBBBBBBBBBBBBBBBBBBBBBB' >> $tempIn
+printf 'BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB' >> $tempIn
+printf 'BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB' >> $tempIn
+printf 'BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB' >> $tempIn
+printf 'BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB' >> $tempIn
+printf 'BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBCCCCCCCCCC' >> $tempIn
+printf 'CCCCCCCCCC7777' >> $tempIn
+${examples_dir}/f_codes_oss_scanner string_array $tempIn > $tempOut 2>&1
+grep -q "string_array status=-6" $tempOut
+
+
 # Clean up
 rm -f $tempIn $tempOut
