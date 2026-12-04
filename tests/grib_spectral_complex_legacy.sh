@@ -10,6 +10,11 @@
 
 . ./include.ctest.sh
 
+# This test compares the legacy code and the library with the legacy laplacian operator
+# (not the one of ECCODES_SC_OPERATOR=optimal)
+ECCODES_SC_OPERATOR=legacy
+export ECCODES_SC_OPERATOR
+
 # The spectral_complex library must encode and decode GRIB1 and GRIB2 spectral complex packing
 # exactly like the legacy code (the default; ECCODES_USE_SC=1 selects the library)
 
