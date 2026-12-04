@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 // Fields whose packed part is zero (zero-padded to a higher truncation, ECC-2381) or constant: the
-// operator is finite, the scaling is a constant field (E = 0, R = the constant), packing works and the
+// operator is 1 (no row to fit), the scaling is a constant field (E = 0, R = the constant), packing works and the
 // packed coefficients decode exactly; the unpacked part is unchanged.
 
 #include <cmath>
@@ -20,7 +20,7 @@ int main()
         const sc::Layout layout{ J, JS };
         const std::vector<double> v = test::zeroPadded(J, JS, 99);
         const double P = sc::laplacianOperator(v, layout);
-        SC_CHECK(std::isfinite(P), "J=%d: operator %g", J, P);
+        SC_CHECK(P == 1.0, "J=%d: operator %g, expected 1", J, P);
         SC_CHECK(test::sameBits(P, legacy::calculate_pfactor(v.data(), J, JS)), "J=%d: operator differs from legacy", J);
         for (sc::UnpackedFormat format : { sc::UnpackedFormat::IEEE32, sc::UnpackedFormat::IBM32 }) {
             const sc::ReferenceFormat ref = format == sc::UnpackedFormat::IBM32 ? sc::ReferenceFormat::IBM32 : sc::ReferenceFormat::IEEE32;

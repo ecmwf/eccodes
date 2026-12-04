@@ -27,6 +27,10 @@ add_test(NAME ${SC_TEST_PREFIX}operator_limits COMMAND sc_operator_limits)
 sc_add_test(grib_172_single_row)
 add_test(NAME ${SC_TEST_PREFIX}grib_172_single_row COMMAND sc_grib_172_single_row)
 
+# ECC-2381: zero-padded fields with fewer than two packed rows above 1e-15: no fit, the operator is 1
+sc_add_test(ecc_2381_zero_padded)
+add_test(NAME ${SC_TEST_PREFIX}ecc_2381_zero_padded COMMAND sc_ecc_2381_zero_padded)
+
 # Zero-padded fields (ECC-2381) and fields whose packed part is zero or constant
 sc_add_test(zero_packed_part)
 add_test(NAME ${SC_TEST_PREFIX}zero_packed_part COMMAND sc_zero_packed_part)
