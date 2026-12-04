@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 // The laplacian operator, as legacy ecCodes computes it (calculate_pfactor in
-// src/eccodes/accessor/DataComplexPacking.cc, including GRIB-172 and ECC-2393). The arithmetic is
+// src/eccodes/accessor/DataComplexPacking.cc, including GRIB-172, ECC-2381 and ECC-2393). The arithmetic is
 // the same, in the same order, so that the operator is bit-identical.
 
 #include "spectral_complex/detail/Operator.h"
@@ -119,6 +119,16 @@ double laplacianOperator(const double* values, int32_t truncation, int32_t subTr
             norms[n] = std::max(norms[n], std::fabs(values[index + 1]));
         }
     }
+
+    // ECC-2381: fewer than two rows above zeps, e.g. a field zero-padded to a higher truncation. A
+    // fit would be driven by the artificial zeps norms of the other rows: 1, as for GRIB-172
+    int64_t validNorms = 0;
+    for (int64_t loop = ismin; loop <= ismax; loop++) {
+        if (norms[loop] > zeps)
+            validNorms++;
+    }
+    if (validNorms < 2)
+        return 1;
 
     double p = fit(norms, ismin, ismax, zeps, workNorms, weights);
 
