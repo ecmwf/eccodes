@@ -13,6 +13,7 @@
 
 #include <cfloat>
 #include <cmath>
+#include <vector>
 
 namespace eccodes::accessor
 {
@@ -807,9 +808,23 @@ int DataComplexPacking::unpack_real(T* val, size_t* len)
     hres = buf;
     lres = buf;
 
+    // The keys may describe more data than the message contains (e.g. after the truncation was set,
+    // before the values are): decode zeros for the missing bytes instead of reading past the message
+    std::vector<unsigned char> padded;
+    auto padTo = [&](size_t needed) {
+        const size_t available = gh->buffer->ulength > (size_t)byte_offset() ? gh->buffer->ulength - byte_offset() : 0;
+        if (available < needed) {
+            padded.assign(needed, 0);
+            if (available)
+                memcpy(padded.data(), buf, available);
+            buf = hres = lres = padded.data();
+        }
+    };
+
     if (pen_j == sub_j) {
         n_vals = (pen_j + 1) * (pen_j + 2);
         d = codes_power<T>(-decimal_scale_factor, 10);
+        padTo((size_t)n_vals * bytes);
 
         grib_ieee_decode_array<T>(context_, buf, n_vals, bytes, val);
         if (d) {
@@ -821,6 +836,11 @@ int DataComplexPacking::unpack_real(T* val, size_t* len)
 
     packed_offset = byte_offset() + bytes * (sub_k + 1) * (sub_k + 2);
     lpos = 8 * (packed_offset - offsetdata);
+    {
+        const size_t unpacked = (size_t)((sub_k + 1) * (sub_k + 2));
+        const size_t packed = (size_t)((pen_j + 1) * (pen_j + 2)) - unpacked;
+        padTo(std::max(unpacked * bytes, (size_t)((lpos + (long)packed * bits_per_value + 7) / 8)));
+    }
 
     s = codes_power<T>(binary_scale_factor, 2);
     d = codes_power<T>(-decimal_scale_factor, 10);
