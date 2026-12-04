@@ -29,9 +29,16 @@ else()
   set(SPECTRAL_COMPLEX_TOP_LEVEL OFF)
 endif()
 
-option(SPECTRAL_COMPLEX_BUILD_TESTS "Build the spectral_complex tests" ${SPECTRAL_COMPLEX_TOP_LEVEL})
-option(SPECTRAL_COMPLEX_BUILD_BENCHMARKS "Build the spectral_complex benchmarks (benchmarks/)" OFF)
 option(SPECTRAL_COMPLEX_BUILD_FUZZERS "Build the spectral_complex libFuzzer fuzzers (requires Clang)" OFF)
+# The fuzzers instrument the library, which the tests and benchmarks then cannot link: they are
+# off by default with the fuzzers
+if(SPECTRAL_COMPLEX_BUILD_FUZZERS)
+  set(SPECTRAL_COMPLEX_DEFAULT_TESTS OFF)
+else()
+  set(SPECTRAL_COMPLEX_DEFAULT_TESTS ${SPECTRAL_COMPLEX_TOP_LEVEL})
+endif()
+option(SPECTRAL_COMPLEX_BUILD_TESTS "Build the spectral_complex tests" ${SPECTRAL_COMPLEX_DEFAULT_TESTS})
+option(SPECTRAL_COMPLEX_BUILD_BENCHMARKS "Build the spectral_complex benchmarks (benchmarks/)" OFF)
 option(SPECTRAL_COMPLEX_INSTALL "Install the spectral_complex library, headers and CMake package" ${SPECTRAL_COMPLEX_TOP_LEVEL})
 option(SPECTRAL_COMPLEX_NATIVE_ARCH "Optimise for the host CPU (-march=native): faster, but not portable" ON)
 
@@ -39,6 +46,10 @@ option(SPECTRAL_COMPLEX_NATIVE_ARCH "Optimise for the host CPU (-march=native): 
 if(SPECTRAL_COMPLEX_BUILD_FUZZERS)
   if(NOT CMAKE_CXX_COMPILER_ID MATCHES "Clang")
     message(FATAL_ERROR "SPECTRAL_COMPLEX_BUILD_FUZZERS requires Clang (found ${CMAKE_CXX_COMPILER_ID})")
+  endif()
+  if(SPECTRAL_COMPLEX_BUILD_TESTS OR SPECTRAL_COMPLEX_BUILD_BENCHMARKS)
+    message(FATAL_ERROR "SPECTRAL_COMPLEX_BUILD_FUZZERS needs SPECTRAL_COMPLEX_BUILD_TESTS=OFF and SPECTRAL_COMPLEX_BUILD_BENCHMARKS=OFF: "
+                        "the instrumented library cannot be linked into the tests and benchmarks")
   endif()
   set(SPECTRAL_COMPLEX_FUZZER_COMPILE_OPTIONS -fsanitize=fuzzer,address,undefined -fno-sanitize-recover=undefined -g -O1)
   set(SPECTRAL_COMPLEX_FUZZER_LINK_OPTIONS -fsanitize=fuzzer,address,undefined)
