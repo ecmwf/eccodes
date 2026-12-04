@@ -17,8 +17,8 @@ First version.
 - Unpacked sub-truncation as IEEE32, IEEE64 or IBM32 floats; packed coefficients with 1 to 63 bits
   per value (simple_packing), IEEE (GRIB2) or IBM (GRIB1) reference values; unpacking to `float`
   and `double`.
-- The laplacian operator of legacy ecCodes, including GRIB-172 (one packed row) and ECC-2393 (fields
-  with a very steep spectrum).
+- The laplacian operator of legacy ecCodes, including GRIB-172 (one packed row), ECC-2381 (fewer than
+  two packed rows above 1e-15, e.g. zero-padded fields) and ECC-2393 (fields with a very steep spectrum).
 - Packed data byte-identical to legacy ecCodes, including the GRIBEX sh bug, the underflow of the
   binary scale factor and JS = J; decoded values bit-identical in `double` (floats: the doubles converted, as ecCodes).
 - Errors are exceptions where legacy ecCodes failed an assertion or coded garbage (values that cannot

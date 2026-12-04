@@ -17,6 +17,7 @@ namespace sc::detail
 // - a weighted least squares fit of log(norm(n)) over log(n(n + 1)) for the rows n = JS + 1 .. J + 1,
 //   where norm(n) is the largest absolute coefficient of row n; rows below 1e-15 get a negligible weight
 // - GRIB-172: 1 if fewer than two rows can be fitted (J - JS <= 1)
+// - ECC-2381: 1 if fewer than two rows are above 1e-15 (e.g. a field zero-padded to a higher truncation)
 // - ECC-2393: if the fitted operator would make the scaled coefficients overflow, a fit on the real
 //   norms (only zero rows ignored), and if that is still too large the largest operator that keeps
 //   the scaled coefficients below 1e30
