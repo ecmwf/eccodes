@@ -180,5 +180,12 @@ printf '\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000
 printf '\000\000\000\000\000\000\000\000\0007777' >> $tempIn
 expect_error "Size of bitmap is incorrect" ${tools_dir}/bufr_dump $tempIn
 
+# ANT-2026-HML7I8UG: GRIB1 spectral_simple with a negative number of coded values
+# -------------------------------------------------------------------------------
+printf 'GRIB\000\000W\001\000\000\034\200b\000\377\200\201d\001\364\032\001\001\000\000\001\000\000\000\000\000\000\025\000\000\000\000\000 \000\3772\000\001\000\001\000\001' > $tempIn
+printf '\001\001\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\017\210\000\000A\020\000\000\010A\020\000\0007777' >> $tempIn
+expect_no_crash ${tools_dir}/grib_dump -j $tempIn
+grep -q "Invalid number of values" $tempText
+
 # Clean up
 rm -f $tempIn $tempOut $tempText $tempFilt
