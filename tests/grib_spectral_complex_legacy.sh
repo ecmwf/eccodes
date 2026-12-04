@@ -19,6 +19,7 @@ tempLegacy=temp.$label.legacy.grib
 tempDumpLib=temp.$label.lib.txt
 tempDumpLegacy=temp.$label.legacy.txt
 tempFilter=temp.$label.filter
+tempFilterZero=temp.$label.zero.filter
 
 # All decoded values with all digits
 echo 'print "[values%.17g]";' > $tempFilter
@@ -59,4 +60,31 @@ for f in spherical_model_level.grib1 spherical_pressure_level.grib1; do
     cmp $tempLib $tempLegacy
 done
 
-rm -f $tempLib $tempLegacy $tempDumpLib $tempDumpLegacy $tempFilter
+# ECC-2381: a field zero-padded to a higher truncation (T21 in T63, JS=20: one packed row is not zero).
+# No fit of the laplacian operator is possible: it is 1
+sample=$ECCODES_SAMPLES_PATH/sh_ml_grib2.tmpl
+J=`${tools_dir}/grib_get -p J $sample`
+echo 'print "[values%.17g!1]";' > $tempFilter
+${tools_dir}/grib_filter $tempFilter $sample | awk -v J=$J -v keep=21 '
+    NF { v[nv++] = $1 }
+    END {
+        print "set JS=20; set KS=20; set MS=20;"
+        printf "set values = {"
+        i = 0
+        for (m = 0; m <= J; m++)
+            for (n = m; n <= J; n++)
+                for (c = 0; c < 2; c++) {
+                    printf "%s%s", (i ? "," : ""), (n <= keep ? v[i] : 0)
+                    i++
+                }
+        print "};"
+        print "write;"
+        if (i != nv) { print "Got " nv " values, expected " i > "/dev/stderr"; exit 1 }
+    }' > $tempFilterZero
+ECCODES_USE_SC=1 ${tools_dir}/grib_filter -o $tempLib $tempFilterZero $sample
+${tools_dir}/grib_filter -o $tempLegacy $tempFilterZero $sample
+grib_check_key_equals $tempLegacy laplacianOperator 1
+grib_check_key_equals $tempLib laplacianOperator 1
+cmp $tempLib $tempLegacy
+
+rm -f $tempLib $tempLegacy $tempDumpLib $tempDumpLegacy $tempFilter $tempFilterZero

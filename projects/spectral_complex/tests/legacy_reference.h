@@ -3,7 +3,7 @@
 
 // A frozen copy of legacy ecCodes spectral complex packing, independent of ecCodes, as the reference
 // of the tests: calculate_pfactor, DataComplexPacking::pack_double and unpack_real
-// (src/eccodes/accessor/DataComplexPacking.cc, including GRIB-172 and ECC-2393), grib_ieee_to_long,
+// (src/eccodes/accessor/DataComplexPacking.cc, including GRIB-172, ECC-2381 and ECC-2393), grib_ieee_to_long,
 // grib_long_to_ieee (src/eccodes/grib_ieeefloat.cc), grib_ibm_to_long, grib_long_to_ibm
 // (src/eccodes/grib_ibmfloat.cc) and the bit coding of grib_encode_unsigned_long(b).
 // The nearest smaller reference value and the binary scale factor come from simple_packing, whose
@@ -38,7 +38,7 @@ double grib_long_to_ieee(ulong x);
 bool grib_ibm_to_long(double x, ulong* result);
 double grib_long_to_ibm(ulong x);
 
-// --- calculate_pfactor (with GRIB-172 and ECC-2393) ---
+// --- calculate_pfactor (with GRIB-172, ECC-2381 and ECC-2393) ---
 double calculate_pfactor(const double* spectralField, long fieldTruncation, long subsetTruncation);
 
 // --- pack_double (the plain scaling path: optimize_scaling_factor = 0) ---
