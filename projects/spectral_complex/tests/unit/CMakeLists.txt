@@ -14,6 +14,9 @@ add_test(NAME ${SC_TEST_PREFIX}optimal_operator COMMAND sc_optimal_operator)
 sc_add_test(optimal_operator_random)
 add_test(NAME ${SC_TEST_PREFIX}optimal_operator_random COMMAND sc_optimal_operator_random)
 
+sc_add_test(float_values)
+add_test(NAME ${SC_TEST_PREFIX}float_values COMMAND sc_float_values)
+
 sc_add_test(float_codes)
 add_test(NAME ${SC_TEST_PREFIX}float_codes COMMAND sc_float_codes)
 
