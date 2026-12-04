@@ -39,7 +39,9 @@ All others are multiplied by `(n(n+1))^P`, where P is the laplacian operator, an
 - Two ways to choose the scaling, as in ecCodes: `sc::Method::bits(n, D)` (bits per value and
   decimal scale factor given, `optimizeScaleFactor=0`) and `sc::Method::bestPrecision(n)`
   (`optimizeScaleFactor=1`).
-- Unpacking to `double` or `float` (floats are the doubles converted, as `codes_get_float_array`).
+- Coefficients as `double` or `float`, for packing and unpacking. Floats are converted to double
+  exactly: the operator, the parameters and the packed data are those of the converted values, and
+  unpacked floats are the unpacked doubles converted (as `codes_get_float_array`).
 - Errors are exceptions (`std::invalid_argument`, `std::range_error`, `std::length_error`), also
   where legacy ecCodes fails an assertion or codes garbage: NaN, values or operators that cannot be
   coded, a decimal scale factor out of range.
@@ -71,6 +73,7 @@ sc::Parameters p = sc::parameters(values, layout, op.value, method);
 // Store op.units in the message (GRIB1: thousandths, GRIB2: millionths)
 ```
 
+- `values` can also be a `std::vector<float>` or a `const float*`, in every function.
 - The packed data contain no parameters. To unpack a message, fill in `sc::Parameters` from its
   keys: the layout, the laplacian operator, the scaling (`referenceValue`, `binaryScaleFactor`,
   `decimalScaleFactor`, `bitsPerValue`), the format of the unpacked coefficients and the GRIBEX bug.

@@ -17,7 +17,9 @@ First version.
 - GRIB spectral complex packing: `sc::parameters`, `sc::pack`, `sc::unpack`, `sc::Layout`,
   `sc::Parameters`, `sc::Method`.
 - Unpacked coefficients as IEEE32, IEEE64 or IBM32 floats; packed coefficients with 1 to 63 bits per
-  value and an IEEE (GRIB2) or IBM (GRIB1) reference value; unpacking to `float` and `double`.
+  value and an IEEE (GRIB2) or IBM (GRIB1) reference value.
+- Values as `double` or `float` in every function (operators, parameters, packing, unpacking): the
+  results for floats are those of the floats converted to double.
 - Packed data byte-identical to legacy ecCodes, including the GRIBEX sh bug, the underflow of the
   binary scale factor and JS = J. Decoded values bit-identical.
 - Errors are exceptions where legacy ecCodes fails an assertion or codes garbage. `sc::parameters`

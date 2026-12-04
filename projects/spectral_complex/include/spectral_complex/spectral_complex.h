@@ -10,6 +10,10 @@
 // and packed with simple packing (projects/simple_packing): Y * 10^D = R + X * 2^E.
 // The packed data are byte-identical to legacy ecCodes.
 //
+// The coefficients can be doubles or floats. Floats are converted to double exactly: the operator,
+// the parameters and the packed data are those of the converted values. Unpacked floats are the
+// unpacked doubles converted to float.
+//
 // Everything in spectral_complex/detail (namespace sc::detail) is internal.
 
 #pragma once
@@ -87,9 +91,6 @@ private:
     int32_t bitsPerValue_;
     int32_t decimalScaleFactor_;
     ReferenceFormat referenceFormat_ = ReferenceFormat::IEEE32;
-
-    friend struct Parameters parameters(const double* values, size_t count, const Layout& layout, double laplacianOperator,
-                                        const Method& method, UnpackedFormat unpackedFormat, bool gribexShBug);
 };
 
 // Everything needed to pack and unpack a field. sc::parameters fills it in for packing; to unpack
@@ -134,6 +135,13 @@ inline void checkLayout(const Layout& layout)
 inline size_t bytesOf(UnpackedFormat format)
 {
     return format == UnpackedFormat::IEEE64 ? 8 : 4;
+}
+
+// The coefficients are doubles or floats
+template <typename Value>
+constexpr void checkValueType()
+{
+    static_assert(std::is_same<Value, double>::value || std::is_same<Value, float>::value, "spectral complex packing: the values are double or float");
 }
 
 inline void checkCount(const char* what, size_t count, size_t expected)
@@ -223,8 +231,9 @@ inline bool codesInRange(double ymin, double ymax, double referenceValue, int32_
 // sc::pack computes, (v * 10^D) * factor, must be in range. min and max are the extremes of
 // v * factor, from which the scaling was chosen as legacy ecCodes does: 10^D * (v * factor) differs
 // from the coded values in the last bits, and when a product is subnormal.
-inline void checkPackable(const double* values, int32_t J, int32_t JS, const std::vector<double>& scals, double min, double max,
-                          const sp::Scaling& scaling, double laplacianOperator)
+template <typename Value>
+void checkPackable(const Value* values, int32_t J, int32_t JS, const std::vector<double>& scals, double min, double max,
+                   const sp::Scaling& scaling, double laplacianOperator)
 {
     // Calls f(v, factor) for every packed coefficient
     const auto forEachPacked = [&](auto f) {
@@ -236,8 +245,8 @@ inline void checkPackable(const double* values, int32_t J, int32_t JS, const std
                 n = JS + 1;
             }
             for (; n <= J; n++, i += 2) {
-                f(values[i], scals[n]);
-                f(values[i + 1], scals[n]);
+                f(static_cast<double>(values[i]), scals[n]);
+                f(static_cast<double>(values[i + 1]), scals[n]);
             }
         }
     };
@@ -349,14 +358,18 @@ inline size_t packedSize(const Parameters& p)
     return unpacked + sp::packedSize(packedCount(p.layout), detail::codeScaling(p.scaling.bitsPerValue));
 }
 
-// The laplacian operator that legacy ecCodes computes for a field (see detail/Operator.h)
-inline double laplacianOperator(const double* values, size_t count, const Layout& layout)
+// The laplacian operator that legacy ecCodes computes for a field (see detail/Operator.h).
+// Value: double or float.
+template <typename Value>
+double laplacianOperator(const Value* values, size_t count, const Layout& layout)
 {
+    detail::checkValueType<Value>();
     detail::checkCount("laplacianOperator", count, valueCount(layout));
     return detail::laplacianOperator(values, layout.truncation, layout.subTruncation);
 }
 
-inline double laplacianOperator(const std::vector<double>& values, const Layout& layout)
+template <typename Value>
+double laplacianOperator(const std::vector<Value>& values, const Layout& layout)
 {
     return laplacianOperator(values.data(), values.size(), layout);
 }
@@ -367,20 +380,23 @@ inline double laplacianOperator(const std::vector<double>& values, const Layout&
 // or unpacking would overflow, see detail::decodable),
 // std::invalid_argument for invalid arguments (also a decimal scale factor D beyond 16 bits or
 // with a 10^D that is not a normal number).
-inline Parameters parameters(const double* values, size_t count, const Layout& layout, double laplacianOperator, const Method& method,
-                             UnpackedFormat unpackedFormat = UnpackedFormat::IEEE32, bool gribexShBug = false)
+// Value: double or float.
+template <typename Value>
+Parameters parameters(const Value* values, size_t count, const Layout& layout, double laplacianOperator, const Method& method,
+                      UnpackedFormat unpackedFormat = UnpackedFormat::IEEE32, bool gribexShBug = false)
 {
+    detail::checkValueType<Value>();
     detail::checkCount("parameters", count, valueCount(layout));
-    sp::detail::checkRange("bits per value", method.bitsPerValue_, 1, sp::detail::maxEncodingBitsPerValue);
-    detail::checkDecimalScaleFactor(method.bestPrecision_ ? 0 : method.decimalScaleFactor_);
+    sp::detail::checkRange("bits per value", method.bitsPerValue(), 1, sp::detail::maxEncodingBitsPerValue);
+    detail::checkDecimalScaleFactor(method.isBestPrecision() ? 0 : method.decimalScaleFactor());
 
     Parameters p;
     p.layout = layout;
     p.laplacianOperator = laplacianOperator;
     p.unpackedFormat = unpackedFormat;
     p.gribexShBug = gribexShBug;
-    p.scaling.bitsPerValue = method.bitsPerValue_;
-    p.scaling.decimalScaleFactor = method.bestPrecision_ ? 0 : method.decimalScaleFactor_;
+    p.scaling.bitsPerValue = method.bitsPerValue();
+    p.scaling.decimalScaleFactor = method.isBestPrecision() ? 0 : method.decimalScaleFactor();
     p.scaling.binaryScaleFactor = 0;
     p.scaling.referenceValue = 0;
 
@@ -409,7 +425,7 @@ inline Parameters parameters(const double* values, size_t count, const Layout& l
                 // NaN or infinity in the input, from the bits of the value loaded from memory: not folded
                 // away by -ffast-math (a test of the product could be: the compiler may assume that a
                 // fast-math multiplication gives no NaN)
-                const double x = values[i++];
+                const double x = static_cast<double>(values[i++]);
                 special |= !detail::isFiniteBits(x);
                 const double v = x * scals[n];
                 if (first) {
@@ -425,10 +441,10 @@ inline Parameters parameters(const double* values, size_t count, const Layout& l
     }
 
     // ECC-2393: the scaled coefficients must be codable (reference value and binary scale factor)
-    const bool ibm = method.referenceFormat_ == ReferenceFormat::IBM32;
-    const int32_t bpv = method.bitsPerValue_;
+    const bool ibm = method.referenceFormat() == ReferenceFormat::IBM32;
+    const int32_t bpv = method.bitsPerValue();
     {
-        const double dd = method.bestPrecision_ ? 1.0 : sp::detail::sp_power<double>(method.decimalScaleFactor_, 10);
+        const double dd = method.isBestPrecision() ? 1.0 : sp::detail::sp_power<double>(method.decimalScaleFactor(), 10);
         const double refLimit = 0.5 * (ibm ? detail::ibm32Max() : detail::ieee32Max());
         const double rangeLimit = std::ldexp(sp::detail::sp_power<double>(bpv, 2) - 1, 127);
         if (special || !detail::isFiniteBits(min) || !detail::isFiniteBits(max) || std::fabs(dd * min) > refLimit || std::fabs(dd * max) > refLimit ||
@@ -438,8 +454,8 @@ inline Parameters parameters(const double* values, size_t count, const Layout& l
         }
     }
 
-    if (method.bestPrecision_) {
-        const sp::Scaling s = sp::scaling(min, max, sp::Method::bestPrecision(bpv).referenceFormat(method.referenceFormat_));
+    if (method.isBestPrecision()) {
+        const sp::Scaling s = sp::scaling(min, max, sp::Method::bestPrecision(bpv).referenceFormat(method.referenceFormat()));
         p.scaling.referenceValue = s.referenceValue;
         p.scaling.binaryScaleFactor = s.binaryScaleFactor;
         p.scaling.decimalScaleFactor = s.decimalScaleFactor;
@@ -447,7 +463,7 @@ inline Parameters parameters(const double* values, size_t count, const Layout& l
         return p;
     }
 
-    const double d = sp::detail::sp_power<double>(method.decimalScaleFactor_, 10);
+    const double d = sp::detail::sp_power<double>(method.decimalScaleFactor(), 10);
     const std::optional<double> ref = sp::detail::nearest_smaller_value(d * min, ibm ? sp::detail::FloatType::IBM32 : sp::detail::FloatType::IEEE32);
     if (!ref) {
         throw std::range_error("Spectral complex packing: no reference value for " + std::to_string(d * min));
@@ -463,15 +479,19 @@ inline Parameters parameters(const double* values, size_t count, const Layout& l
     return p;
 }
 
-inline Parameters parameters(const std::vector<double>& values, const Layout& layout, double laplacianOperator, const Method& method,
-                             UnpackedFormat unpackedFormat = UnpackedFormat::IEEE32, bool gribexShBug = false)
+template <typename Value>
+Parameters parameters(const std::vector<Value>& values, const Layout& layout, double laplacianOperator, const Method& method,
+                      UnpackedFormat unpackedFormat = UnpackedFormat::IEEE32, bool gribexShBug = false)
 {
     return parameters(values.data(), values.size(), layout, laplacianOperator, method, unpackedFormat, gribexShBug);
 }
 
-// Packs the count = valueCount(layout) coefficients into packedSize(p) bytes of output
-inline void pack(const double* values, size_t count, const Parameters& p, uint8_t* output, size_t capacity)
+// Packs the count = valueCount(layout) coefficients into packedSize(p) bytes of output.
+// Value: double or float.
+template <typename Value>
+void pack(const Value* values, size_t count, const Parameters& p, uint8_t* output, size_t capacity)
 {
+    detail::checkValueType<Value>();
     detail::checkCount("pack", count, valueCount(p.layout));
     const size_t size = packedSize(p);
     if (capacity < size) {
@@ -486,7 +506,7 @@ inline void pack(const double* values, size_t count, const Parameters& p, uint8_
     if (JS == J) {
         // Everything unpacked: IEEE floats converted by the compiler (as legacy ecCodes, also for GRIB1)
         for (size_t i = 0; i < count; i++) {
-            const double v = values[i] * d;
+            const double v = static_cast<double>(values[i]) * d;
             if (bytes == 4) {
                 if (std::fabs(v) > static_cast<double>(std::numeric_limits<float>::max())) {
                     throw std::range_error("Spectral complex packing: the number " + std::to_string(v) + " cannot be coded as an IEEE float");
@@ -524,7 +544,7 @@ inline void pack(const double* values, size_t count, const Parameters& p, uint8_
         if (m <= JS) {
             for (; n <= JS; n++) {
                 for (int k = 0; k < 2; k++) {
-                    double v = values[i++];
+                    double v = static_cast<double>(values[i++]);
                     if (p.gribexShBug && n == JS)
                         v = (v * dScaled) * scals[n];
                     storeUnpacked(h, v);
@@ -533,8 +553,8 @@ inline void pack(const double* values, size_t count, const Parameters& p, uint8_
             }
         }
         for (; n <= J; n++) {
-            scaled.push_back((values[i++] * d) * scals[n]);
-            scaled.push_back((values[i++] * d) * scals[n]);
+            scaled.push_back((static_cast<double>(values[i++]) * d) * scals[n]);
+            scaled.push_back((static_cast<double>(values[i++]) * d) * scals[n]);
         }
     }
 
@@ -548,7 +568,8 @@ inline void pack(const double* values, size_t count, const Parameters& p, uint8_
     sp::pack(scaled.data(), scaled.size(), s, output + unpacked, capacity - unpacked);
 }
 
-inline std::vector<uint8_t> pack(const std::vector<double>& values, const Parameters& p)
+template <typename Value>
+std::vector<uint8_t> pack(const std::vector<Value>& values, const Parameters& p)
 {
     std::vector<uint8_t> output(packedSize(p));
     pack(values.data(), values.size(), p, output.data(), output.size());
