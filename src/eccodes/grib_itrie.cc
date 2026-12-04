@@ -331,7 +331,6 @@ int grib_itrie_get_id(grib_itrie* t, const char* key)
 int grib_itrie_insert(grib_itrie* t, const char* key)
 {
     const char* k = key;
-    grib_itrie* last = t;
     int* count;
 
     if (!t) {
@@ -343,15 +342,16 @@ int grib_itrie_insert(grib_itrie* t, const char* key)
 
     count = t->count;
 
-    while (*k && t) {
-        last = t;
-        t = t->next[mapping[(int)*k]];
-        if (t)
-            k++;
+    // Follow the key as far as the trie has it; t stays the deepest node found (never NULL)
+    while (*k) {
+        grib_itrie* next = t->next[mapping[(int)*k]];
+        if (!next)
+            break;
+        t = next;
+        k++;
     }
 
     if (*k != 0) {
-        t = last;
         while (*k) {
             int j = mapping[(int)*k++];
             t->next[j] = grib_itrie_new(t->context, count);
