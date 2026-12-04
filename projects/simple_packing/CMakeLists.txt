@@ -29,9 +29,16 @@ else()
   set(SIMPLE_PACKING_TOP_LEVEL OFF)
 endif()
 
-option(SIMPLE_PACKING_BUILD_TESTS "Build the simple_packing tests" ${SIMPLE_PACKING_TOP_LEVEL})
-option(SIMPLE_PACKING_BUILD_BENCHMARKS "Build the simple_packing benchmarks (benchmarks/)" OFF)
 option(SIMPLE_PACKING_BUILD_FUZZERS "Build the simple_packing libFuzzer fuzzers (requires Clang)" OFF)
+# The fuzzers instrument the library, which the tests and benchmarks then cannot link: they are
+# off by default with the fuzzers
+if(SIMPLE_PACKING_BUILD_FUZZERS)
+  set(SIMPLE_PACKING_DEFAULT_TESTS OFF)
+else()
+  set(SIMPLE_PACKING_DEFAULT_TESTS ${SIMPLE_PACKING_TOP_LEVEL})
+endif()
+option(SIMPLE_PACKING_BUILD_TESTS "Build the simple_packing tests" ${SIMPLE_PACKING_DEFAULT_TESTS})
+option(SIMPLE_PACKING_BUILD_BENCHMARKS "Build the simple_packing benchmarks (benchmarks/)" OFF)
 option(SIMPLE_PACKING_INSTALL "Install the simple_packing library, headers and CMake package" ${SIMPLE_PACKING_TOP_LEVEL})
 # Off by default: the code then runs on every CPU of the architecture. With -march=native the
 # binaries run only on CPUs like the build machine: not for packages, nor with a compiler cache
@@ -42,6 +49,10 @@ option(SIMPLE_PACKING_NATIVE_ARCH "Optimise for the host CPU (-march=native): fa
 if(SIMPLE_PACKING_BUILD_FUZZERS)
   if(NOT CMAKE_CXX_COMPILER_ID MATCHES "Clang")
     message(FATAL_ERROR "SIMPLE_PACKING_BUILD_FUZZERS requires Clang (found ${CMAKE_CXX_COMPILER_ID})")
+  endif()
+  if(SIMPLE_PACKING_BUILD_TESTS OR SIMPLE_PACKING_BUILD_BENCHMARKS)
+    message(FATAL_ERROR "SIMPLE_PACKING_BUILD_FUZZERS needs SIMPLE_PACKING_BUILD_TESTS=OFF and SIMPLE_PACKING_BUILD_BENCHMARKS=OFF: "
+                        "the instrumented library cannot be linked into the tests and benchmarks")
   endif()
   set(SIMPLE_PACKING_FUZZER_COMPILE_OPTIONS -fsanitize=fuzzer,address,undefined -fno-sanitize-recover=undefined -g -O1)
   set(SIMPLE_PACKING_FUZZER_LINK_OPTIONS -fsanitize=fuzzer,address,undefined)
