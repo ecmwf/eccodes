@@ -233,5 +233,11 @@ printf '\377\377\377\377\377\377\377\377\377\377\377\377\377\377\377\377\377\377
 printf '\377\377\377\377\377\377\377\377\377\377\377\377\377\3777777' >> $tempIn
 expect_error "Invalid number of bits per value" ${tools_dir}/grib_get_data $tempIn
 
+# ANT-2026-KVFS6J5Y: BUFR bitmap attribute freed together with its handle
+# -----------------------------------------------------------------------
+printf 'BUFR\000\000C\004\000\000\026\000\000b\000\000\000\000\000\000\000\044\000\007\352\001\001\000\000\000\000\000\025\000\000\001\200!\007\037\037\226\000!\003\240\377\240' > $tempIn
+printf '\377!\007\000\000\014\000\000\000\000\000\000\000\000\0007777' >> $tempIn
+expect_no_crash ${tools_dir}/bufr_dump $tempIn
+
 # Clean up
 rm -f $tempIn $tempOut $tempText $tempFilt
