@@ -146,12 +146,13 @@ messages.
 
 | Call | Legacy MiB/s | Library MiB/s | Speed-up |
 |:---|---:|---:|---:|
-| `codes_get_double_array` | 1,705 | 8,724 | 5.1× |
-| `codes_get_float_array` | 737 | 2,500 | 3.4× |
-| `codes_set_double_array` | 242 | 2,491 | 10.3× |
-| `codes_set_float_array` | 119 | 1,032 | 8.7× |
+| `codes_get_double_array` | 1,743 | 8,553 | 4.9× |
+| `codes_get_float_array` | 735 | 2,436 | 3.3× |
+| `codes_set_double_array` | 240 | 2,451 | 10.2× |
+| `codes_set_float_array` | 117 | 1,312 | 11.2× |
 
 The legacy code packs the coefficients bit by bit; the library uses the loops of simple_packing.
+Floats go to the library as they are: ecCodes does not convert them to doubles first.
 
 <details>
 <summary>How it was measured</summary>
