@@ -18,7 +18,6 @@ eccodes::Dumper* grib_dumper_bufr_decode_python = &_grib_dumper_bufr_decode_pyth
 namespace eccodes::dumper
 {
 
-static int depth = 0;
 
 int BufrDecodePython::init()
 {
@@ -78,7 +77,6 @@ void BufrDecodePython::dump_values(grib_accessor* a)
     empty_ = 0;
 
     if (size > 1) {
-        depth -= 2;
         if ((r = compute_bufr_key_rank(h, keys_, a->name_)) != 0)
             fprintf(out_, "    dVals = codes_get_array(ibufr, '#%d#%s')\n", r, a->name_);
         else
@@ -112,7 +110,6 @@ void BufrDecodePython::dump_values(grib_accessor* a)
         dump_attributes(a, prefix);
         if (dofree)
             grib_context_free(c, prefix);
-        depth -= 2;
     }
 
     (void)err; /* TODO */
@@ -140,7 +137,6 @@ void BufrDecodePython::dump_values_attribute(grib_accessor* a, const char* prefi
     empty_ = 0;
 
     if (size > 1) {
-        depth -= 2;
         fprintf(out_, "    dVals = codes_get_array(ibufr, '%s->%s')\n", prefix, a->name_);
     }
     else {
@@ -162,7 +158,6 @@ void BufrDecodePython::dump_values_attribute(grib_accessor* a, const char* prefi
         dump_attributes(a, prefix1);
 
         grib_context_free(c, prefix1);
-        depth -= 2;
     }
 
     (void)err; /* TODO */
@@ -201,7 +196,6 @@ void BufrDecodePython::dump_long(grib_accessor* a, const char* /*comment*/)
             dump_attributes(a, prefix);
             if (dofree)
                 grib_context_free(c, prefix);
-            depth -= 2;
         }
         return;
     }
@@ -213,7 +207,6 @@ void BufrDecodePython::dump_long(grib_accessor* a, const char* /*comment*/)
     empty_ = 0;
 
     if (size > 1) {
-        depth -= 2;
         if ((r = compute_bufr_key_rank(h, keys_, a->name_)) != 0)
             fprintf(out_, "    iValues = codes_get_array(ibufr, '#%d#%s')\n", r, a->name_);
         else
@@ -244,7 +237,6 @@ void BufrDecodePython::dump_long(grib_accessor* a, const char* /*comment*/)
         dump_attributes(a, prefix);
         if (dofree)
             grib_context_free(c, prefix);
-        depth -= 2;
     }
     (void)err; /* TODO */
 }
@@ -270,7 +262,6 @@ void BufrDecodePython::dump_long_attribute(grib_accessor* a, const char* prefix)
     empty_ = 0;
 
     if (size > 1) {
-        depth -= 2;
         fprintf(out_, "    iVals = codes_get_array(ibufr, '%s->%s')\n", prefix, a->name_);
     }
     else {
@@ -290,7 +281,6 @@ void BufrDecodePython::dump_long_attribute(grib_accessor* a, const char* prefix)
         dump_attributes(a, prefix1);
 
         grib_context_free(c, prefix1);
-        depth -= 2;
     }
     (void)err; /* TODO */
 }
@@ -340,7 +330,6 @@ void BufrDecodePython::dump_double(grib_accessor* a, const char* /*comment*/)
         dump_attributes(a, prefix);
         if (dofree)
             grib_context_free(c, prefix);
-        depth -= 2;
     }
 }
 
@@ -389,7 +378,6 @@ void BufrDecodePython::dump_string_array(grib_accessor* a, const char* comment)
         dump_attributes(a, prefix);
         if (dofree)
             grib_context_free(c, prefix);
-        depth -= 2;
     }
 
     (void)err; /* TODO */
@@ -424,7 +412,6 @@ void BufrDecodePython::dump_string(grib_accessor* a, const char* /*comment*/)
     }
 
     if (isLeaf_ == 0) {
-        depth += 2;
         if (r != 0)
             fprintf(out_, "    sVal = codes_get(ibufr, '#%d#%s')\n", r, a->name_);
         else
@@ -446,7 +433,6 @@ void BufrDecodePython::dump_string(grib_accessor* a, const char* /*comment*/)
         dump_attributes(a, prefix);
         if (dofree)
             grib_context_free(c, prefix);
-        depth -= 2;
     }
 
     (void)err; /* TODO */
@@ -477,9 +463,7 @@ void BufrDecodePython::dump_section(grib_accessor* a, grib_block_of_accessors* b
         strcmp(a->name_, "GRIB") == 0 ||
         strcmp(a->name_, "META") == 0) {
         grib_handle* h = a->get_enclosing_handle();
-        depth = 2;
         empty_ = 1;
-        depth += 2;
         _dump_long_array(h, out_, "dataPresentIndicator");
         _dump_long_array(h, out_, "delayedDescriptorReplicationFactor");
         _dump_long_array(h, out_, "shortDelayedDescriptorReplicationFactor");
@@ -487,15 +471,12 @@ void BufrDecodePython::dump_section(grib_accessor* a, grib_block_of_accessors* b
         /* Do not show the inputOverriddenReferenceValues array. That's more for ENCODING */
         /* _dump_long_array(h,out_,"inputOverriddenReferenceValues","inputOverriddenReferenceValues"); */
         grib_dump_accessors_block(this, block);
-        depth -= 2;
     }
     else if (strcmp(a->name_, "groupNumber") == 0) {
         if ((a->flags_ & GRIB_ACCESSOR_FLAG_DUMP) == 0)
             return;
         empty_ = 1;
-        depth += 2;
         grib_dump_accessors_block(this, block);
-        depth -= 2;
     }
     else {
         grib_dump_accessors_block(this, block);

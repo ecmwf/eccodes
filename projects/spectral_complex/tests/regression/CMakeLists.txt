@@ -1,0 +1,68 @@
+# SPDX-FileCopyrightText: 2026 European Centre for Medium-Range Weather Forecasts (ECMWF)
+# SPDX-License-Identifier: Apache-2.0
+
+# Regression tests: bugs of legacy ecCodes and edge cases of the format
+
+# ECC-2393: fields with a very steep spectrum (SPP random patterns) must encode; an operator that
+# cannot be coded is an error, not an abort
+sc_add_test(ecc_2393_steep_spectrum)
+add_test(NAME ${SC_TEST_PREFIX}ecc_2393_steep_spectrum COMMAND sc_ecc_2393_steep_spectrum)
+
+# GRIB-172: one packed row only (J - JS <= 1): no fit, the operator is 1
+sc_add_test(optimal_operator_underflow)
+add_test(NAME ${SC_TEST_PREFIX}optimal_operator_underflow COMMAND sc_optimal_operator_underflow)
+
+sc_add_test(parameters_out_of_range)
+add_test(NAME ${SC_TEST_PREFIX}parameters_out_of_range COMMAND sc_parameters_out_of_range)
+
+sc_add_test(decodable_values)
+add_test(NAME ${SC_TEST_PREFIX}decodable_values COMMAND sc_decodable_values)
+
+sc_add_test(decimal_scaling_order)
+add_test(NAME ${SC_TEST_PREFIX}decimal_scaling_order COMMAND sc_decimal_scaling_order)
+
+sc_add_test(operator_limits)
+add_test(NAME ${SC_TEST_PREFIX}operator_limits COMMAND sc_operator_limits)
+
+sc_add_test(optimal_operator_best_precision)
+add_test(NAME ${SC_TEST_PREFIX}optimal_operator_best_precision COMMAND sc_optimal_operator_best_precision)
+
+sc_add_test(grib_172_single_row)
+add_test(NAME ${SC_TEST_PREFIX}grib_172_single_row COMMAND sc_grib_172_single_row)
+
+# ECC-2381: zero-padded fields with fewer than two packed rows above 1e-15: no fit, the operator is 1
+sc_add_test(ecc_2381_zero_padded)
+add_test(NAME ${SC_TEST_PREFIX}ecc_2381_zero_padded COMMAND sc_ecc_2381_zero_padded)
+
+# Zero-padded fields (ECC-2381) and fields whose packed part is zero or constant
+sc_add_test(zero_packed_part)
+add_test(NAME ${SC_TEST_PREFIX}zero_packed_part COMMAND sc_zero_packed_part)
+
+# JS = J: everything unpacked (IEEE floats, also for GRIB1, as legacy ecCodes)
+sc_add_test(full_sub_truncation)
+add_test(NAME ${SC_TEST_PREFIX}full_sub_truncation COMMAND sc_full_sub_truncation)
+
+# Underflow of the binary scale factor: legacy codes all packed coefficients as 0 (R = 0, E = 0)
+sc_add_test(underflow_zero_codes)
+add_test(NAME ${SC_TEST_PREFIX}underflow_zero_codes COMMAND sc_underflow_zero_codes)
+
+# The imaginary part of m = 0 is decoded as 0; the GRIBEX sh bug stores a scaled row
+sc_add_test(real_field_and_gribex_bug)
+add_test(NAME ${SC_TEST_PREFIX}real_field_and_gribex_bug COMMAND sc_real_field_and_gribex_bug)
+
+# A consumer compiling the header code with -ffast-math after the usage requirements: NaN and infinity must
+# still be rejected (a source file option comes after the target and interface options)
+check_cxx_compiler_flag(-ffast-math SPECTRAL_COMPLEX_HAVE_FAST_MATH)
+if(SPECTRAL_COMPLEX_HAVE_FAST_MATH)
+  sc_add_test(fast_math_consumer)
+  set(sc_fast_math_options -ffast-math)
+  # Clang warns about the infinity constants of the simple_packing headers with -ffast-math (intended here)
+  check_cxx_compiler_flag(-Wno-nan-infinity-disabled SPECTRAL_COMPLEX_HAVE_WNO_NAN_INFINITY_DISABLED)
+  if(SPECTRAL_COMPLEX_HAVE_WNO_NAN_INFINITY_DISABLED)
+    list(APPEND sc_fast_math_options -Wno-nan-infinity-disabled)
+  endif()
+  set_source_files_properties(${CMAKE_CURRENT_SOURCE_DIR}/fast_math_consumer.cc PROPERTIES COMPILE_OPTIONS "${sc_fast_math_options}")
+  add_test(NAME ${SC_TEST_PREFIX}fast_math_consumer COMMAND sc_fast_math_consumer)
+endif()
+
+sc_label_tests(regression)

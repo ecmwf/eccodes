@@ -31,4 +31,13 @@ for spaec in 0 1; do
     done
 done
 
+# Spectral complex packing: the legacy code, the spectral_complex library, and the library with the
+# optimal laplacian operator
+spectral="${data_dir}/spectral_complex.grib1 ${data_dir}/spherical_model_level.grib1 ${data_dir}/spherical_model_level.grib2
+          ${data_dir}/spherical_pressure_level.grib1 ${data_dir}/spherical_pressure_level.grib2
+          ${samp_dir}/sh_ml_grib1.tmpl ${samp_dir}/sh_ml_grib2.tmpl ${samp_dir}/sh_pl_grib2.tmpl"
+env -u ECCODES_USE_SC ECCODES_SC_OPERATOR=legacy ${test_dir}/grib_set_float_array $spectral
+ECCODES_USE_SC=1 ECCODES_SC_OPERATOR=legacy ${test_dir}/grib_set_float_array $spectral
+ECCODES_SC_OPERATOR=optimal ${test_dir}/grib_set_float_array $spectral
+
 rm -f $tempCcsdsBitmap

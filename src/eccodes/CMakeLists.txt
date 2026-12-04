@@ -222,6 +222,7 @@ list( APPEND eccodes_src_files
     accessor/DataCcsdsPackingNew.cc
     accessor/DataRawPacking.cc
     accessor/DataComplexPacking.cc
+    accessor/DataComplexPackingNew.cc
     accessor/DataG1ComplexPacking.cc
     accessor/GdsIsPresent.cc
     accessor/SelectStepTemplate.cc
@@ -488,12 +489,13 @@ ecbuild_add_library(
         $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/src>
 )
 
-# SpAec and simple_packing headers: only their include directories, not the usage requirements of
+# SpAec, simple_packing and spectral_complex headers: only their include directories, not the usage requirements of
 # the targets (-ffp-contract=off would apply to the whole library); the accessors that use them get
 # the project flags below
 target_include_directories(eccodes PRIVATE
     $<TARGET_PROPERTY:spaec,INTERFACE_INCLUDE_DIRECTORIES>
-    $<TARGET_PROPERTY:simple_packing_headers,INTERFACE_INCLUDE_DIRECTORIES>)
+    $<TARGET_PROPERTY:simple_packing_headers,INTERFACE_INCLUDE_DIRECTORIES>
+    $<TARGET_PROPERTY:spectral_complex_headers,INTERFACE_INCLUDE_DIRECTORIES>)
 
 # CCSDS: optimise the new implementation, which instantiates the header-only SpAec coder and
 # simple_packing optimisers
@@ -506,6 +508,11 @@ set_source_files_properties(accessor/DataCcsdsPackingNew.cc PROPERTIES
 target_sources(eccodes PRIVATE $<TARGET_OBJECTS:simple_packing_objects>)
 set_source_files_properties(accessor/DataSimplePacking.cc accessor/DataG1SimplePacking.cc accessor/DataG2SimplePacking.cc
     PROPERTIES COMPILE_OPTIONS "${SIMPLE_PACKING_OPT_FLAGS}")
+
+# Spectral complex packing: embed the compiled sources of projects/spectral_complex and optimise
+# the accessor code that uses the library (the legacy code in DataComplexPacking.cc is unchanged)
+target_sources(eccodes PRIVATE $<TARGET_OBJECTS:spectral_complex_objects>)
+set_source_files_properties(accessor/DataComplexPackingNew.cc PROPERTIES COMPILE_OPTIONS "${SPECTRAL_COMPLEX_OPT_FLAGS}")
 
 # The legacy CCSDS decoder must decode the same bits as the new one, but it does the scaling
 # arithmetic of the decoder itself. It gets the floating-point options that this compiler needs for
