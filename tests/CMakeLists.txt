@@ -415,6 +415,7 @@ if( HAVE_BUILD_TOOLS )
         grib2_chemicals_aerosols
         grib3_templates
         grib_bad
+        codes_oss_scanner
         grib_ls
         grib_ls_json
         grib_filter
