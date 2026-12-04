@@ -1849,6 +1849,8 @@ grib_accessor* BufrDataArray::create_accessor_from_descriptor(grib_accessor* att
             if (expanded_->v[idx]->code == 31000 || expanded_->v[idx]->code == 31001 || expanded_->v[idx]->code == 31002 || expanded_->v[idx]->code == 31031)
                 accessor->flags_ |= GRIB_ACCESSOR_FLAG_READ_ONLY;
             elementAccessor = dynamic_cast<BufrDataElement*>(accessor);
+            if (!elementAccessor)
+                return NULL;
             elementAccessor->index(ide);
             elementAccessor->descriptors(expanded_);
             elementAccessor->elementsDescriptorsIndex(elementsDescriptorsIndex_);
@@ -1912,6 +1914,8 @@ grib_accessor* BufrDataArray::create_accessor_from_descriptor(grib_accessor* att
                 if (canBeMissing_[idx])
                     accessor->flags_ |= GRIB_ACCESSOR_FLAG_CAN_BE_MISSING;
                 elementAccessor = dynamic_cast<BufrDataElement*>(accessor);
+                if (!elementAccessor)
+                    return NULL;
                 elementAccessor->index(ide);
                 elementAccessor->descriptors(expanded_);
                 elementAccessor->elementsDescriptorsIndex(elementsDescriptorsIndex_);
@@ -1952,6 +1956,8 @@ grib_accessor* BufrDataArray::create_accessor_from_descriptor(grib_accessor* att
             set_creator_name(&creator, expanded_->v[idx]->code);
             accessor = grib_accessor_factory(section, &creator, 0, NULL);
             elementAccessor = dynamic_cast<BufrDataElement*>(accessor);
+            if (!elementAccessor)
+                return NULL;
 
             elementAccessor->index(ide);
             elementAccessor->descriptors(expanded_);
@@ -2510,6 +2516,8 @@ int BufrDataArray::create_keys()
                 creatorsn.name_ = (char*)"subsetNumber";
                 grib_accessor* a = grib_accessor_factory(section, &creatorsn, 0, NULL);
                 accessor::Variable* asn = dynamic_cast<accessor::Variable*>(a);
+                if (!asn)
+                    return GRIB_INTERNAL_ERROR;
                 asn->accessor_variable_set_type(GRIB_TYPE_LONG);
                 asn->pack_long(&subsetNumber, &len);
                 grib_push_accessor(asn, section->block);
