@@ -134,6 +134,7 @@ if( HAVE_BUILD_TOOLS )
         bufr_check_descriptors
         definitions
         grib2_version
+        grib2_wmo_tables
         grib_accessors
         grib_calendar
         grib_md5

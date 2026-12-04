@@ -81,11 +81,12 @@ for p in $(regsuite_part $PIDS); do
         $tools_dir/grib_dump -M -O -p parameterNumber $tempOut | grep -q 'parameterNumber = .*Unknown code table'
         status=$?
 
-        if [ $p -eq "260703" ] || [ $p -eq "260704" ]|| [ $p -eq "210099" ]|| [ $p -eq "210100" ]; then
+        if [ $p -eq "260703" ] || [ $p -eq "260704" ]; then
             if [ $status -ne 0 ]; then
                 # ECC-2330
                 # We filter them out for now.
-                # Reenable tests when the WMO tables are updated to tablesVersion=38
+                # Reenable tests when the WMO tables are updated
+                # (210099 and 210100 are in the WMO tables since tablesVersion=38)
                 echo "Error: check paramId $p (unknown parameterNumber). Please consider to reenable this test when the WMO tables are updated"
                 error_count=$(( error_count + 1 ))
             fi
