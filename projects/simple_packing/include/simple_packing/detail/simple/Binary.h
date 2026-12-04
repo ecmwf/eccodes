@@ -13,6 +13,7 @@
 #include <memory>
 #include <stdexcept>
 #include <string>
+#include <tuple>
 #include <type_traits>
 #include <utility>
 
@@ -50,23 +51,6 @@ public:
 
 
 private:
-    template <typename ValueType, std::size_t... Is>
-    static /*constexpr*/ auto make_binary_codecs_impl(std::index_sequence<Is...>)
-    {
-        using Base = BinaryInterface<ValueType>;
-        return std::array<std::unique_ptr<Base>, sizeof...(Is)>{
-            std::unique_ptr<Base>{ std::make_unique<Binary<ValueType, Is + 1>>() }...
-        };
-    }
-
-public:
-    template <typename ValueType, std::size_t N>
-    static /*constexpr*/ auto make_binary_codecs()
-    {
-        return make_binary_codecs_impl<ValueType>(std::make_index_sequence<N>{});
-    }
-
-private:
     // The codec for the given parameters (bits per value 1..64, GRIB scale factors)
     static BinaryInterface<ValueType>& codecFor(const Parameters& params)
     {
@@ -87,13 +71,21 @@ private:
 
     static constexpr uint8_t maxNBits = 64;
 
-    // The codecs, created at the first use (thread-safe). Not an inline static data member: icc
-    // (Intel classic) does not initialise the one of a class template (a null pointer for each codec).
-    static const std::array<std::unique_ptr<BinaryInterface<ValueType>>, maxNBits>& codecs()
+    using CodecTable = std::array<BinaryInterface<ValueType>*, maxNBits>;
+
+    // The codecs (one per bits per value), created at the first use (thread-safe). Not an inline
+    // static data member: icc (Intel classic) does not initialise the one of a class template (a
+    // null pointer for each codec). Static objects instead of heap allocations: clang-tidy's
+    // static analyser reports a false leak for an array of 64 std::unique_ptr built by a pack expansion.
+    template <std::size_t... Is>
+    static const CodecTable& codecsImpl(std::index_sequence<Is...>)
     {
-        static const std::array<std::unique_ptr<BinaryInterface<ValueType>>, maxNBits> table = make_binary_codecs<ValueType, maxNBits>();
+        static std::tuple<Binary<ValueType, Is + 1>...> instances;
+        static const CodecTable table{ { &std::get<Is>(instances)... } };
         return table;
     }
+
+    static const CodecTable& codecs() { return codecsImpl(std::make_index_sequence<maxNBits>{}); }
 };
 
 template <typename ValueType>
