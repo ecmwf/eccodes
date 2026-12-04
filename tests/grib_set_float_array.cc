@@ -12,11 +12,12 @@
 /*
  * Description: codes_set_float_array must behave exactly like codes_set_double_array with
  *              d[i] = (double)v[i]: the same return codes and a byte-identical message, for
- *              every packing (the environment selects the implementations: ECCODES_USE_SP and
- *              ECCODES_USE_SPAEC, one program run per mode). The values read back as floats
+ *              every packing (the environment selects the implementations: ECCODES_USE_SP,
+ *              ECCODES_USE_SPAEC, ECCODES_USE_SC and ECCODES_SC_OPERATOR, one program run per mode). The values read back as floats
  *              must be the same after both sets. Also grib_set_force_float_array against
  *              grib_set_force_double_array on the READ-ONLY key codedValues, GRIB_NOT_FOUND for
- *              an unknown key and GRIB_READ_ONLY for codedValues.
+ *              an unknown key and GRIB_READ_ONLY for codedValues. For spectral complex packing,
+ *              codes_get_float_array must return the doubles converted to float.
  *              usage: grib_set_float_array file...
  */
 #include <stdio.h>
@@ -172,8 +173,11 @@ static void errorCases(codes_handle* h, const char* file)
         return;
     }
     nc = clen;
+    /* The doubles are the floats converted, as in setBothWays (for spectral complex packing the
+       laplacian operator is computed from the values: other doubles can give another operator) */
     for (size_t i = 0; i < nc; ++i) {
         cfval[i] = (float)cval[i];
+        cval[i] = (double)cfval[i];
     }
 
     err = codes_set_float_array(h, "codedValues", cfval, nc);
@@ -199,6 +203,38 @@ static void errorCases(codes_handle* h, const char* file)
     free(cfval);
 }
 
+/* Spectral complex packing: codes_get_float_array returns the doubles of codes_get_double_array
+   converted to float (the legacy code and the spectral_complex library) */
+static void getBothWays(codes_handle* h, const char* file)
+{
+    char packingType[64] = { 0 };
+    size_t slen = sizeof(packingType);
+    if (codes_get_string(h, "packingType", packingType, &slen) != GRIB_SUCCESS || strcmp(packingType, "spectral_complex") != 0) {
+        return;
+    }
+    size_t n = 0;
+    CODES_CHECK(codes_get_size(h, "values", &n), 0);
+    double* dval = (double*)malloc(n * sizeof(double));
+    float* fval = (float*)malloc(n * sizeof(float));
+    size_t nd = n, nf = n;
+    const int errd = codes_get_double_array(h, "values", dval, &nd);
+    const int errf = codes_get_float_array(h, "values", fval, &nf);
+    char what[512];
+    snprintf(what, sizeof(what), "%s: return codes and sizes of the get (%d, %zu vs %d, %zu)", file, errf, nf, errd, nd);
+    check(errf == errd && nf == nd, what);
+    if (errf == GRIB_SUCCESS && errd == GRIB_SUCCESS && nf == nd) {
+        size_t different = 0;
+        for (size_t i = 0; i < nd; ++i) {
+            const float expected = (float)dval[i];
+            different += memcmp(&expected, &fval[i], sizeof(float)) != 0;
+        }
+        snprintf(what, sizeof(what), "%s: %zu of %zu values read as floats are not the doubles converted", file, different, nd);
+        check(different == 0, what);
+    }
+    free(dval);
+    free(fval);
+}
+
 static void checkFile(const char* file)
 {
     FILE* f = fopen(file, "rb");
@@ -216,6 +252,7 @@ static void checkFile(const char* file)
         return;
     }
 
+    getBothWays(h, file);
     setBothWays(h, file, "as loaded", -1, 0, 0);
     setBothWays(h, file, "decimalScaleFactor=2", 2, 0, 0);
     setBothWays(h, file, "bitsPerValue=24", -1, 24, 0);

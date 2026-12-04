@@ -27,6 +27,20 @@ void DataG1ComplexPacking::init(const long v, grib_arguments* args)
 
 int DataG1ComplexPacking::pack_double(const double* val, size_t* len)
 {
+    return pack(val, len);
+}
+
+int DataG1ComplexPacking::pack_float(const float* val, size_t* len)
+{
+    // Floats are packed by the spectral_complex library only: the legacy code packs doubles
+    if (!use_new_spectral_complex())
+        return pack_float_as_double(val, len);
+    return pack(val, len);
+}
+
+template <typename T>
+int DataG1ComplexPacking::pack(const T* val, size_t* len)
+{
     int ret = GRIB_SUCCESS;
     long seclen = 0;
     long sub_j = 0;
@@ -73,7 +87,7 @@ int DataG1ComplexPacking::pack_double(const double* val, size_t* len)
 
     ECCODES_ASSERT((sub_j == sub_k) && (sub_m == sub_j));
 
-    ret = DataComplexPacking::pack_double(val, len);
+    ret = pack_values(val, len);
 
     if (ret == GRIB_SUCCESS) {
         n = offset_ + 4 * ((sub_k + 1) * (sub_k + 2));

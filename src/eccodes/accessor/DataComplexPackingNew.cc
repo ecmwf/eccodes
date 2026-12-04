@@ -11,6 +11,9 @@
 // Spectral complex packing with the spectral_complex library (projects/spectral_complex), selected
 // with ECCODES_USE_SC=1. The keys are handled as in the legacy code (DataComplexPacking.cc); the
 // library packs and unpacks the coefficients, byte-identical to the legacy code.
+// Doubles and floats (codes_set_float_array, codes_get_float_array) go to the library as they are:
+// packed floats give the message of the floats converted to double, and unpacked floats are the
+// unpacked doubles converted.
 //
 // ECCODES_SC_OPERATOR: how the laplacian operator is computed when packing (if the message does not
 // keep its operator, e.g. in GRIBEX mode, and the field has no fixed operator, ECC-2366):
@@ -86,7 +89,15 @@ static bool unpacked_format(long ieee_floats, sc::UnpackedFormat* format)
     }
 }
 
-int DataComplexPacking::pack_double_new(const double* val, size_t* len)
+int DataComplexPacking::pack_float(const float* val, size_t* len)
+{
+    if (use_new_spectral_complex())
+        return pack_new(val, len);
+    return pack_float_as_double(val, len);  // the legacy code packs doubles
+}
+
+template <typename T>
+int DataComplexPacking::pack_new(const T* val, size_t* len)
 {
     grib_handle* gh = get_enclosing_handle();
     int ret = GRIB_SUCCESS;
@@ -294,7 +305,8 @@ int DataComplexPacking::set_coded_operator(long long units, double value, double
     return GRIB_INTERNAL_ERROR;
 }
 
-int DataComplexPacking::unpack_double_new(double* val, size_t* len)
+template <typename T>
+int DataComplexPacking::unpack_new(T* val, size_t* len)
 {
     grib_handle* gh = get_enclosing_handle();
     int ret = GRIB_SUCCESS;
@@ -369,7 +381,7 @@ int DataComplexPacking::unpack_double_new(double* val, size_t* len)
             return GRIB_ARRAY_TOO_SMALL;
         }
         // The packed data may end with a partial byte that the message does not contain (see
-        // pack_double): the decoder may read into the following bytes of the message
+        // pack_new): the decoder may read into the following bytes of the message
         const unsigned char* data = gh->buffer->data + byte_offset();
         const size_t available = gh->buffer->ulength - byte_offset();
         const size_t needed = sc::packedSize(p);
@@ -394,5 +406,11 @@ int DataComplexPacking::unpack_double_new(double* val, size_t* len)
     }
     return GRIB_SUCCESS;
 }
+
+// The instantiations used by DataComplexPacking.cc
+template int DataComplexPacking::pack_new<double>(const double*, size_t*);
+template int DataComplexPacking::pack_new<float>(const float*, size_t*);
+template int DataComplexPacking::unpack_new<double>(double*, size_t*);
+template int DataComplexPacking::unpack_new<float>(float*, size_t*);
 
 }  // namespace eccodes::accessor
