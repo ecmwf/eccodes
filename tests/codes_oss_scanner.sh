@@ -642,5 +642,13 @@ printf '\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000
 expect_no_crash ${test_dir}/codes_oss_scanner_api message $tempIn
 grep -q "values: " $tempText
 
+# ANT-2026-0DU7XO2K: grib_util_set_spec when bitsPerValue cannot be computed
+# --------------------------------------------------------------------------
+printf 'GRIB\000\000i\001\000\000\034\200b\200\377\300\202d\001\364\007\003\027\014\000\001\000\000\000\000\000\000\025\000\000\000\000\000 \000\377\000\000\002\000\002\000\003' > $tempIn
+printf '\350\000\000\000\200\000\000\000\000\003\350\003\350\003\350\000\000\000\000\000\000\000\010\014\000\000\340\000\000\000\031P\2002\000\000\000\000\010\000\000\020\000\000\000\002\000\003' >> $tempIn
+printf '\000\000\000\005\0117777' >> $tempIn
+expect_no_crash ${test_dir}/codes_oss_scanner_api set_spec $tempIn
+grep -q "not re-encoded: Encoding invalid" $tempText
+
 # Clean up
 rm -f $tempIn $tempOut $tempText $tempFilt
