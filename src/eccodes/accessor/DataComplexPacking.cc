@@ -914,6 +914,75 @@ int DataComplexPacking::unpack_double(double* val, size_t* len)
     return unpack_real<double>(val, len);
 }
 
+int DataComplexPacking::unpack_double_element_set(const size_t* index_array, size_t len, double* val_array)
+{
+    long count = 0;
+    int err = value_count(&count);
+    if (err != GRIB_SUCCESS)
+        return err;
+    size_t size = count < 0 ? 0 : static_cast<size_t>(count);
+    for (size_t i = 0; i < len; i++) {
+        if (index_array[i] >= size) {
+            grib_context_log(context_, GRIB_LOG_ERROR, "%s: %s: Invalid index %zu (should be less than %zu)",
+                             accessor_type().c_str(), __func__, index_array[i], size);
+            return GRIB_INVALID_ARGUMENT;
+        }
+    }
+    if (len == 0)
+        return GRIB_SUCCESS;
+
+    // The coefficients cannot be decoded one by one cheaply (the unpacked ones come first, the
+    // packed ones have a factor per degree): unpack them all
+    double* values = (double*)grib_context_malloc(context_, size * sizeof(double));
+    if (!values)
+        return GRIB_OUT_OF_MEMORY;
+    err = unpack_double(values, &size);
+    if (err == GRIB_SUCCESS) {
+        for (size_t i = 0; i < len; i++) {
+            if (index_array[i] >= size) {
+                err = GRIB_INVALID_ARGUMENT;
+                break;
+            }
+            val_array[i] = values[index_array[i]];
+        }
+    }
+    grib_context_free(context_, values);
+    return err;
+}
+
+int DataComplexPacking::unpack_double_element(size_t i, double* val)
+{
+    return unpack_double_element_set(&i, 1, val);
+}
+
+int DataComplexPacking::unpack_double_subarray(double* val, size_t start, size_t len)
+{
+    long count = 0;
+    int err = value_count(&count);
+    if (err != GRIB_SUCCESS)
+        return err;
+    size_t size = count < 0 ? 0 : static_cast<size_t>(count);
+    if (start > size || len > size - start) {
+        grib_context_log(context_, GRIB_LOG_ERROR, "%s: %s: Invalid range: start %zu, length %zu (%zu values)",
+                         accessor_type().c_str(), __func__, start, len, size);
+        return GRIB_INVALID_ARGUMENT;
+    }
+    if (len == 0)
+        return GRIB_SUCCESS;
+    double* values = (double*)grib_context_malloc(context_, size * sizeof(double));
+    if (!values)
+        return GRIB_OUT_OF_MEMORY;
+    err = unpack_double(values, &size);
+    if (err == GRIB_SUCCESS) {
+        if (start > size || len > size - start)
+            err = GRIB_INVALID_ARGUMENT;
+        else
+            memcpy(val, values + start, len * sizeof(double));
+    }
+    grib_context_free(context_, values);
+    return err;
+}
+
 int DataComplexPacking::unpack_float(float* val, size_t* len)
 {
     // TODO(maee): See ECC-1579
