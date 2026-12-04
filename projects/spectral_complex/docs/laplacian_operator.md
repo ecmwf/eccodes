@@ -135,8 +135,14 @@ the minimum. The search starts at the minimum of a smooth version of $G$ (the st
 range of the scaled coefficients) and visits the stairs on both sides. The smooth version is never
 larger than $G$: when it exceeds the best $G$ found, the search stops.
 
-**Special cases.** $P = 0$ if all packed coefficients are equal (they are then coded exactly), and
-if the coefficients are too small for every operator (all codes are zero, as in legacy ecCodes).
+**Special cases.**
+
+- $P = 0$ if all packed coefficients are equal (they are then coded exactly), and if the
+  coefficients are too small for every operator (all codes are zero, as in legacy ecCodes).
+- With the best-precision scaling (`optimizeScaleFactor=1`) the decimal scale factor $D$ varies too
+  and the stairs are much finer. The search visits at most 255 stairs in each direction (the number
+  of binary scale factors). Only a field whose error hardly depends on $P$, such as one with a
+  single packed degree, has more; for it the optimum for the same bits with $D = 0$ is tried as well.
 
 ## The difference, with numbers
 

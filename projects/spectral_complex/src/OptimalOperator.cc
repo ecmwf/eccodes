@@ -424,6 +424,16 @@ public:
         return best;
     }
 
+    // run() did not visit every step that could have a smaller error (see maxSteps)
+    bool limited() const { return limited_; }
+
+    // The better of the operators a and b (b only if it can be coded)
+    int64_t better(int64_t a, int64_t b) const
+    {
+        const Coding ca = coding(a), cb = coding(b);
+        return cb.ok() && (!ca.ok() || error(b, cb) < error(a, ca)) ? b : a;
+    }
+
 private:
     // G: the log of the expected error (up to a constant) with the step of the coding c
     double error(int64_t k, const Coding& c) const { return c.logStep + 0.5 * logW(r_, operatorOf(k)); }
@@ -504,6 +514,12 @@ private:
         }
     }
 
+    // The steps visited in each direction are limited to the number of binary scale factors
+    // (-127..127). Without a decimal scale factor a field has no more steps than that. With
+    // bestPrecision the steps 2^E / 10^D are much finer: for a field whose continuous error hardly
+    // depends on the operator (a single packed degree) the search would visit thousands of them.
+    static constexpr int maxSteps = 255;
+
     // The steps above k0: the largest operator of each, until the lower bound of the error exceeds
     // the best one. A step whose largest operator cannot be packed and unpacked (an overflow or a
     // loss of precision near the limits of the doubles and floats) is skipped, not the end.
@@ -511,7 +527,11 @@ private:
     {
         int64_t last = extend(k0, withStep(coding(k0).logStep, false));
         consider(last, coding(last), best, bestError);
-        while (last < q_.maxUnits) {
+        for (int steps = 0; last < q_.maxUnits; steps++) {
+            if (steps == maxSteps) {
+                limited_ = true;
+                break;
+            }
             const int64_t first = last + 1;
             const Coding c = coding(first);
             if (!c.hasStep || !(errorBound(first) < bestError)) {
@@ -527,7 +547,12 @@ private:
     void walkDown(int64_t k0, int64_t& best, double& bestError) const
     {
         double logStep = coding(k0).logStep;
-        for (int64_t first = k0; first > -q_.maxUnits;) {
+        int steps = 0;
+        for (int64_t first = k0; first > -q_.maxUnits; steps++) {
+            if (steps == maxSteps) {
+                limited_ = true;
+                break;
+            }
             const auto below = [&](int64_t k) {
                 const Coding c = coding(k);
                 return (c.state == State::TooSmall && !c.hasStep) || (c.hasStep && c.logStep < logStep);
@@ -623,6 +648,7 @@ private:
     double unitsPerOne_;
     double logCodes_;
     mutable std::vector<double> factors_;  // the factors of the degrees, of the last coding()
+    mutable bool limited_ = false;
 };
 
 template <typename Value>
@@ -636,7 +662,21 @@ int64_t optimalUnitsOf(const Value* values, int32_t truncation, int32_t subTrunc
     if (rows.constant && search.coding(0).ok()) {
         return 0;  // a zero range: coded exactly
     }
-    return search.run();
+    const int64_t best = search.run();
+    if (!request.bestPrecision || !search.limited()) {
+        return best;
+    }
+    // Not every step was visited: also the optimum for the same bits without a decimal scale factor,
+    // whose steps are all visited
+    OptimalOperatorRequest plain = request;
+    plain.bestPrecision = false;
+    plain.decimalScaleFactor = 0;
+    try {
+        return search.better(best, Search(rows, plain).run());
+    }
+    catch (const std::range_error&) {
+        return best;
+    }
 }
 
 }  // namespace
