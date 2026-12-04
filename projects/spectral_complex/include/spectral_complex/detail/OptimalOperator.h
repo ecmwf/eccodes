@@ -41,6 +41,11 @@ struct OptimalOperatorRequest
 //   field: its imaginary parts of m = 0 are zero). Otherwise the result can be coded, but may be only
 //   a local minimum.
 //
+// The search visits at most 255 steps of 2^E / 10^D in each direction (the number of binary scale
+// factors). That is every step without bestPrecision. With bestPrecision the steps are much finer:
+// if the error hardly depends on the operator (e.g. a single packed degree), not all of them are
+// visited, and the optimum for the same bits without a decimal scale factor is tried as well.
+//
 // Special cases:
 // - No packed coefficients (JS = J): 0.
 // - All packed coefficients equal (for example zero) and P = 0 can be coded: 0 (coded exactly).
