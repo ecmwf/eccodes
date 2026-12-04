@@ -313,5 +313,16 @@ printf '\377\377\377\377\377\377\377\377\377\377\377\377\377\377\377\377\377\377
 printf '\377\377\377\377\377\377\377\377\377\377\377\377\377\377\377\377\377\377\377\377\377\377\377\377\377\377\377\377\377\377\377\377\377\377\3767777' >> $tempIn
 expect_error "over message boundary" ${tools_dir}/bufr_set -s unpack=1,extractSubset=1,doExtractSubsets=1 $tempIn $tempOut
 
+# ANT-2026-TPGG6BZW: boustrophedonic bitmap with more columns than points
+# -----------------------------------------------------------------------
+printf 'GRIB\000\000r\001\000\000\034\003b\000\377\300\202\001\000\000\002\001\001\000\000\000\000\000\000\000\000\000\025\000\000\000\000\000\044\000!\000\000 \000\002\000\000' > $tempIn
+printf '\000\000\000\000\200\000\000\000\000\000\000\003\350\003\350\000\000\000\000\000\000\030\000\000\000\000\012\010\000\000\377\377\377\000\000\000\034P\000\000A\020\000\000\010\000\000\034' >> $tempIn
+printf '\000\000\000\001\000\000\000\010\010\000\000\000\030\0077777' >> $tempIn
+# Only with the GRIBEX compatibility switch is the boustrophedonic bitmap accessor created
+export ECCODES_GRIBEX_BOUSTROPHEDONIC=1
+expect_no_crash ${tools_dir}/grib_dump -p values $tempIn
+unset ECCODES_GRIBEX_BOUSTROPHEDONIC
+grep -q "Wrong number of points" $tempText
+
 # Clean up
 rm -f $tempIn $tempOut $tempText $tempFilt
