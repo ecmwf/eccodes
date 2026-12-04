@@ -85,5 +85,10 @@ printf '\000\000\013\013\013\013\013\013\013\013\013\013\013\013\013\013\013\013
 printf '\013\013\013\013\013\013\013\013\013\013\013\0137777' >> $tempIn
 expect_error "Invalid argument" ${tools_dir}/grib_get -l 0.5,27.5 $tempIn
 
+# ANT-2026-8SINOAC1: halfByte of a GRIB1 message ending after the section 4 length
+# --------------------------------------------------------------------------------
+printf 'GRIB\000\000\047\001\000\000\034\000\000\000\377\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\0007777' > $tempIn
+expect_error "over message boundary" ${tools_dir}/grib_get -p halfByte $tempIn
+
 # Clean up
 rm -f $tempIn $tempOut $tempText $tempFilt
