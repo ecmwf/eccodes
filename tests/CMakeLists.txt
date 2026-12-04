@@ -8,6 +8,7 @@ execute_process( COMMAND ${CMAKE_COMMAND} -E copy_if_different ${CMAKE_CURRENT_S
 # Build the executables used by test scripts
 ################################################
 list(APPEND test_c_bins
+    codes_oss_scanner_api
     list_codetable_flagtable_keys
     wmo_read_bufr_from_file
     wmo_read_gts_from_file
