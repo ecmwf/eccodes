@@ -120,8 +120,13 @@ grib_iarray* grib_iarray_push(grib_iarray* v, long val)
     if (!v)
         v = grib_iarray_new(start_size, start_incsize);
 
-    if (v->n >= v->size - v->number_of_pop_front)
+    if (!v)
+        return NULL;  // no memory
+    if (v->n >= v->size - v->number_of_pop_front) {
         v = grib_iarray_resize(v);
+        if (!v)
+            return NULL;
+    }
 
     v->v[v->n] = val;
     v->n++;

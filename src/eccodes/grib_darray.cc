@@ -77,8 +77,13 @@ grib_darray* grib_darray_push(grib_darray* v, double val)
     if (!v)
         v = grib_darray_new(start_size, start_incsize);
 
-    if (v->n >= v->size)
+    if (!v)
+        return NULL;  // no memory
+    if (v->n >= v->size) {
         v = grib_darray_resize(v);
+        if (!v)
+            return NULL;
+    }
     v->v[v->n] = val;
     v->n++;
     return v;

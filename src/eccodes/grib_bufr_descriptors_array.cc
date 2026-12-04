@@ -102,8 +102,13 @@ bufr_descriptors_array* grib_bufr_descriptors_array_push(bufr_descriptors_array*
         v = grib_bufr_descriptors_array_new(start_size, start_incsize);
     }
 
-    if (v->n >= v->size - v->number_of_pop_front)
+    if (!v)
+        return NULL;  // no memory
+    if (v->n >= v->size - v->number_of_pop_front) {
         v = grib_bufr_descriptors_array_resize(v);
+        if (!v)
+            return NULL;
+    }
 
     v->v[v->n] = val;
     v->n++;

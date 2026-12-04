@@ -66,8 +66,13 @@ grib_sarray* grib_sarray_push(grib_sarray* v, char* val)
     if (!v)
         v = grib_sarray_new(start_size, start_incsize);
 
-    if (v->n >= v->size)
+    if (!v)
+        return NULL;  // no memory
+    if (v->n >= v->size) {
         v = grib_sarray_resize(v);
+        if (!v)
+            return NULL;
+    }
     v->v[v->n] = val;
     v->n++;
     return v;
