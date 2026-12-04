@@ -352,5 +352,12 @@ printf 'UUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUU' >> $tempIn
 printf 'UUUUUUUUUUUUUUUUUU\000\000\013\000\200\002D\271}n\0007777' >> $tempIn
 expect_error "Buffer too small for bitmap" ${tools_dir}/grib_get -p bitmap $tempIn
 
+# ANT-2026-UI25T391: BUFR delayed replication without a replication factor
+# ------------------------------------------------------------------------
+printf 'BUFR\000\000s\004\000\000\026\000\000b\000\000\000\000\000\000\000\044\000\007\352\001\001\000\000\000\000\000\015\000\000\001\200A\000\001\017\001\001\000\000D\000\002' > $tempIn
+printf '\377\377\377\377\377\377\377\377\377\377\377\377\377\377\377\377\377\377\377\377\377\377\377\377\377\377\377\377\377\377\377\377\377\377\377\377\377\377\377\377\377\377\377\377\377\377\377\377' >> $tempIn
+printf '\377\377\377\377\377\377\377\377\377\377\377\377\377\377\3777777' >> $tempIn
+expect_error "expected a replication factor" ${tools_dir}/bufr_dump $tempIn
+
 # Clean up
 rm -f $tempIn $tempOut $tempText $tempFilt
