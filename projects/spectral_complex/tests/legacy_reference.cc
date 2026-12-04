@@ -235,7 +235,7 @@ ulong decode_bits(const uint8_t* buf, long* pos, long nb)
     return value;
 }
 
-// --- calculate_pfactor (with GRIB-172 and ECC-2393) ---
+// --- calculate_pfactor (with GRIB-172, ECC-2381 and ECC-2393) ---
 double fit_laplacian_operator(const double* rowNorms, long ismin, long ismax, double zeps, double* norms, double* weights)
 {
     long loop;
@@ -290,7 +290,7 @@ double max_laplacian_operator(const double* rowNorms, long ismin, long ismax, do
 
 double calculate_pfactor(const double* spectralField, long fieldTruncation, long subsetTruncation)
 {
-    long index, m, n = 0;  // legacy also declares loop, which is unused after its loops moved to the fit
+    long loop, index, m, n = 0;
     double pFactor, zeps = 1.0e-15;
     long ismin = (subsetTruncation + 1), ismax = (fieldTruncation + 1);
     constexpr double kOverflowLimit = FLT_MAX / 2;
@@ -315,6 +315,13 @@ double calculate_pfactor(const double* spectralField, long fieldTruncation, long
             norms[n] = std::max(norms[n], fabs(spectralField[index + 1]));
         }
     }
+    long numValidNorms = 0;
+    for (loop = ismin; loop <= ismax; loop++) {
+        if (norms[loop] > zeps)
+            numValidNorms++;
+    }
+    if (numValidNorms < 2)
+        return 1;
     pFactor = fit_laplacian_operator(norms.data(), ismin, ismax, zeps, workNorms.data(), weights.data());
     if (pFactor > 0 && log_max_scaled_norm(norms.data(), ismin, ismax, pFactor) > log(kOverflowLimit)) {
         pFactor = fit_laplacian_operator(norms.data(), ismin, ismax, DBL_MIN, workNorms.data(), weights.data());
