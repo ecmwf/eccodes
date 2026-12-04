@@ -55,10 +55,10 @@ int main()
     const sc::Layout layouts[] = { { 1, 0 }, { 2, 1 }, { 5, 4 }, { 21, 20 }, { 63, 62 }, { 2, 0 }, { 5, 3 }, { 21, 5 } };
     for (const sc::Layout& layout : layouts) {
         for (int kind = 0; kind < 4; kind++) {
-            const std::vector<double> v = kind == 0   ? test::field(layout.truncation, test::powerLaw(300.0, 2.5), seed++)
-                                          : kind == 1 ? test::field(layout.truncation, test::flat(5.0), seed++)
-                                          : kind == 2 ? test::field(layout.truncation, test::steepNorm, seed++)
-                                                      : test::field(layout.truncation, test::powerLaw(1e-20, 1.0), seed++);
+            const std::vector<double> v = kind == 0 ? test::field(layout.truncation, test::powerLaw(300.0, 2.5), seed++)
+                                        : kind == 1 ? test::field(layout.truncation, test::flat(5.0), seed++)
+                                        : kind == 2 ? test::field(layout.truncation, test::steepNorm, seed++)
+                                                    : test::field(layout.truncation, test::powerLaw(1e-20, 1.0), seed++);
             for (int32_t bits : { 8, 16, 24 }) {
                 for (sc::OperatorCoding coding : { sc::OperatorCoding::GRIB1, sc::OperatorCoding::GRIB2 }) {
                     const sc::ReferenceFormat ref = coding == sc::OperatorCoding::GRIB1 ? sc::ReferenceFormat::IBM32 : sc::ReferenceFormat::IEEE32;
