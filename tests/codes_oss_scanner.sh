@@ -561,5 +561,17 @@ printf '\001\311\303\200\000\036\204\200\000\036\204\200\000\000\000\000\042\004
 printf '\000\000\014\005\000\000\000<\000\004\001\000\000\000\006\006\377\000\000\000\011\007@\340\000\0007777' >> $tempIn
 expect_error "Invalid argument" ${tools_dir}/grib_get -l 0,0 $tempIn
 
+# ANT-2026-M65YCAJ8: JPEG 2000 codestream with a signed image component
+# ----------------------------------------------------------------------
+if [ $HAVE_LIBOPENJPEG -eq 1 ]; then
+    # Set the sign bit of Ssiz in the SIZ marker of the codestream
+    cp ${data_dir}/jpeg.grib2 $tempIn
+    printf '\215' | dd of=$tempIn bs=1 seek=222 conv=notrunc 2>/dev/null
+    export ECCODES_GRIB_JPEG=openjpeg
+    expect_error "unsupported image component" ${tools_dir}/grib_get -p max $tempIn
+    unset ECCODES_GRIB_JPEG
+fi
+
+
 # Clean up
 rm -f $tempIn $tempOut $tempText $tempFilt
