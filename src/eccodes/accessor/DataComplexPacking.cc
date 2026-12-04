@@ -275,11 +275,14 @@ int DataComplexPacking::pack_double(const double* val, size_t* len)
     long lup = 0;
     long mmax = 0;
     long n_vals = 0;
+    // The factors and the packed data are freed on every return
+    std::vector<double> scalsStore;
     double* scals = NULL;
 
     double s = 0;
     double d = 0;
 
+    std::vector<unsigned char> bufStore;
     unsigned char* buf = NULL;
 
     size_t buflen = 0;
@@ -422,7 +425,8 @@ int DataComplexPacking::pack_double(const double* val, size_t* len)
             values = (double*)val;
         }
         buflen = n_vals * bytes;
-        buf = (unsigned char*)grib_context_malloc_clear(context_, buflen);
+        bufStore.assign(buflen, 0);
+        buf = bufStore.data();
         grib_ieee_encode_array(context_, values, n_vals, bytes, buf);
         if (d)
             grib_context_free(context_, values);
@@ -439,7 +443,6 @@ int DataComplexPacking::pack_double(const double* val, size_t* len)
             return ret;
 
         grib_buffer_replace(this, buf, buflen, 1, 1);
-        grib_context_free(context_, buf);
         return 0;
     }
 
@@ -458,7 +461,10 @@ int DataComplexPacking::pack_double(const double* val, size_t* len)
 
     buflen = hsize + lsize;
 
-    buf = (unsigned char*)grib_context_malloc(context_, buflen);
+    // One more byte: the packed bits may end with a partial byte, which is written but not stored
+    // (lsize and the length of the data are rounded down)
+    bufStore.assign(buflen + 1, 0);
+    buf = bufStore.data();
     hres = buf;
     lres = buf + hsize;
 
@@ -467,8 +473,8 @@ int DataComplexPacking::pack_double(const double* val, size_t* len)
     lpos = 0;
     hpos = 0;
 
-    scals = (double*)grib_context_malloc(context_, maxv * sizeof(double));
-    if (!scals) return GRIB_OUT_OF_MEMORY;
+    scalsStore.assign(maxv, 0);
+    scals = scalsStore.data();
 
     scals[0] = 0;
     for (i = 1; i < maxv; i++)
@@ -532,8 +538,6 @@ int DataComplexPacking::pack_double(const double* val, size_t* len)
             grib_context_log(context_, GRIB_LOG_ERROR,
                              "%s: Scaled values out of range (min=%g, max=%g, laplacianOperator=%g)",
                              accessor_type().c_str(), dd * min, dd * max, laplacianOperator);
-            grib_context_free(context_, scals);
-            grib_context_free(context_, buf);
             return GRIB_OUT_OF_RANGE;
         }
     }
@@ -648,8 +652,6 @@ int DataComplexPacking::pack_double(const double* val, size_t* len)
     if (((hpos / 8) != hsize) && ((lpos / 8) != lsize)) {
         grib_context_log(context_, GRIB_LOG_ERROR,
                          "%s: Mismatch in packing between high resolution and low resolution part", accessor_type().c_str());
-        grib_context_free(context_, buf);
-        grib_context_free(context_, scals);
         return GRIB_INTERNAL_ERROR;
     }
 
@@ -674,8 +676,6 @@ int DataComplexPacking::pack_double(const double* val, size_t* len)
         return ret;
 
     grib_buffer_replace(this, buf, buflen, 1, 1);
-    grib_context_free(context_, buf);
-    grib_context_free(context_, scals);
 
     return ret;
 }
