@@ -395,5 +395,12 @@ printf '\213\213\213\213\213\213\213\213\213\213\213\213\213\213\213\213\213\213
 printf '\213\213\213\213\213\213\213\213\213\213\213\213\213\213\213\213\213\213\213\213\213\213\213\213\213\213\213\213\213\213\201\202\203\204\205\177\213=\012' >> $tempIn
 expect_no_crash ${tools_dir}/grib_get -T M -p na $tempIn
 
+# ANT-2026-AI9G8C79: BUFR edition 0 with a section 1 shorter than its header
+# --------------------------------------------------------------------------
+printf 'BUFR\000\000\005\000\000b\000\000' > $tempIn
+for _ in $(seq 750); do printf "OVERFLOW" >> $tempIn; done
+expect_no_crash ${tools_dir}/bufr_ls $tempIn
+
+
 # Clean up
 rm -f $tempIn $tempOut $tempText $tempFilt
