@@ -239,5 +239,11 @@ printf 'BUFR\000\000C\004\000\000\026\000\000b\000\000\000\000\000\000\000\044\0
 printf '\377!\007\000\000\014\000\000\000\000\000\000\000\000\0007777' >> $tempIn
 expect_no_crash ${tools_dir}/bufr_dump $tempIn
 
+# ANT-2026-LG0LOQ9Q: BUFR bitmap followed by a short replication factor
+# ---------------------------------------------------------------------
+printf 'BUFR\000\000@\004\000\000\026\000\000b\000\000\000\000\000\000\000\037\000\007\344\001\001\000\000\000\000\000\025\000\000\001\200\014\001\014\001\014\001\244\000A\000\037' > $tempIn
+printf '\000\037\037\000\000\011\000\252\272\253\252\2707777' >> $tempIn
+expect_error "unsupported delayed replication factor" ${tools_dir}/bufr_dump -p $tempIn
+
 # Clean up
 rm -f $tempIn $tempOut $tempText $tempFilt
