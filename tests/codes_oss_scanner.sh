@@ -591,5 +591,11 @@ printf '\377\377\377\377\377\377\377\377\000\000\000\025\005\000\000\000\014\000
 expect_no_crash ${test_dir}/codes_oss_scanner_api string $tempIn grib projString 128
 grep -q "projString: Passed buffer is too small" $tempText
 
+# ANT-2026-9JDQ6QCR: METAR station name into a buffer which is too small
+# ----------------------------------------------------------------------
+printf 'METAR EGNS 022350Z 09003KT 6000=\012' > $tempIn
+expect_no_crash ${test_dir}/codes_oss_scanner_api string $tempIn metar name 32
+grep -q "name: Passed array is too small" $tempText
+
 # Clean up
 rm -f $tempIn $tempOut $tempText $tempFilt
