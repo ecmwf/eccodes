@@ -408,5 +408,20 @@ printf 'METAR LQMO 022350Z 09003KT 6000 R12L/P%s FEW010 08/08 Q1003=\n' $(printf
 expect_no_crash ${tools_dir}/grib_ls -TM $tempIn
 
 
+# ANT-2026-8COMQIYC: Sorting a fieldset by keys whose difference does not fit in an int
+# -------------------------------------------------------------------------------------
+sample2=$ECCODES_SAMPLES_PATH/GRIB2.tmpl
+${tools_dir}/grib_set -s forecastTime=2000000000 $sample2 $tempOut
+cat $tempOut > $tempIn
+${tools_dir}/grib_set -s forecastTime=-2000000000 $sample2 $tempOut
+cat $tempOut >> $tempIn
+result=$(${tools_dir}/grib_ls -B "forecastTime:i asc" -p forecastTime $tempIn | sed -n 2,3p | tr -d ' ' | tr '\n' ' ')
+[ "$result" = "-2000000000 2000000000 " ]
+# Fields with equal sort keys keep the order of the file
+for d in 20200103 20200101 20200102; do ${tools_dir}/grib_set -s dataDate=$d $sample2 $tempOut; cat $tempOut; done > $tempIn
+result=$(${tools_dir}/grib_ls -B "step:i asc" -p dataDate $tempIn | sed -n 2,4p | tr -d ' ' | tr '\n' ' ')
+[ "$result" = "20200103 20200101 20200102 " ]
+
+
 # Clean up
 rm -f $tempIn $tempOut $tempText $tempFilt
