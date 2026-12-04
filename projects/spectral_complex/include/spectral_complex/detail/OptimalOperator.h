@@ -26,35 +26,32 @@ struct OptimalOperatorRequest
     int64_t maxUnits = 2147483646;
 };
 
-// The operator, in units, that minimises the expected squared error of the packed coefficients
+// The operator, in units, with the smallest expected squared error of the packed coefficients
 //
-//     (2^E / 10^D)^2 / 12 * sum over the packed degrees n of w(n) * (n(n + 1))^(-2P)
+//     (2^E / 10^D)^2 / 12 * sum over the packed degrees n of (2n + 1) * (n(n + 1))^(-2P)
 //
-// among the operators that the message can store and with which the coefficients can be coded.
-// w(n) = 2n + 1 is the number of packed values of degree n with an error (unpacking sets the imaginary
-// part of m = 0 to zero), and E and D are the scale factors that sc::parameters chooses for P: the
-// error of a coded value is uniform within the step 2^E / 10^D, and unpacking divides it by (n(n + 1))^P.
+// among the operators that the message can store and with which the field can be coded
+// (docs/laplacian_operator.md explains the formula and the search).
+// - E and D are the scale factors that sc::parameters chooses for P. Degree n has 2n + 1 packed
+//   values with an error: unpacking sets the imaginary part of m = 0 to zero.
+// - An operator can be coded if all factors (n(n + 1))^P and their inverses are normal numbers,
+//   sc::parameters accepts it without an underflow, and different coefficients keep different
+//   scaled values.
+// - The minimum is found if the packed coefficients are not all positive or all negative (every real
+//   field: its imaginary parts of m = 0 are zero). Otherwise the result can be coded, but may be only
+//   a local minimum.
 //
-// The minimum is found if the packed coefficients are not all positive or all negative, which holds
-// for every real field (its imaginary parts of m = 0 are zero). For other fields the result can be
-// coded and is a local minimum of the error.
-//
-// An operator can be coded if all factors (n(n + 1))^P and their inverses are normal numbers, the
-// reference value fits its 32-bit float and the binary scale factor is within -127..127 (no
-// underflow: legacy ecCodes then codes all coefficients as zero).
-//
-// - If all packed coefficients are equal (for example zero) and P = 0 can be coded: 0 (their range
-//   is then zero and they are coded exactly).
-// - If the coefficients are too small for every operator (an underflow with each of them): 0.
-//   sc::parameters then codes them all as zero, as legacy ecCodes.
-// - With bestPrecision, E and D are those of sc::Method::bestPrecision for P, as with sc::parameters.
+// Special cases:
 // - No packed coefficients (JS = J): 0.
+// - All packed coefficients equal (for example zero) and P = 0 can be coded: 0 (coded exactly).
+// - The coefficients are too small for every operator (an underflow with each): 0. sc::parameters
+//   then codes them all as zero, as legacy ecCodes.
 //
-// Throws std::range_error if a coefficient is NaN or infinite or if the coefficients are too large
-// for every operator,
-// std::invalid_argument if the decimal scale factor is out of range.
-// values: (J + 1) * (J + 2) coefficients in ecCodes order; 0 <= JS <= J, 1 <= bitsPerValue <= 63,
-// unitsPerOne >= 1, 0 <= maxUnits < 2^52 (checked by the caller, sc::optimalLaplacianOperator).
+// Throws std::range_error if a coefficient is NaN or infinite, or if no operator can be coded and
+// the coefficients are not too small.
+// The caller (sc::optimalLaplacianOperator) checks the arguments: (J + 1) * (J + 2) values in
+// ecCodes order, 0 <= JS <= J, 1 <= bitsPerValue <= 63, a valid decimal scale factor,
+// unitsPerOne >= 1, 0 <= maxUnits < 2^52.
 int64_t optimalOperatorUnits(const double* values, int32_t truncation, int32_t subTruncation, const OptimalOperatorRequest& request);
 
 }  // namespace sc::detail
