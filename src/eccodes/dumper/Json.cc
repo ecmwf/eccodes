@@ -79,7 +79,11 @@ void Json::dump_values(grib_accessor* a)
     else {
         err = a->unpack_double(&value, &size2);
     }
-    ECCODES_ASSERT(size2 == size);
+    // An invalid message can give fewer values than counted: the others are missing
+    if (size > 1) {
+        for (size_t k = size2; k < size; ++k)
+            values[k] = GRIB_MISSING_DOUBLE;
+    }
     (void)err; /* TODO */
 
     if (begin_ == 0 && empty_ == 0 && isAttribute_ == 0)
@@ -171,7 +175,11 @@ void Json::dump_long(grib_accessor* a, const char* /*comment*/)
     else {
         err = a->unpack_long(&value, &size2);
     }
-    ECCODES_ASSERT(size2 == size);
+    // An invalid message can give fewer values than counted: the others are missing
+    if (size > 1) {
+        for (size_t k = size2; k < size; ++k)
+            values[k] = GRIB_MISSING_LONG;
+    }
 
     if (begin_ == 0 && empty_ == 0 && isAttribute_ == 0)
         fprintf(out_, ",");

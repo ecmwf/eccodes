@@ -167,7 +167,11 @@ void BufrEncodeFortran::dump_values(grib_accessor* a)
     else {
         err = a->unpack_double(&value, &size2);
     }
-    ECCODES_ASSERT(size2 == size);
+    // An invalid message can give fewer values than counted: the others are missing
+    if (size > 1) {
+        for (size_t k = size2; k < size; ++k)
+            values[k] = GRIB_MISSING_DOUBLE;
+    }
 
     empty_ = 0;
 
@@ -260,7 +264,11 @@ void BufrEncodeFortran::dump_values_attribute(grib_accessor* a, const char* pref
     else {
         err = a->unpack_double(&value, &size2);
     }
-    ECCODES_ASSERT(size2 == size);
+    // An invalid message can give fewer values than counted: the others are missing
+    if (size > 1) {
+        for (size_t k = size2; k < size; ++k)
+            values[k] = GRIB_MISSING_DOUBLE;
+    }
 
     empty_ = 0;
 
@@ -374,7 +382,11 @@ void BufrEncodeFortran::dump_long(grib_accessor* a, const char* /*comment*/)
     else {
         err = a->unpack_long(&value, &size2);
     }
-    ECCODES_ASSERT(size2 == size);
+    // An invalid message can give fewer values than counted: the others are missing
+    if (size > 1) {
+        for (size_t k = size2; k < size; ++k)
+            values[k] = GRIB_MISSING_LONG;
+    }
 
     empty_ = 0;
 
@@ -479,7 +491,11 @@ void BufrEncodeFortran::dump_long_attribute(grib_accessor* a, const char* prefix
     else {
         err = a->unpack_long(&value, &size2);
     }
-    ECCODES_ASSERT(size2 == size);
+    // An invalid message can give fewer values than counted: the others are missing
+    if (size > 1) {
+        for (size_t k = size2; k < size; ++k)
+            values[k] = GRIB_MISSING_LONG;
+    }
 
     empty_ = 0;
 
