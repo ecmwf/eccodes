@@ -359,5 +359,12 @@ printf '\377\377\377\377\377\377\377\377\377\377\377\377\377\377\377\377\377\377
 printf '\377\377\377\377\377\377\377\377\377\377\377\377\377\377\3777777' >> $tempIn
 expect_error "expected a replication factor" ${tools_dir}/bufr_dump $tempIn
 
+# ANT-2026-26BLEJMA: BUFR message repeating one key many times
+# ------------------------------------------------------------
+printf 'BUFR\000\000?\004\000\000\026\000\000b\000\000\000\000\000\000\000!\000\007\350\001\001\000\000\000\000\000\027\000\000\001\200\201tE\000\037\002\014\001\014\001\014' > $tempIn
+printf '\001\014\001\014\001\000\000\006\000\377\3777777' >> $tempIn
+printf 'set unpack=1;\nprint "[airTemperature]";\n' > $tempFilt
+expect_error "Number of elements exceeds" ${tools_dir}/codes_bufr_filter $tempFilt $tempIn
+
 # Clean up
 rm -f $tempIn $tempOut $tempText $tempFilt
