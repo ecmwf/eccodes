@@ -29,7 +29,7 @@ constexpr int SUCCESS = 0;
 constexpr int INTERNAL_ERROR = -2;
 constexpr int OUT_OF_RANGE = -65;
 constexpr int ENCODING_ERROR = -14;
-constexpr int FLOAT_OVERFLOW = -1000;  // legacy: assertion in grib_ieee_to_long / grib_ibm_to_long
+constexpr int FLOAT_OVERFLOW = -1000;     // legacy: assertion in grib_ieee_to_long / grib_ibm_to_long
 constexpr int CODE_OUT_OF_RANGE = -1001;  // legacy: undefined conversion of a code < 0 or >= 2^64 (garbage)
 
 // --- Float codes (grib_ieeefloat.cc, grib_ibmfloat.cc); false: overflow or NaN (legacy: assertion or UB) ---
