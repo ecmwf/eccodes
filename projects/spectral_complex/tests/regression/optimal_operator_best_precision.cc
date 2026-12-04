@@ -12,7 +12,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstdio>
-#include <stdexcept>
+#include <exception>
 #include <vector>
 
 #include "spectral_complex/optimal_operator.h"
@@ -44,11 +44,18 @@ double expectedError(const std::vector<double>& v, const sc::Layout& layout, dou
     return p.scaling.binaryScaleFactor * std::log(2.0) - p.scaling.decimalScaleFactor * std::log(10.0) + 0.5 * (top + std::log(sum));
 }
 
+double secondsSince(std::chrono::steady_clock::time_point start)
+{
+    return std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+}
+
 }  // namespace
 
 int main()
 {
-    const auto start = std::chrono::steady_clock::now();
+    // The time of the operators with bestPrecision against the time of those without: the ratio
+    // does not depend on the speed or the load of the machine (a time limit failed on a busy machine)
+    double secondsBest = 0, secondsPlain = 0;
     size_t calls = 0;
     uint64_t seed = 1;
     // A single packed degree (J - JS = 1), two degrees, and many
@@ -64,13 +71,17 @@ int main()
                     const sc::ReferenceFormat ref = coding == sc::OperatorCoding::GRIB1 ? sc::ReferenceFormat::IBM32 : sc::ReferenceFormat::IEEE32;
                     const sc::Method best = sc::Method::bestPrecision(bits).referenceFormat(ref);
                     const sc::Method plain = sc::Method::bits(bits).referenceFormat(ref);
+                    auto start = std::chrono::steady_clock::now();
                     const sc::CodedOperator op = sc::optimalLaplacianOperator(v, layout, best, coding);
+                    secondsBest += secondsSince(start);
                     calls++;
                     const double e = expectedError(v, layout, op.value, best);
                     SC_CHECK(e < HUGE_VAL, "J=%d JS=%d kind=%d bits=%d: the operator %g cannot be coded", layout.truncation, layout.subTruncation, kind, bits,
                              op.value);
                     // Not worse than without the decimal scale factor
+                    start = std::chrono::steady_clock::now();
                     const sc::CodedOperator opPlain = sc::optimalLaplacianOperator(v, layout, plain, coding);
+                    secondsPlain += secondsSince(start);
                     const double ePlain = expectedError(v, layout, opPlain.value, plain);
                     // (to 0.1 %: for a single packed degree all steps are as good, up to the resolution of the operator)
                     SC_CHECK(e <= ePlain + 1e-3, "J=%d JS=%d kind=%d bits=%d: bestPrecision %g has the error %.12g, bits %g has %.12g", layout.truncation,
@@ -79,9 +90,10 @@ int main()
             }
         }
     }
-    const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
-    std::printf("optimal_operator_best_precision: %zu operators in %.2f s\n", calls, seconds);
-    // Before the fix: about 15 s
-    SC_CHECK(seconds < 3.0, "%zu operators took %.1f s", calls, seconds);
+    const double ratio = secondsBest / secondsPlain;
+    std::printf("optimal_operator_best_precision: %zu operators in %.3f s, without bestPrecision %.3f s (%.1f times)\n", calls, secondsBest,
+                secondsPlain, ratio);
+    // Before the fix: about 110 times, after it about 15
+    SC_CHECK(ratio < 40, "%zu operators with bestPrecision took %.1f times the time without", calls, ratio);
     return 0;
 }
