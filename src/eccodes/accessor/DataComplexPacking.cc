@@ -475,6 +475,8 @@ int DataComplexPacking::pack_double(const double* val, size_t* len)
 
     scalsStore.assign(maxv, 0);
     scals = scalsStore.data();
+    if (!scals)
+        return GRIB_INTERNAL_ERROR;  // no degrees
 
     scals[0] = 0;
     for (i = 1; i < maxv; i++)
