@@ -98,6 +98,10 @@ foreach( tool ${test_c_bins} )
                             SOURCES   ${tool}.cc
                             LIBS      eccodes )
 endforeach()
+if( HAVE_ECCODES_THREADS OR HAVE_ECCODES_OMP_THREADS )
+    # codes_oss_scanner_api dump_threads needs a thread-safe library
+    target_compile_definitions( codes_oss_scanner_api PRIVATE ECCODES_OSS_SCANNER_THREADS )
+endif()
 
 
 # Now add each test (shell scripts)
