@@ -17,6 +17,8 @@
 //   codes_oss_scanner_api floats   FILE KEY                  codes_get_float_array
 //   codes_oss_scanner_api message  FILE                      values of a handle created from a message in memory
 //   codes_oss_scanner_api set_spec FILE                      codes_grib_util_set_spec to the same regular_ll grid
+//   codes_oss_scanner_api dump_threads FILE MODE             codes_dump_content of BUFR FILE in 4 threads at once
+//   codes_oss_scanner_api threads_enabled                    exit 0 if ecCodes is built with thread support
 //
 // PRODUCT is grib, bufr, metar or gts. Errors are printed, the exit status is 0 unless the call fails to run.
 
@@ -25,6 +27,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <thread>
 #include <vector>
 
 static ProductKind product_kind(const char* name)
@@ -176,6 +179,35 @@ static int set_spec(const char* path)
     return 0;
 }
 
+static void dump_file(const char* path, const char* mode)
+{
+    for (int pass = 0; pass < 5; ++pass) {
+        FILE* in = fopen(path, "rb");
+        FILE* out = fopen("/dev/null", "w");
+        if (!in || !out) return;
+        int err = 0;
+        codes_handle* h = NULL;
+        while ((h = codes_handle_new_from_file(NULL, in, PRODUCT_BUFR, &err)) != NULL) {
+            codes_set_long(h, "unpack", 1);
+            codes_dump_content(h, out, mode, 0, NULL);
+            codes_handle_delete(h);
+        }
+        fclose(out);
+        fclose(in);
+    }
+}
+
+static int dump_threads(const char* path, const char* mode)
+{
+    std::vector<std::thread> threads;
+    for (int i = 0; i < 4; ++i)
+        threads.emplace_back(dump_file, path, mode);
+    for (auto& t : threads)
+        t.join();
+    printf("dumped in 4 threads\n");
+    return 0;
+}
+
 int main(int argc, char** argv)
 {
     if (argc >= 6 && strcmp(argv[1], "string") == 0)
@@ -188,6 +220,15 @@ int main(int argc, char** argv)
         return message(argv[2]);
     if (argc >= 3 && strcmp(argv[1], "set_spec") == 0)
         return set_spec(argv[2]);
-    fprintf(stderr, "usage: %s string|all_keys|floats|message|set_spec ...\n", argv[0]);
+    if (argc >= 4 && strcmp(argv[1], "dump_threads") == 0)
+        return dump_threads(argv[2], argv[3]);
+    if (argc >= 2 && strcmp(argv[1], "threads_enabled") == 0) {
+#ifdef ECCODES_OSS_SCANNER_THREADS
+        return 0;
+#else
+        return 1;  // ecCodes is not thread-safe: dump_threads would race
+#endif
+    }
+    fprintf(stderr, "usage: %s string|all_keys|floats|message|set_spec|dump_threads|threads_enabled ...\n", argv[0]);
     return 2;
 }

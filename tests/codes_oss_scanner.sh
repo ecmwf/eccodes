@@ -650,5 +650,19 @@ printf '\000\000\000\005\0117777' >> $tempIn
 expect_no_crash ${test_dir}/codes_oss_scanner_api set_spec $tempIn
 grep -q "not re-encoded: Encoding invalid" $tempText
 
+# ANT-2026-FP7IQJMI: codes_dump_content in several threads at once
+# -----------------------------------------------------------------
+printf 'BUFR\000\000?\004\000\000\026\000\000b\000\000\000\000\000\000\000\037\000\007\344\001\001\000\000\000\000\000\011\000\000\001\200\205\020\000\000\024\000DATA ' > $tempOut
+printf 'OF TENANT 07777' >> $tempOut
+for _ in $(seq 200); do cat $tempOut; done > $tempIn
+# Only a library built with thread support is thread-safe
+if ${test_dir}/codes_oss_scanner_api threads_enabled; then
+    for mode in bufr_simple json; do
+        expect_no_crash ${test_dir}/codes_oss_scanner_api dump_threads $tempIn $mode
+        grep -q "dumped in 4 threads" $tempText
+    done
+fi
+
+
 # Clean up
 rm -f $tempIn $tempOut $tempText $tempFilt
