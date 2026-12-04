@@ -92,4 +92,15 @@ grib_check_key_equals $tempLegacy laplacianOperator 1
 grib_check_key_equals $tempLib laplacianOperator 1
 cmp $tempLib $tempLegacy
 
+# The keys describe more data than the message contains (the truncation set to more than the
+# data, before the values are): the missing bytes are decoded as zeros. The legacy code read past
+# the message (heap-buffer-overflow with the address sanitizer, a crash with the thread sanitizer)
+echo 'print "[values%.17g]";' > $tempFilter
+for J in 100 300; do
+    ${tools_dir}/grib_set -s J=$J,K=$J,M=$J $ECCODES_SAMPLES_PATH/sh_ml_grib1.tmpl $tempLib
+    ECCODES_USE_SC=1 ${tools_dir}/grib_filter $tempFilter $tempLib > $tempDumpLib
+    ${tools_dir}/grib_filter $tempFilter $tempLib > $tempDumpLegacy
+    cmp $tempDumpLib $tempDumpLegacy
+done
+
 rm -f $tempLib $tempLegacy $tempDumpLib $tempDumpLegacy $tempFilter $tempFilterZero
