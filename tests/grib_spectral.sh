@@ -267,5 +267,11 @@ set -e
 [ $status -ne 0 ]
 grep -q "Invalid subset truncation: JS=2 is greater than J=1" $tempText
 
+# numberOfValues larger than (J+1)*(J+2): the dumpers must not abort
+# ---------------------------------------------------------------------
+${tools_dir}/grib_set -s numberOfValues=4170 $ECCODES_SAMPLES_PATH/sh_ml_grib2.tmpl $tempGrib
+${tools_dir}/grib_dump -j $tempGrib > $tempText
+${tools_dir}/grib_dump -O $tempGrib > $tempText
+
 # Clean up
 rm -f $tempSimple $tempFilt $tempGrib $tempText
