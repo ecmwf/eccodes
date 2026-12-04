@@ -24,8 +24,9 @@ version 1.0.0 the interface may still change.
 - Triangular truncations (J = K = M), coefficients in ecCodes order: m = 0..J, n = m..J, a real and
   an imaginary part each, `(J + 1) * (J + 2)` values.
 - The laplacian operator of legacy ecCodes: a weighted least squares fit of the row norms, with
-  GRIB-172 (one packed row: P = 1) and ECC-2393 (a very steep spectrum: refit on the real norms,
-  else the largest operator that keeps the scaled coefficients codable).
+  GRIB-172 (one packed row: P = 1), ECC-2381 (fewer than two packed rows above 1e-15, e.g. a
+  zero-padded field: P = 1) and ECC-2393 (a very steep spectrum: refit on the real norms, else the
+  largest operator that keeps the scaled coefficients codable).
 - Unpacked coefficients as IEEE32 or IEEE64 (GRIB2) or IBM32 (GRIB1) floats; packed coefficients
   with 1 to 63 bits per value, IEEE (GRIB2) or IBM (GRIB1) reference values.
 - Two ways to choose the scaling, as in ecCodes:
@@ -91,7 +92,7 @@ floating-point options below.
 The tests compare the library with a frozen copy of the legacy ecCodes code
 (`tests/legacy_reference.h`): the laplacian operator, the float codes, and packing and unpacking
 over a matrix of truncations, sub-truncations, bits per value, formats, decimal scale factors and
-spectra. The regression tests cover ECC-2393, GRIB-172, zero-padded fields, JS = J, the underflow
+spectra. The regression tests cover ECC-2393, GRIB-172, zero-padded fields (ECC-2381), JS = J, the underflow
 and the GRIBEX bug.
 
 `-DSPECTRAL_COMPLEX_BUILD_FUZZERS=ON` (Clang, tests off) builds two libFuzzer fuzzers:
