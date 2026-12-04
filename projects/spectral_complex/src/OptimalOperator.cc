@@ -5,8 +5,9 @@
 //
 // One pass over the coefficients gives the largest and the smallest packed coefficient of each
 // degree n. With them the scaling that sc::parameters chooses for an operator P is computed exactly
-// in O(J) (detail::chooseScaling): the scaled extremes are max(hi(n) s(n)) and min(lo(n) s(n)) with
+// in O(J) (chooseScaling below): the scaled extremes are max(hi(n) s(n)) and min(lo(n) s(n)) with
 // the factors s(n) = (n(n + 1))^P, since a multiplication by a positive factor keeps the order.
+// docs/laplacian_operator.md describes the method.
 //
 // The error to minimise is G(P) = log(step(P)) + log(W(P)) / 2 with step = 2^E / 10^D and
 // W(P) = sum w(n) (n(n + 1))^(-2P). W falls with P, and the step is constant on intervals of P

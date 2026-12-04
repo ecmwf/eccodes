@@ -3,8 +3,9 @@
 
 // usage: sc_bench [--runs N]
 //
-// An overview of the speed of spectral_complex: the laplacian operator (sc::laplacianOperator),
-// packing (sc::parameters with Method::bits and sc::pack) and unpacking to doubles and floats, for
+// An overview of the speed of spectral_complex: the laplacian operators (sc::laplacianOperator, the
+// fit of legacy ecCodes, and sc::optimalLaplacianOperator for GRIB2), packing (sc::parameters with
+// Method::bits and sc::pack) and unpacking to doubles and floats, for
 // synthetic fields T639, T1279 and T2047 (sub-truncation 20, power-law spectrum) with 12, 16 and 24
 // bits per value. For comparison, the frozen copy of the legacy code (tests/legacy_reference.h, which
 // codes bit by bit like legacy ecCodes for widths that are not 8, 16, ... bits). Times: the fastest of
@@ -20,6 +21,7 @@
 #include <vector>
 
 #include "legacy_reference.h"
+#include "spectral_complex/optimal_operator.h"
 #include "spectral_complex/spectral_complex.h"
 #include "test_fields.h"
 
@@ -55,7 +57,7 @@ int main(int argc, char** argv)
             runs = std::atoi(argv[++i]);
     }
     std::printf("spectral_complex %s, fastest of %d runs\n\n", sc::version(), runs);
-    std::printf("| Operation | Truncation | Bits per value | MiB/s | Mvalues/s |\n|---|---|---|---|---|\n");
+    std::printf("| Operation | Truncation | Bits per value | MiB/s | Mvalues/s |\n|:---|:---|---:|---:|---:|\n");
     int failures = 0;
     for (int32_t J : { 639, 1279, 2047 }) {
         const sc::Layout layout{ J, 20 };
@@ -65,6 +67,7 @@ int main(int argc, char** argv)
         row("laplacianOperator", J, 0, n, 8, best(runs, [&] { P = sc::laplacianOperator(v, layout); }));
         P = std::trunc(P * 1e6) / 1e6;  // as GRIB2 stores it
         for (int32_t bpv : { 12, 16, 24 }) {
+            row("optimalLaplacianOperator", J, bpv, n, 8, best(runs, [&] { sc::optimalLaplacianOperator(v, layout, sc::Method::bits(bpv)); }));
             sc::Parameters p;
             std::vector<uint8_t> packed(sc::packedSize(sc::parameters(v, layout, P, sc::Method::bits(bpv))));
             row("pack (parameters + pack)", J, bpv, n, 8, best(runs, [&] {

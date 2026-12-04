@@ -5,61 +5,71 @@ SPDX-License-Identifier: Apache-2.0
 
 # sc_bench results
 
-`sc_bench --runs 7` (see `sc_bench.cc`): synthetic fields T639, T1279 and T2047 with sub-truncation 20
-and a power-law spectrum; the fastest of 7 runs, warm caches, one thread. MiB/s counts the doubles or
+`sc_bench --runs 7` (see [`sc_bench.cc`](sc_bench.cc)): synthetic fields T639, T1279 and T2047 with sub-truncation 20
+and a power-law spectrum; the fastest of 7 runs, warm caches, one thread. `optimalLaplacianOperator`
+is for GRIB2 (millionths). MiB/s counts the doubles or
 floats (8 or 4 bytes per value). "legacy copy" is the frozen copy of the legacy ecCodes code in
-`tests/legacy_reference.h` (one run; it codes bit by bit like legacy ecCodes).
+[`tests/legacy_reference.h`](../tests/legacy_reference.h) (one run; it codes bit by bit like legacy ecCodes).
 
 - Hardware: AMD Ryzen Threadripper PRO 5995WX (Zen 3, AVX2), pinned to one core.
 - Compiler: GCC 16.2.1, Release build with the project flags (`-O3 -march=native`, `-ffp-contract=off`).
 
 | Operation | Truncation | Bits per value | MiB/s | Mvalues/s |
-|---|---|---|---|---|
-| laplacianOperator | T639 | 0 | 45222 | 5927 |
-| pack (parameters + pack) | T639 | 12 | 4651 | 610 |
-| unpack double | T639 | 12 | 8000 | 1049 |
-| unpack float | T639 | 12 | 3294 | 864 |
-| legacy copy: pack | T639 | 12 | 409 | 54 |
-| legacy copy: unpack double | T639 | 12 | 570 | 75 |
-| pack (parameters + pack) | T639 | 16 | 4928 | 646 |
-| unpack double | T639 | 16 | 11701 | 1534 |
-| unpack float | T639 | 16 | 4482 | 1175 |
-| legacy copy: pack | T639 | 16 | 206 | 27 |
-| legacy copy: unpack double | T639 | 16 | 433 | 57 |
-| pack (parameters + pack) | T639 | 24 | 4012 | 526 |
-| unpack double | T639 | 24 | 9190 | 1205 |
-| unpack float | T639 | 24 | 3739 | 980 |
-| legacy copy: pack | T639 | 24 | 124 | 16 |
-| legacy copy: unpack double | T639 | 24 | 296 | 39 |
-| laplacianOperator | T1279 | 0 | 51359 | 6732 |
-| pack (parameters + pack) | T1279 | 12 | 4654 | 610 |
-| unpack double | T1279 | 12 | 7982 | 1046 |
-| unpack float | T1279 | 12 | 3316 | 869 |
-| legacy copy: pack | T1279 | 12 | 408 | 53 |
-| legacy copy: unpack double | T1279 | 12 | 571 | 75 |
-| pack (parameters + pack) | T1279 | 16 | 4990 | 654 |
-| unpack double | T1279 | 16 | 11781 | 1544 |
-| unpack float | T1279 | 16 | 4513 | 1183 |
-| legacy copy: pack | T1279 | 16 | 216 | 28 |
-| legacy copy: unpack double | T1279 | 16 | 433 | 57 |
-| pack (parameters + pack) | T1279 | 24 | 4033 | 529 |
-| unpack double | T1279 | 24 | 9191 | 1205 |
-| unpack float | T1279 | 24 | 3737 | 980 |
-| legacy copy: pack | T1279 | 24 | 127 | 17 |
-| legacy copy: unpack double | T1279 | 24 | 297 | 39 |
-| laplacianOperator | T2047 | 0 | 35750 | 4686 |
-| pack (parameters + pack) | T2047 | 12 | 3355 | 440 |
-| unpack double | T2047 | 12 | 7567 | 992 |
-| unpack float | T2047 | 12 | 1833 | 481 |
-| legacy copy: pack | T2047 | 12 | 410 | 54 |
-| legacy copy: unpack double | T2047 | 12 | 571 | 75 |
-| pack (parameters + pack) | T2047 | 16 | 3531 | 463 |
-| unpack double | T2047 | 16 | 11095 | 1454 |
-| unpack float | T2047 | 16 | 2210 | 579 |
-| legacy copy: pack | T2047 | 16 | 220 | 29 |
-| legacy copy: unpack double | T2047 | 16 | 434 | 57 |
-| pack (parameters + pack) | T2047 | 24 | 3035 | 398 |
-| unpack double | T2047 | 24 | 8364 | 1096 |
-| unpack float | T2047 | 24 | 1934 | 507 |
-| legacy copy: pack | T2047 | 24 | 130 | 17 |
-| legacy copy: unpack double | T2047 | 24 | 297 | 39 |
+|:---|:---|---:|---:|---:|
+| laplacianOperator | T639 | 0 | 45176 | 5921 |
+| optimalLaplacianOperator | T639 | 12 | 2045 | 268 |
+| pack (parameters + pack) | T639 | 12 | 3917 | 513 |
+| unpack double | T639 | 12 | 7974 | 1045 |
+| unpack float | T639 | 12 | 3303 | 866 |
+| legacy copy: pack | T639 | 12 | 399 | 52 |
+| legacy copy: unpack double | T639 | 12 | 527 | 69 |
+| optimalLaplacianOperator | T639 | 16 | 2051 | 269 |
+| pack (parameters + pack) | T639 | 16 | 4128 | 541 |
+| unpack double | T639 | 16 | 11713 | 1535 |
+| unpack float | T639 | 16 | 4494 | 1178 |
+| legacy copy: pack | T639 | 16 | 203 | 27 |
+| legacy copy: unpack double | T639 | 16 | 387 | 51 |
+| optimalLaplacianOperator | T639 | 24 | 1751 | 229 |
+| pack (parameters + pack) | T639 | 24 | 3463 | 454 |
+| unpack double | T639 | 24 | 9160 | 1201 |
+| unpack float | T639 | 24 | 3723 | 976 |
+| legacy copy: pack | T639 | 24 | 122 | 16 |
+| legacy copy: unpack double | T639 | 24 | 281 | 37 |
+| laplacianOperator | T1279 | 0 | 52109 | 6830 |
+| optimalLaplacianOperator | T1279 | 12 | 3063 | 402 |
+| pack (parameters + pack) | T1279 | 12 | 3935 | 516 |
+| unpack double | T1279 | 12 | 7943 | 1041 |
+| unpack float | T1279 | 12 | 3289 | 862 |
+| legacy copy: pack | T1279 | 12 | 408 | 54 |
+| legacy copy: unpack double | T1279 | 12 | 528 | 69 |
+| optimalLaplacianOperator | T1279 | 16 | 3064 | 402 |
+| pack (parameters + pack) | T1279 | 16 | 4119 | 540 |
+| unpack double | T1279 | 16 | 11776 | 1544 |
+| unpack float | T1279 | 16 | 4494 | 1178 |
+| legacy copy: pack | T1279 | 16 | 212 | 28 |
+| legacy copy: unpack double | T1279 | 16 | 389 | 51 |
+| optimalLaplacianOperator | T1279 | 24 | 3520 | 461 |
+| pack (parameters + pack) | T1279 | 24 | 3467 | 454 |
+| unpack double | T1279 | 24 | 9158 | 1200 |
+| unpack float | T1279 | 24 | 3702 | 970 |
+| legacy copy: pack | T1279 | 24 | 125 | 16 |
+| legacy copy: unpack double | T1279 | 24 | 281 | 37 |
+| laplacianOperator | T2047 | 0 | 33252 | 4358 |
+| optimalLaplacianOperator | T2047 | 12 | 4819 | 632 |
+| pack (parameters + pack) | T2047 | 12 | 2989 | 392 |
+| unpack double | T2047 | 12 | 7445 | 976 |
+| unpack float | T2047 | 12 | 1806 | 473 |
+| legacy copy: pack | T2047 | 12 | 406 | 53 |
+| legacy copy: unpack double | T2047 | 12 | 528 | 69 |
+| optimalLaplacianOperator | T2047 | 16 | 4265 | 559 |
+| pack (parameters + pack) | T2047 | 16 | 3112 | 408 |
+| unpack double | T2047 | 16 | 10945 | 1435 |
+| unpack float | T2047 | 16 | 2174 | 570 |
+| legacy copy: pack | T2047 | 16 | 215 | 28 |
+| legacy copy: unpack double | T2047 | 16 | 389 | 51 |
+| optimalLaplacianOperator | T2047 | 24 | 4814 | 631 |
+| pack (parameters + pack) | T2047 | 24 | 2709 | 355 |
+| unpack double | T2047 | 24 | 8381 | 1099 |
+| unpack float | T2047 | 24 | 1919 | 503 |
+| legacy copy: pack | T2047 | 24 | 127 | 17 |
+| legacy copy: unpack double | T2047 | 24 | 281 | 37 |
