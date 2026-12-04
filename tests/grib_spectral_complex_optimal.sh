@@ -89,6 +89,12 @@ set -e
 [ $status -ne 0 ]
 grep -q "ECCODES_SC_OPERATOR" $tempErr
 ECCODES_SC_OPERATOR=best ${tools_dir}/grib_get -p laplacianOperator ${data_dir}/spherical_model_level.grib1 > /dev/null
+echo 'print "[values%.17g]";' > $tempFilter
+for f in spherical_model_level.grib1 spherical_model_level.grib2; do
+    ECCODES_SC_OPERATOR=best ${tools_dir}/grib_filter $tempFilter ${data_dir}/$f > $tempDumpOptimal
+    ECCODES_SC_OPERATOR=legacy ${tools_dir}/grib_filter $tempFilter ${data_dir}/$f > $tempDumpLegacy
+    cmp $tempDumpOptimal $tempDumpLegacy
+done
 
 # 7. Errors: the same exit status in all modes (ECC-246: 64 bits per value cannot be coded)
 for bits in 64 0; do
