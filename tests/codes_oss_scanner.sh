@@ -125,5 +125,11 @@ printf '?}9!?~\204\052?\177d\260?\200\000\000\000\000\000#\005\000\000@\000\0005
 printf '\000\000\001\000\000\000\006\006\377\000\000\000\005\0077777' >> $tempIn
 expect_error "Data section size mismatch" ${tools_dir}/grib_get_data $tempIn
 
+# ANT-2026-BWL4KEDT: BUFR bitmap with an invalid replication factor
+# -----------------------------------------------------------------
+printf 'BUFR\000\000N\004\000\000\026\000\000b\000\000\000\000\000\000\000\044\000\007\350\001\001\000\000\000\000\000!\000\000\001\200\001\001\001\001\001\001\001\001\001\001\001' > $tempIn
+printf '\001\001\001\001\001\244\000B\000\206@\037\002\037\037\000\000\013\000\000\000\000\000\000\000\0007777' >> $tempIn
+expect_error "expected a replication factor" ${tools_dir}/bufr_dump -p $tempIn
+
 # Clean up
 rm -f $tempIn $tempOut $tempText $tempFilt
