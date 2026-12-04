@@ -1916,7 +1916,7 @@ static long fcmonth2days(long date, long months)
 static long request_fields(request* r)
 {
     long cnt = 1;
-    parameter* p = r->params;
+    parameter* p = r ? r->params : NULL;
     while (p) {
         if (p->name[0] != '_') {
             cnt *= count_values(r, p->name);
@@ -3521,6 +3521,8 @@ static void reqcb(const request* r, int count, axis_t* names, char* vals[], void
     /*request **d = (request**)data;*/
 
     int* n = (int*)data;
+    if (!w)
+        return;
 
     w->order = (*n)++;
     for (i = 0; i < count; i++) {
