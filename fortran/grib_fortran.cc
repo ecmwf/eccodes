@@ -1873,7 +1873,7 @@ int grib_f_get_error_string_(int* err, char* buf, int len)
     const char* err_msg = grib_get_error_message(*err);
     const size_t erlen = strlen(err_msg);
     if ((size_t)len < erlen) return GRIB_ARRAY_TOO_SMALL;
-    strncpy(buf, err_msg, (size_t)erlen); /* ECC-1488 */
+    memcpy(buf, err_msg, erlen); /* ECC-1488: a Fortran string, without the terminating NUL */
     return GRIB_SUCCESS;
 }
 
@@ -2348,9 +2348,9 @@ int grib_f_get_real4_array_(int* gid, char* key, float* val, int* size, int len)
     size_t lsize = *size;
     char buf[1024];
     int err = GRIB_SUCCESS;
-    const int single_precision_mode = (h->context->single_precision != 0);
 
     if (!h) return GRIB_INVALID_GRIB;
+    const int single_precision_mode = (h->context->single_precision != 0);
 
     if (single_precision_mode) {
         err = grib_get_float_array(h, cast_char(buf, key, len), val, &lsize);
@@ -2415,9 +2415,9 @@ int grib_f_set_real4_array_(int* gid, char* key, float* val, int* size, int len)
     int err = GRIB_SUCCESS;
     char buf[1024];
     const size_t lsize = *size;
-    const int single_precision_mode = (h->context->single_precision != 0);
 
     if (!h) return GRIB_INVALID_GRIB;
+    const int single_precision_mode = (h->context->single_precision != 0);
 
     if (single_precision_mode) {
         err = grib_set_float_array(h, cast_char(buf, key, len), val, lsize);
