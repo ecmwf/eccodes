@@ -61,5 +61,12 @@ expect_no_crash()
 }
 
 
+# ANT-2026-41R5P5SN: expandedOriginalCodes of an empty expansion
+# --------------------------------------------------------------
+printf 'BUFR\000\0003\004\000\000\026\000\000b\000\000\000\000\001\000\000\034\000\007\344\001\001\000\000\000\000\000\011\000\000\001\200\207\000\000\000\010\000\000\000\000\0007' > $tempIn
+printf '777' >> $tempIn
+result=$(${tools_dir}/bufr_get -p expandedOriginalCodes:s $tempIn)
+[ "$result" = "" ]
+
 # Clean up
 rm -f $tempIn $tempOut $tempText $tempFilt
