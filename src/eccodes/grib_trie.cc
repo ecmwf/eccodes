@@ -361,7 +361,6 @@ void grib_trie_clear(grib_trie* t)
 
 void* grib_trie_insert(grib_trie* t, const char* key, void* data)
 {
-    grib_trie* last = t;
     const char* k = key;
     void* old = NULL;
 
@@ -372,12 +371,14 @@ void* grib_trie_insert(grib_trie* t, const char* key, void* data)
 
     eccodes::sync::LockGuard<eccodes::sync::Mutex> lock(mutex);
 
-    while (*k && t) {
-        last = t;
+    // Follow the key as far as the trie has it; t stays the deepest node found (never NULL)
+    while (*k) {
         DebugCheckBounds((int)*k, key);
-        t = t->next[mapping[(int)*k]];
-        if (t)
-            k++;
+        grib_trie* next = t->next[mapping[(int)*k]];
+        if (!next)
+            break;
+        t = next;
+        k++;
     }
 
     if (*k == 0) {
@@ -385,7 +386,6 @@ void* grib_trie_insert(grib_trie* t, const char* key, void* data)
         t->data = data;
     }
     else {
-        t = last;
         while (*k) {
             int j = 0;
             DebugCheckBounds((int)*k, key);
