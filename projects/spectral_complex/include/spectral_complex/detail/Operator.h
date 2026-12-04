@@ -23,5 +23,7 @@ namespace sc::detail
 //   the scaled coefficients below 1e30
 // - limited to [-9999.9, 9999.9]
 double laplacianOperator(const double* values, int32_t truncation, int32_t subTruncation);
+// The same for float coefficients: the operator of the coefficients converted to double
+double laplacianOperator(const float* values, int32_t truncation, int32_t subTruncation);
 
 }  // namespace sc::detail

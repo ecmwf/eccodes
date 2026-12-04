@@ -79,9 +79,9 @@ double maxOperator(const std::vector<double>& rowNorms, int64_t ismin, int64_t i
     return result;
 }
 
-}  // namespace
-
-double laplacianOperator(const double* values, int32_t truncation, int32_t subTruncation)
+// For double or float coefficients (floats are converted to double: the arithmetic is the same)
+template <typename Value>
+double laplacianOperatorOf(const Value* values, int32_t truncation, int32_t subTruncation)
 {
     const double zeps = 1.0e-15;
     const int64_t ismin = static_cast<int64_t>(subTruncation) + 1;
@@ -106,8 +106,8 @@ double laplacianOperator(const double* values, int32_t truncation, int32_t subTr
         for (int64_t n = m; n <= truncation; n++) {
             index += 2;
             if (n >= subTruncation) {
-                norms[n] = std::max(norms[n], std::fabs(values[index]));
-                norms[n] = std::max(norms[n], std::fabs(values[index + 1]));
+                norms[n] = std::max(norms[n], std::fabs(static_cast<double>(values[index])));
+                norms[n] = std::max(norms[n], std::fabs(static_cast<double>(values[index + 1])));
             }
         }
     }
@@ -115,8 +115,8 @@ double laplacianOperator(const double* values, int32_t truncation, int32_t subTr
     for (int64_t m = subTruncation; m <= truncation; m++) {
         for (int64_t n = m; n <= truncation; n++) {
             index += 2;
-            norms[n] = std::max(norms[n], std::fabs(values[index]));
-            norms[n] = std::max(norms[n], std::fabs(values[index + 1]));
+            norms[n] = std::max(norms[n], std::fabs(static_cast<double>(values[index])));
+            norms[n] = std::max(norms[n], std::fabs(static_cast<double>(values[index + 1])));
         }
     }
 
@@ -144,6 +144,18 @@ double laplacianOperator(const double* values, int32_t truncation, int32_t subTr
     if (p > 9999.9)
         p = 9999.9;
     return p;
+}
+
+}  // namespace
+
+double laplacianOperator(const double* values, int32_t truncation, int32_t subTruncation)
+{
+    return laplacianOperatorOf(values, truncation, subTruncation);
+}
+
+double laplacianOperator(const float* values, int32_t truncation, int32_t subTruncation)
+{
+    return laplacianOperatorOf(values, truncation, subTruncation);
 }
 
 }  // namespace sc::detail

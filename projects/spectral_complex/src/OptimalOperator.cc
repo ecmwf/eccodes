@@ -198,7 +198,9 @@ struct Rows
     bool constant = true;              // all packed coefficients are equal
 };
 
-Rows rowsOf(const double* values, int64_t J, int64_t JS)
+// For double or float coefficients (floats are converted to double)
+template <typename Value>
+Rows rowsOf(const Value* values, int64_t J, int64_t JS)
 {
     Rows r;
     r.count = static_cast<size_t>(J - JS);
@@ -213,7 +215,7 @@ Rows rowsOf(const double* values, int64_t J, int64_t JS)
             n = JS + 1;
         }
         for (size_t j = static_cast<size_t>(n - JS - 1); j < r.count; j++, i += 2) {
-            const double a = values[i], b = values[i + 1];
+            const double a = static_cast<double>(values[i]), b = static_cast<double>(values[i + 1]);
             special |= !isFiniteBits(a) || !isFiniteBits(b);
             r.hi[j] = std::max({ r.hi[j], a, b });
             r.lo[j] = std::min({ r.lo[j], a, b });
@@ -623,9 +625,8 @@ private:
     mutable std::vector<double> factors_;  // the factors of the degrees, of the last coding()
 };
 
-}  // namespace
-
-int64_t optimalOperatorUnits(const double* values, int32_t truncation, int32_t subTruncation, const OptimalOperatorRequest& request)
+template <typename Value>
+int64_t optimalUnitsOf(const Value* values, int32_t truncation, int32_t subTruncation, const OptimalOperatorRequest& request)
 {
     if (subTruncation >= truncation) {
         return 0;  // no packed coefficients
@@ -636,6 +637,18 @@ int64_t optimalOperatorUnits(const double* values, int32_t truncation, int32_t s
         return 0;  // a zero range: coded exactly
     }
     return search.run();
+}
+
+}  // namespace
+
+int64_t optimalOperatorUnits(const double* values, int32_t truncation, int32_t subTruncation, const OptimalOperatorRequest& request)
+{
+    return optimalUnitsOf(values, truncation, subTruncation, request);
+}
+
+int64_t optimalOperatorUnits(const float* values, int32_t truncation, int32_t subTruncation, const OptimalOperatorRequest& request)
+{
+    return optimalUnitsOf(values, truncation, subTruncation, request);
 }
 
 }  // namespace sc::detail

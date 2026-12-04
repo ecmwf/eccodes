@@ -47,6 +47,20 @@ int main()
             }
         }
     }
+    // Float coefficients: the same checks (the floats are converted to double)
+    const uint32_t nanBits32 = 0x7fc00000U, infBits32 = 0x7f800000U, negInfBits32 = 0xff800000U;
+    const std::vector<float> basef(base.begin(), base.end());
+    for (uint32_t special : { nanBits32, infBits32, negInfBits32 }) {
+        float x = 0;
+        std::memcpy(&x, &special, sizeof x);
+        for (size_t at : { size_t{ 202 }, basef.size() - 1 }) {
+            std::vector<float> v(basef);
+            v[at] = x;
+            SC_CHECK(test::throws<std::range_error>([&] { sc::parameters(v, layout, 1.0, sc::Method::bits(16)); }),
+                     "float special 0x%08x at %zu must be rejected", static_cast<unsigned>(special), at);
+            checks++;
+        }
+    }
     std::printf("fast_math_consumer: %zu rejections\n", checks);
     return 0;
 }

@@ -48,9 +48,12 @@ struct CodedOperator
 // - Needs the default rounding mode (to nearest).
 // Throws std::range_error if a coefficient is NaN or infinite or if no operator can be coded,
 // std::invalid_argument for invalid arguments.
-inline CodedOperator optimalLaplacianOperator(const double* values, size_t count, const Layout& layout, const Method& method,
-                                              OperatorCoding coding = OperatorCoding::GRIB2)
+// Value: double or float (the operator of the floats converted to double).
+template <typename Value>
+CodedOperator optimalLaplacianOperator(const Value* values, size_t count, const Layout& layout, const Method& method,
+                                       OperatorCoding coding = OperatorCoding::GRIB2)
 {
+    detail::checkValueType<Value>();
     detail::checkCount("optimalLaplacianOperator", count, valueCount(layout));
     sp::detail::checkRange("bits per value", method.bitsPerValue(), 1, sp::detail::maxEncodingBitsPerValue);
     detail::checkDecimalScaleFactor(method.decimalScaleFactor());
@@ -70,8 +73,9 @@ inline CodedOperator optimalLaplacianOperator(const double* values, size_t count
     return result;
 }
 
-inline CodedOperator optimalLaplacianOperator(const std::vector<double>& values, const Layout& layout, const Method& method,
-                                              OperatorCoding coding = OperatorCoding::GRIB2)
+template <typename Value>
+CodedOperator optimalLaplacianOperator(const std::vector<Value>& values, const Layout& layout, const Method& method,
+                                       OperatorCoding coding = OperatorCoding::GRIB2)
 {
     return optimalLaplacianOperator(values.data(), values.size(), layout, method, coding);
 }

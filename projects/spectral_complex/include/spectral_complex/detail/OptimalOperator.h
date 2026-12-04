@@ -53,5 +53,7 @@ struct OptimalOperatorRequest
 // ecCodes order, 0 <= JS <= J, 1 <= bitsPerValue <= 63, a valid decimal scale factor,
 // unitsPerOne >= 1, 0 <= maxUnits < 2^52.
 int64_t optimalOperatorUnits(const double* values, int32_t truncation, int32_t subTruncation, const OptimalOperatorRequest& request);
+// The same for float coefficients: the operator of the coefficients converted to double
+int64_t optimalOperatorUnits(const float* values, int32_t truncation, int32_t subTruncation, const OptimalOperatorRequest& request);
 
 }  // namespace sc::detail
