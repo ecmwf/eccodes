@@ -24,6 +24,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
+#include <memory>
 #include <stdexcept>
 #include <string>
 #include <type_traits>
@@ -584,8 +585,8 @@ void unpack(const uint8_t* data, size_t size, const Parameters& p, Value* values
     static_assert(std::is_floating_point<Value>::value, "spectral complex packing unpacks floating-point values");
     detail::checkCount("unpack", count, valueCount(p.layout));
     if constexpr (!std::is_same<Value, double>::value) {
-        std::vector<double> d(count);
-        unpack(data, size, p, d.data(), count);
+        const std::unique_ptr<double[]> d(new double[count]);  // not zeroed: every value is written
+        unpack(data, size, p, d.get(), count);
         for (size_t i = 0; i < count; i++)
             values[i] = static_cast<Value>(d[i]);
         return;
