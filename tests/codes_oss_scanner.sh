@@ -452,5 +452,15 @@ echo 'set unpack = 1;' > $tempFilt
 echo 'write "nodir/[stationOrSiteName]_[shipOrMobileLandStationIdentifier]_[icaoLocationIndicator]_[aircraftFlightNumber].bufr";' >> $tempFilt
 expect_error "Unable to open file" ${tools_dir}/bufr_filter $tempFilt $tempIn
 
+# ANT-2026-LMQD80W3: Large GRIB1 message whose sections fill the first read buffer exactly
+# -----------------------------------------------------------------------------------------
+printf 'GRIB\200\000\100\001\000\000\034\000\000\000\000\100' > $tempIn
+head -c 20 /dev/zero >> $tempIn
+printf '\000\177\335' >> $tempIn
+head -c 32730 /dev/zero | tr '\000' 'B' >> $tempIn
+printf 'XXX' >> $tempIn
+expect_error "Invalid message" ${tools_dir}/grib_count $tempIn
+
+
 # Clean up
 rm -f $tempIn $tempOut $tempText $tempFilt
