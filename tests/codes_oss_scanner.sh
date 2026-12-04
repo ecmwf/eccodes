@@ -635,5 +635,12 @@ printf '\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000
 expect_no_crash ${test_dir}/codes_oss_scanner_api floats $tempIn unpackedValues
 grep -q "unpackedValues: 132 values" $tempText
 
+# ANT-2026-44BH3A4U: values of a truncated GRIB1 message in memory
+# ----------------------------------------------------------------
+printf 'GRIB\000\000^\001\000\000\034\200b\221\377\200\013d\000\000\007\002\007\014\000\001\000\000\000\000\000\000\025\000\000\000\000\000 \000\377\000\000\001\000\001\000\000' > $tempIn
+printf '\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\032@\000\000\000\000\000\000\000\000\000\031\000\000\000\001\000\000\000\000\000\000\000\000' >> $tempIn
+expect_no_crash ${test_dir}/codes_oss_scanner_api message $tempIn
+grep -q "values: " $tempText
+
 # Clean up
 rm -f $tempIn $tempOut $tempText $tempFilt
