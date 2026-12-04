@@ -6,36 +6,55 @@ SPDX-License-Identifier: Apache-2.0
 # Changelog
 
 All notable changes to spectral_complex. The version is defined in
-`include/spectral_complex/version.h`. Before version 1.0.0 the interface may still change.
+[`include/spectral_complex/version.h`](include/spectral_complex/version.h). The interface may still change before version 1.0.0.
 
 ## 0.0.1 (unreleased)
 
 First version.
 
-- GRIB spectral complex packing: `sc::laplacianOperator`, `sc::parameters`, `sc::pack`,
-  `sc::unpack`, `sc::Layout`, `sc::Parameters`, `sc::Method`.
-- Unpacked sub-truncation as IEEE32, IEEE64 or IBM32 floats; packed coefficients with 1 to 63 bits
-  per value (simple_packing), IEEE (GRIB2) or IBM (GRIB1) reference values; unpacking to `float`
-  and `double`.
-- The laplacian operator of legacy ecCodes, including GRIB-172 (one packed row), ECC-2381 (fewer than
-  two packed rows above 1e-15, e.g. zero-padded fields) and ECC-2393 (fields with a very steep spectrum).
+### Packing and unpacking
+
+- GRIB spectral complex packing: `sc::parameters`, `sc::pack`, `sc::unpack`, `sc::Layout`,
+  `sc::Parameters`, `sc::Method`.
+- Unpacked coefficients as IEEE32, IEEE64 or IBM32 floats; packed coefficients with 1 to 63 bits per
+  value and an IEEE (GRIB2) or IBM (GRIB1) reference value; unpacking to `float` and `double`.
 - Packed data byte-identical to legacy ecCodes, including the GRIBEX sh bug, the underflow of the
-  binary scale factor and JS = J; decoded values bit-identical in `double` (floats: the doubles converted, as ecCodes).
-- Errors are exceptions where legacy ecCodes failed an assertion or coded garbage (values that cannot
-  be coded, NaN).
+  binary scale factor and JS = J. Decoded values bit-identical.
+- Errors are exceptions where legacy ecCodes fails an assertion or codes garbage. `sc::parameters`
+  rejects:
+  - NaN and infinite coefficients (detected from their bit pattern, also with `-ffast-math` in the
+    including code);
+  - scaled values beyond the range of the reference value or of the binary scale factor (ECC-2393);
+  - a decimal scale factor beyond 16 bits, or with a 10^D that is not a normal number;
+  - an operator whose factors `(n(n+1))^P` or their inverses are not normal numbers;
+  - an operator with which packing or unpacking would overflow or lose precision.
+
+### The laplacian operator
+
+- `sc::laplacianOperator`: the fit of legacy ecCodes, bit-identical, including GRIB-172 (one packed
+  row), ECC-2381 (fewer than two rows above 1e-15, e.g. zero-padded fields) and ECC-2393 (very steep
+  spectra).
+- `sc::optimalLaplacianOperator` (ECC-2393, header
+  [`spectral_complex/optimal_operator.h`](include/spectral_complex/optimal_operator.h)): the
+  operator with the smallest expected error of the packed coefficients, among the operators that the
+  message can store (`sc::OperatorCoding`) and with which the field can be packed and unpacked. It
+  is separate from the rest of the library. Described in
+  [docs/laplacian_operator.md](docs/laplacian_operator.md).
+
+### Build and tests
+
 - Floating-point compiler options `ON` by default (`SPECTRAL_COMPLEX_FP_CONTRACT_OFF`,
-  `SPECTRAL_COMPLEX_NO_FAST_MATH`, `SPECTRAL_COMPLEX_NO_TRAPPING_MATH`).
+  `SPECTRAL_COMPLEX_NO_FAST_MATH`, `SPECTRAL_COMPLEX_NO_TRAPPING_MATH`). Configure checks the
+  floating-point behaviour of the build flags and warns if it is not exact.
+- Tests against a frozen copy of the legacy code, compiled with fixed floating-point options; the
+  optimal operator against brute force over all GRIB1 operators; regression tests.
 - Benchmark `benchmarks/sc_bench` (`SPECTRAL_COMPLEX_BUILD_BENCHMARKS`), libFuzzer fuzzers
   (`SPECTRAL_COMPLEX_BUILD_FUZZERS`), install test.
-- ecCodes: `ECCODES_USE_SC=1` selects the library (`DataComplexPackingNew.cc`).
-- From the attack tests: NaN and infinite coefficients are detected from their bit pattern (also with
-  `-ffast-math` in consumer code); configure checks the floating-point behaviour (also `-ffp-model=fast`,
-  `-fno-honor-nans`, reciprocal and reassociated arithmetic, x87 extended precision) and runs its checks
-  also without a build type; the frozen legacy reference is compiled on its own with fixed
-  floating-point options, so the tests detect a library that lost its protection, and it has no
-  undefined behaviour for NaN or codes out of range.
-- `sc::optimalLaplacianOperator` (ECC-2393, header `spectral_complex/optimal_operator.h`, separate from the
-  legacy algorithm): the laplacian operator with the smallest expected error of the
-  packed coefficients, among the operators that the message can store (`sc::OperatorCoding`) and with which
-  the coefficients can be coded. In ecCodes: `ECCODES_SC_OPERATOR=optimal`.
-- Tested on Linux (GCC, Clang, Intel icx; x86-64, AArch64, s390x) and on Windows with MinGW-w64.
+- Packing and unpacking tested on Linux (GCC, Clang, Intel icx; x86-64, AArch64, s390x) and on
+  Windows with MinGW-w64; the optimal operator on Linux x86-64 with GCC and Clang.
+
+### ecCodes
+
+- `ECCODES_USE_SC=1` selects the library (`DataComplexPackingNew.cc`); the messages are
+  byte-identical to the legacy code, which stays the default.
+- `ECCODES_SC_OPERATOR=optimal` selects the library with the optimal laplacian operator.

@@ -199,5 +199,5 @@ if(SPECTRAL_COMPLEX_INSTALL)
     ${PROJECT_BINARY_DIR}/spectral_complexConfig.cmake
     ${PROJECT_BINARY_DIR}/spectral_complexConfigVersion.cmake
     DESTINATION ${SPECTRAL_COMPLEX_CMAKE_DIR})
-  install(FILES LICENSE CHANGELOG.md README.md DESTINATION ${CMAKE_INSTALL_DOCDIR})
+  install(FILES LICENSE CHANGELOG.md README.md docs/laplacian_operator.md DESTINATION ${CMAKE_INSTALL_DOCDIR})
 endif()

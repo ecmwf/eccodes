@@ -2,9 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 // The new laplacian operator (ECC-2393): the operator with the smallest expected error of the
-// packed coefficients. Separate from the legacy algorithm (spectral_complex.h: sc::laplacianOperator,
-// the fit of legacy ecCodes, and the packing, byte-identical to legacy ecCodes), which does not
-// depend on it.
+// packed coefficients. It is separate from the legacy algorithm (spectral_complex.h: the fit of
+// legacy ecCodes, sc::laplacianOperator, and the packing), which does not depend on it.
 
 #pragma once
 
@@ -37,24 +36,18 @@ struct CodedOperator
 };
 
 // The laplacian operator with the smallest expected error of the packed coefficients (ECC-2393),
-// among the operators that the message can store and with which the coefficients can be coded:
-// sc::parameters(values, layout, result.value, method, ...) does not throw and has no underflow
-// (zeroCodes). Only if the coefficients are too small for every operator, the result is 0 and
-// sc::parameters has an underflow (all coefficients are coded as zero, as legacy ecCodes).
-// The expected squared error is (2^E / 10^D)^2 / 12 * sum w(n) (n(n + 1))^(-2P) over the packed
-// degrees n, with w(n) = 2n + 1 packed values of degree n (without the imaginary part of m = 0, which
-// is unpacked as zero) and the scale factors E and D that sc::parameters chooses for P (see
-// detail/OptimalOperator.h).
-// The minimum is guaranteed for packed coefficients that are not all positive or all negative (every
-// real field: its imaginary parts of m = 0 are zero); else the result is a local minimum.
-// The error is the expected one (a uniform rounding error): for fields with few packed values the
-// measured error of an operator can differ from it, and a neighbouring operator can be better.
-// Needs the default rounding mode (to nearest), as packing: other modes can change the result.
-// Re-packing decoded values: keep the operator of the message. The decoded values lie on its lattice
-// and are coded exactly with it; a recomputed operator re-quantizes them, and computing it again
-// after each pack and unpack can move it by one unit (GRIB2) each time.
-// Throws std::range_error if a coefficient is NaN or infinite or if the coefficients are too large
-// for every operator, std::invalid_argument for invalid arguments.
+// among the operators that the message can store and with which the field can be packed and
+// unpacked. docs/laplacian_operator.md describes the method and its limits.
+// - sc::parameters(values, layout, result.value, method, ...) accepts the result, without an
+//   underflow (zeroCodes). Exception: if the coefficients are too small for every operator, the
+//   result is 0 and sc::parameters codes them all as zero, as legacy ecCodes.
+// - The minimum is guaranteed for a real field (zero imaginary parts of m = 0). If the packed
+//   coefficients are all positive or all negative, the result may be only a local minimum.
+// - To pack decoded values again unchanged, keep the operator of the message instead: any
+//   recomputed operator adds a new rounding error.
+// - Needs the default rounding mode (to nearest).
+// Throws std::range_error if a coefficient is NaN or infinite or if no operator can be coded,
+// std::invalid_argument for invalid arguments.
 inline CodedOperator optimalLaplacianOperator(const double* values, size_t count, const Layout& layout, const Method& method,
                                               OperatorCoding coding = OperatorCoding::GRIB2)
 {
