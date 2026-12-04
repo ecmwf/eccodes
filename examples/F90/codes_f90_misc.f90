@@ -11,8 +11,9 @@ program codes_f90_misc
    use eccodes
    implicit none
 
-   integer :: array_of_error_codes(8), i, code
+   integer :: array_of_error_codes(8), i, code, status
    character(len=64) :: error_message = ''
+   real(kind=4) :: values4(2) = [1.0, 2.0]
 
    call codes_gribex_mode_on()
    call codes_gribex_mode_off()
@@ -27,5 +28,12 @@ program codes_f90_misc
       call codes_get_error_string(code, error_message)
       write (*, *) 'error message: <', adjustl(trim(error_message)), '>'
    end do
+
+   ! An invalid message id is an error, not a crash
+   call codes_set(12345, 'values', values4, status)
+   if (status == CODES_SUCCESS) then
+      write (*, *) 'codes_set of a real(4) array with an invalid id must fail'
+      stop 1
+   end if
 
 end program
