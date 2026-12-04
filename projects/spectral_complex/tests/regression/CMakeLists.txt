@@ -24,6 +24,9 @@ add_test(NAME ${SC_TEST_PREFIX}decimal_scaling_order COMMAND sc_decimal_scaling_
 sc_add_test(operator_limits)
 add_test(NAME ${SC_TEST_PREFIX}operator_limits COMMAND sc_operator_limits)
 
+sc_add_test(optimal_operator_best_precision)
+add_test(NAME ${SC_TEST_PREFIX}optimal_operator_best_precision COMMAND sc_optimal_operator_best_precision)
+
 sc_add_test(grib_172_single_row)
 add_test(NAME ${SC_TEST_PREFIX}grib_172_single_row COMMAND sc_grib_172_single_row)
 
