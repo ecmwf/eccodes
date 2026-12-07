@@ -1,11 +1,15 @@
 .. SPDX-FileCopyrightText: 2005- European Centre for Medium-Range Weather Forecasts (ECMWF)
 .. SPDX-License-Identifier: Apache-2.0
 
-Approach
-========
+Design of the Rust Interface
+============================
 
-This page gives the reasons behind the shape of the interface. How to use it
-is on :doc:`usage`; the C API it calls is on :doc:`../c-api`.
+ecCodes is wrapped as two crates, the `-sys package convention
+<https://doc.rust-lang.org/cargo/reference/build-scripts.html#-sys-packages>`_
+of Rust bindings to a C library. ``eccodes-sys`` is the generated binding
+the build needs; ``eccodes`` is the API applications write against. This
+page gives the reasons behind the shape of that API. How to use it is on
+:doc:`usage`; the C API it calls is on :doc:`../c-api`.
 
 Two Crates
 ----------
