@@ -484,6 +484,14 @@ container = "eccr.ecmwf.int/public-ci-images/ubuntu24.04-gcc13-gfortran13-boost-
 platform = "ubuntu-24.04"
 
 [[trigger-downstream]]
+repo = "ecmwf/plume"
+ref = "develop"
+
+[[trigger-downstream]]
+repo = "ecmwf/hermes-server"
+ref = "develop"
+
+[[trigger-downstream]]
 repo = "ecmwf/metkit"
 ref = "develop"
 
