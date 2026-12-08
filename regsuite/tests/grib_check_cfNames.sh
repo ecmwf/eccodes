@@ -257,7 +257,7 @@ ${tools_dir}/grib_set -s discipline=192,parameterCategory=128,parameterNumber=15
 ${tools_dir}/grib_set -s discipline=192,parameterCategory=128,parameterNumber=164 $sample2 $temp; check $temp 'cloud_area_fraction'
 ${tools_dir}/grib_set -s discipline=192,parameterCategory=128,parameterNumber=174 $sample2 $temp; check $temp 'surface_albedo'
 ${tools_dir}/grib_set -s discipline=192,parameterCategory=128,parameterNumber=182 $sample2 $temp; check $temp 'lwe_thickness_of_water_evaporation_amount'
-${tools_dir}/grib_set -s discipline=192,parameterCategory=128,parameterNumber=185 $sample2 $temp; check $temp 'convective_cloud_area_fraction'
+# ECC-2358: 192/128/185 (paramId 185) is a legacy encoding without cfName
 ${tools_dir}/grib_set -s discipline=192,parameterCategory=128,parameterNumber=238 $sample2 $temp; check $temp 'temperature_in_surface_snow'
 ${tools_dir}/grib_set -s discipline=192,parameterCategory=151,parameterNumber=163 $sample2 $temp; check $temp 'depth_of_isosurface_of_sea_water_potential_temperature'
 ${tools_dir}/grib_set -s discipline=192,parameterCategory=151,parameterNumber=147 $sample2 $temp; check $temp 'ocean_barotropic_streamfunction'
