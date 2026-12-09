@@ -62,17 +62,17 @@ static grib_runtime_options global_options = {
     0,     /* name_space */
     0,     /* print_number */
     1,     /* print_statistics */
-    { 0 }, /* grib_values requested_print_keys[MAX_KEYS] */
+    {},    /* grib_values requested_print_keys[MAX_KEYS] */
     0,     /* requested_print_keys_count */
-    { 0 }, /* grib_values print_keys[MAX_KEYS] */
+    {},    /* grib_values print_keys[MAX_KEYS] */
     0,     /* print_keys_count  */
     0,     /* strict            */
     0,     /* multi_support     */
     0,     /* set_values_count  */
-    { 0 }, /* grib_values set_values[MAX_KEYS] */
-    { 0 }, /* grib_values constraints[MAX_KEYS] */
+    {},    /* grib_values set_values[MAX_KEYS] */
+    {},    /* grib_values constraints[MAX_KEYS] */
     0,     /* constraints_count */
-    { 0 }, /* grib_values compare[MAX_KEYS] */
+    {},    /* grib_values compare[MAX_KEYS] */
     0,     /* compare_count */
     0,     /* handle_count      */
     0,     /* filter_handle_count */
@@ -115,7 +115,7 @@ static grib_runtime_options global_options = {
     0,     /* mode  */
     0,     /* headers_only  */
     0,     /* skip_all  */
-    { 0 }, /* grib_values tolerance[MAX_KEYS] */
+    {},    /* grib_values tolerance[MAX_KEYS] */
     0,     /* infile_offset */
     0      /* JSON output */
 };
