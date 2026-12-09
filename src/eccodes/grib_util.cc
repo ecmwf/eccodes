@@ -1026,7 +1026,7 @@ static int get_grib_sample_name(long editionNumber,
 int grib_set_from_grid_spec(grib_handle* h, const grib_util_grid_spec* spec, const grib_util_packing_spec* packing_spec)
 {
     int err = 0;
-    grib_values values[1024] = { 0 };
+    grib_values values[1024] = {};
     const grib_context* c = grib_context_get_default();
     const char* grid_type = NULL;
     char input_grid_type[100];
@@ -1485,7 +1485,7 @@ static grib_handle* grib_util_set_spec_(grib_handle* h,
                                         size_t data_values_count,
                                         int* err)
 {
-    grib_values values[1024] = { 0 };
+    grib_values values[1024] = {};
     const grib_context* c = grib_context_get_default();
     grib_handle* h_out = NULL;
     grib_handle* h_sample = NULL;

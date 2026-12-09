@@ -449,7 +449,7 @@ static int grib_concept_apply(grib_accessor* a, const char* name)
     int err = 0;
     int count = 0;
     grib_concept_condition* e = NULL;
-    grib_values values[1024] = { 0 };  // key/value pair array
+    grib_values values[1024] = {};  // key/value pair array
     grib_sarray* sa = NULL;
     grib_concept_value* c = NULL;
     grib_concept_value* concepts = action_concept_get_concept(a);
