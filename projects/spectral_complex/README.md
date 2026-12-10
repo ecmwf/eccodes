@@ -99,7 +99,8 @@ ctest --test-dir build
 - **CMake targets:** `spectral_complex::spectral_complex` and `spectral_complex::headers`.
 - **Options:** `SPECTRAL_COMPLEX_BUILD_TESTS`, `SPECTRAL_COMPLEX_BUILD_BENCHMARKS`,
   `SPECTRAL_COMPLEX_BUILD_FUZZERS` (Clang), `SPECTRAL_COMPLEX_INSTALL`,
-  `SPECTRAL_COMPLEX_NATIVE_ARCH` (`-march=native`, default on) and the floating-point options below.
+  `SPECTRAL_COMPLEX_NATIVE_ARCH` (`-march=native`, default off: the binaries would run only on CPUs
+  like the build machine) and the floating-point options below.
 - **Tests:**
   - Against a frozen copy of the legacy ecCodes code
     ([`tests/legacy_reference.h`](tests/legacy_reference.h)): the fitted
