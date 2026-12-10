@@ -10,9 +10,9 @@
 
 . ./include.ctest.sh
 
-# Single elements of spectral complex fields, with the legacy code and with the spectral_complex library
+# Single elements of spectral complex fields, with the legacy code and with the ecpack_spectral_complex library
 files="${data_dir}/spectral_complex.grib1 ${data_dir}/spherical_model_level.grib1 ${data_dir}/spherical_model_level.grib2
        ${data_dir}/spherical_pressure_level.grib1 ${data_dir}/spherical_pressure_level.grib2"
 
-ECCODES_USE_SC=0 $EXEC ${test_dir}/grib_spectral_complex_element $files
-ECCODES_USE_SC=1 $EXEC ${test_dir}/grib_spectral_complex_element $files
+ECCODES_USE_ECPACK_SPECTRAL_COMPLEX=0 $EXEC ${test_dir}/grib_spectral_complex_element $files
+ECCODES_USE_ECPACK_SPECTRAL_COMPLEX=1 $EXEC ${test_dir}/grib_spectral_complex_element $files

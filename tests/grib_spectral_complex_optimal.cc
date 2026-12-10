@@ -9,7 +9,7 @@
  */
 
 /*
- * Spectral complex packing with the laplacian operator of ECCODES_SC_OPERATOR (legacy or optimal):
+ * Spectral complex packing with the laplacian operator of ECCODES_ECPACK_SPECTRAL_COMPLEX_OPERATOR (legacy or optimal):
  *   grib_spectral_complex_optimal file...
  * 1. Every message of the files is packed again with several bits per value, the best-precision
  *    scaling and in the other edition: every packed coefficient must be decoded within one

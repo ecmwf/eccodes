@@ -13,7 +13,7 @@
  * Description: codes_set_float_array must behave exactly like codes_set_double_array with
  *              d[i] = (double)v[i]: the same return codes and a byte-identical message, for
  *              every packing (the environment selects the implementations: ECCODES_USE_ECPACK_SIMPLE,
- *              ECCODES_USE_ECPACK_CCSDS, ECCODES_USE_SC and ECCODES_SC_OPERATOR, one program run per mode). The values read back as floats
+ *              ECCODES_USE_ECPACK_CCSDS, ECCODES_USE_ECPACK_SPECTRAL_COMPLEX and ECCODES_ECPACK_SPECTRAL_COMPLEX_OPERATOR, one program run per mode). The values read back as floats
  *              must be the same after both sets. Also grib_set_force_float_array against
  *              grib_set_force_double_array on the READ-ONLY key codedValues, GRIB_NOT_FOUND for
  *              an unknown key and GRIB_READ_ONLY for codedValues. For spectral complex packing,
@@ -204,7 +204,7 @@ static void errorCases(codes_handle* h, const char* file)
 }
 
 /* Spectral complex packing: codes_get_float_array returns the doubles of codes_get_double_array
-   converted to float (the legacy code and the spectral_complex library) */
+   converted to float (the legacy code and the ecpack_spectral_complex library) */
 static void getBothWays(codes_handle* h, const char* file)
 {
     char packingType[64] = { 0 };

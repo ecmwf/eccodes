@@ -36,7 +36,7 @@ int DataG2ComplexPacking::pack_double(const double* val, size_t* len)
 
 int DataG2ComplexPacking::pack_float(const float* val, size_t* len)
 {
-    // Floats are packed by the spectral_complex library only: the legacy code packs doubles
+    // Floats are packed by the ecpack_spectral_complex library only: the legacy code packs doubles
     if (!use_new_spectral_complex())
         return pack_float_as_double(val, len);
     return pack(val, len);

@@ -10,9 +10,9 @@
 
 . ./include.ctest.sh
 
-# The expected operators are those of the legacy fit (not of ECCODES_SC_OPERATOR=optimal)
-ECCODES_SC_OPERATOR=legacy
-export ECCODES_SC_OPERATOR
+# The expected operators are those of the legacy fit (not of ECCODES_ECPACK_SPECTRAL_COMPLEX_OPERATOR=optimal)
+ECCODES_ECPACK_SPECTRAL_COMPLEX_OPERATOR=legacy
+export ECCODES_ECPACK_SPECTRAL_COMPLEX_OPERATOR
 
 # Test the Laplacian operator used in spectral complex packing and the associated keys:
 #   laplacianOperator, laplacianOperatorIsSet, computeLaplacianOperator, truncateLaplacian,

@@ -8,20 +8,20 @@
  * virtue of its status as an intergovernmental organisation nor does it submit to any jurisdiction.
  */
 
-// Spectral complex packing with the spectral_complex library (packages/spectral_complex), selected
-// with ECCODES_USE_SC=1. The keys are handled as in the legacy code (DataComplexPacking.cc); the
+// Spectral complex packing with the ecpack_spectral_complex library (packages/ecpack_spectral_complex), selected
+// with ECCODES_USE_ECPACK_SPECTRAL_COMPLEX=1. The keys are handled as in the legacy code (DataComplexPacking.cc); the
 // library packs and unpacks the coefficients, byte-identical to the legacy code.
 // Doubles and floats (codes_set_float_array, codes_get_float_array) go to the library as they are:
 // packed floats give the message of the floats converted to double, and unpacked floats are the
 // unpacked doubles converted.
 //
-// ECCODES_SC_OPERATOR: how the laplacian operator is computed when packing (if the message does not
+// ECCODES_ECPACK_SPECTRAL_COMPLEX_OPERATOR: how the laplacian operator is computed when packing (if the message does not
 // keep its operator, e.g. in GRIBEX mode, and the field has no fixed operator, ECC-2366):
-// - legacy (the default, also when unset or empty): the fit of legacy ecCodes (sc::laplacianOperator),
+// - legacy (the default, also when unset or empty): the fit of legacy ecCodes (ecpack::spectral_complex::laplacianOperator),
 //   byte-identical messages;
 // - optimal: the operator with the smallest expected error of the packed coefficients among the
-//   operators that the message can store (sc::optimalLaplacianOperator, ECC-2393). It selects the
-//   library (ECCODES_USE_SC is not needed).
+//   operators that the message can store (ecpack::spectral_complex::optimalLaplacianOperator, ECC-2393). It selects the
+//   library (ECCODES_USE_ECPACK_SPECTRAL_COMPLEX is not needed).
 // Another value: encoding fails (GRIB_INVALID_ARGUMENT), decoding is not affected. Read once per process.
 
 #include "DataComplexPacking.h"
@@ -30,8 +30,8 @@
 #include <stdexcept>
 #include <vector>
 
-#include "spectral_complex/optimal_operator.h"
-#include "spectral_complex/spectral_complex.h"
+#include "ecpack/spectral_complex/optimal_operator.h"
+#include "ecpack/spectral_complex.h"
 
 namespace eccodes::accessor
 {
@@ -39,7 +39,7 @@ namespace eccodes::accessor
 namespace
 {
 
-// ECCODES_SC_OPERATOR (see above)
+// ECCODES_ECPACK_SPECTRAL_COMPLEX_OPERATOR (see above)
 enum class OperatorSetting
 {
     Legacy,
@@ -50,7 +50,7 @@ enum class OperatorSetting
 OperatorSetting operator_setting()
 {
     static const OperatorSetting setting = [] {
-        const char* env = getenv("ECCODES_SC_OPERATOR");
+        const char* env = getenv("ECCODES_ECPACK_SPECTRAL_COMPLEX_OPERATOR");
         if (env == nullptr || env[0] == '\0' || strcmp(env, "legacy") == 0)
             return OperatorSetting::Legacy;
         if (strcmp(env, "optimal") == 0)
@@ -65,24 +65,24 @@ OperatorSetting operator_setting()
 bool DataComplexPacking::use_new_spectral_complex()
 {
     static const bool useNew = [] {
-        const char* env = getenv("ECCODES_USE_SC");
+        const char* env = getenv("ECCODES_USE_ECPACK_SPECTRAL_COMPLEX");
         return (env != nullptr && env[0] != '\0' && strcmp(env, "0") != 0) || operator_setting() != OperatorSetting::Legacy;
     }();
     return useNew;
 }
 
 // The unpacked format of the key ieee_floats: 0 IBM32 (GRIB1), 1 IEEE32, 2 IEEE64
-static bool unpacked_format(long ieee_floats, sc::UnpackedFormat* format)
+static bool unpacked_format(long ieee_floats, ecpack::spectral_complex::UnpackedFormat* format)
 {
     switch (ieee_floats) {
         case 0:
-            *format = sc::UnpackedFormat::IBM32;
+            *format = ecpack::spectral_complex::UnpackedFormat::IBM32;
             return true;
         case 1:
-            *format = sc::UnpackedFormat::IEEE32;
+            *format = ecpack::spectral_complex::UnpackedFormat::IEEE32;
             return true;
         case 2:
-            *format = sc::UnpackedFormat::IEEE64;
+            *format = ecpack::spectral_complex::UnpackedFormat::IEEE64;
             return true;
         default:
             return false;
@@ -139,7 +139,7 @@ int DataComplexPacking::pack_new(const T* val, size_t* len)
 
     dirty_ = 1;
 
-    sc::UnpackedFormat format;
+    ecpack::spectral_complex::UnpackedFormat format;
     if (!unpacked_format(ieee_floats, &format))
         return GRIB_NOT_IMPLEMENTED;
 
@@ -150,8 +150,8 @@ int DataComplexPacking::pack_new(const T* val, size_t* len)
     }
 
     if (operator_setting() == OperatorSetting::Invalid) {
-        grib_context_log(context_, GRIB_LOG_ERROR, "%s: invalid value '%s' of ECCODES_SC_OPERATOR (legacy or optimal)", accessor_type().c_str(),
-                         getenv("ECCODES_SC_OPERATOR"));
+        grib_context_log(context_, GRIB_LOG_ERROR, "%s: invalid value '%s' of ECCODES_ECPACK_SPECTRAL_COMPLEX_OPERATOR (legacy or optimal)", accessor_type().c_str(),
+                         getenv("ECCODES_ECPACK_SPECTRAL_COMPLEX_OPERATOR"));
         return GRIB_INVALID_ARGUMENT;
     }
 
@@ -185,8 +185,8 @@ int DataComplexPacking::pack_new(const T* val, size_t* len)
             return ret;
     }
 
-    sc::Parameters p;
-    p.layout = sc::Layout{ static_cast<int32_t>(pen_j), static_cast<int32_t>(sub_j) };
+    ecpack::spectral_complex::Parameters p;
+    p.layout = ecpack::spectral_complex::Layout{ static_cast<int32_t>(pen_j), static_cast<int32_t>(sub_j) };
     p.unpackedFormat = format;
     p.gribexShBug = GRIBEX_sh_bug_present != 0;
 
@@ -196,8 +196,8 @@ int DataComplexPacking::pack_new(const T* val, size_t* len)
             // Everything unpacked
             p.scaling.decimalScaleFactor = static_cast<int32_t>(decimal_scale_factor);
             p.scaling.bitsPerValue = static_cast<int32_t>(bits_per_value);
-            buf.resize(sc::packedSize(p));
-            sc::pack(val, *len, p, buf.data(), buf.size());
+            buf.resize(ecpack::spectral_complex::packedSize(p));
+            ecpack::spectral_complex::pack(val, *len, p, buf.data(), buf.size());
 
             // ECC-2328: reset unused keys to default values
             if ((ret = grib_set_long_internal(gh, decimal_scale_factor_, 0)) != GRIB_SUCCESS)
@@ -213,11 +213,11 @@ int DataComplexPacking::pack_new(const T* val, size_t* len)
             return GRIB_SUCCESS;
         }
 
-        const sc::ReferenceFormat ref = ieee_floats == 0 ? sc::ReferenceFormat::IBM32 : sc::ReferenceFormat::IEEE32;
-        const sc::Method method = (optimize_scaling_factor ? sc::Method::bestPrecision(static_cast<int32_t>(bits_per_value))
-                                                           : sc::Method::bits(static_cast<int32_t>(bits_per_value),
-                                                                              static_cast<int32_t>(decimal_scale_factor)))
-                                      .referenceFormat(ref);
+        const ecpack::spectral_complex::ReferenceFormat ref = ieee_floats == 0 ? ecpack::spectral_complex::ReferenceFormat::IBM32 : ecpack::spectral_complex::ReferenceFormat::IEEE32;
+        const ecpack::spectral_complex::Method method = (optimize_scaling_factor ? ecpack::spectral_complex::Method::bestPrecision(static_cast<int32_t>(bits_per_value))
+                                                                                 : ecpack::spectral_complex::Method::bits(static_cast<int32_t>(bits_per_value),
+                                                                                                                          static_cast<int32_t>(decimal_scale_factor)))
+                                                            .referenceFormat(ref);
 
         if (!laplacianOperatorIsSet) {
             // Some fields use a fixed laplacian operator instead of a fitted one (ECC-2366)
@@ -230,22 +230,22 @@ int DataComplexPacking::pack_new(const T* val, size_t* len)
                 long edition = 0;
                 if ((ret = grib_get_long_internal(gh, "edition", &edition)) != GRIB_SUCCESS)
                     return ret;
-                const sc::OperatorCoding coding = edition == 1 ? sc::OperatorCoding::GRIB1 : sc::OperatorCoding::GRIB2;
-                const sc::CodedOperator op = sc::optimalLaplacianOperator(val, *len, p.layout, method, coding);
-                if ((ret = set_coded_operator(op.units, op.value, coding == sc::OperatorCoding::GRIB1 ? 1000.0 : 1000000.0)) != GRIB_SUCCESS)
+                const ecpack::spectral_complex::OperatorCoding coding = edition == 1 ? ecpack::spectral_complex::OperatorCoding::GRIB1 : ecpack::spectral_complex::OperatorCoding::GRIB2;
+                const ecpack::spectral_complex::CodedOperator op = ecpack::spectral_complex::optimalLaplacianOperator(val, *len, p.layout, method, coding);
+                if ((ret = set_coded_operator(op.units, op.value, coding == ecpack::spectral_complex::OperatorCoding::GRIB1 ? 1000.0 : 1000000.0)) != GRIB_SUCCESS)
                     return ret;
             }
             else {
-                laplacianOperator = sc::laplacianOperator(val, *len, p.layout);
+                laplacianOperator = ecpack::spectral_complex::laplacianOperator(val, *len, p.layout);
                 if ((ret = grib_set_double_internal(gh, laplacianOperator_, laplacianOperator)) != GRIB_SUCCESS)
                     return ret;
             }
             grib_get_double_internal(gh, laplacianOperator_, &laplacianOperator);  // as the message stores it
         }
 
-        p = sc::parameters(val, *len, p.layout, laplacianOperator, method, format, p.gribexShBug);
-        buf.resize(sc::packedSize(p));
-        sc::pack(val, *len, p, buf.data(), buf.size());
+        p = ecpack::spectral_complex::parameters(val, *len, p.layout, laplacianOperator, method, format, p.gribexShBug);
+        buf.resize(ecpack::spectral_complex::packedSize(p));
+        ecpack::spectral_complex::pack(val, *len, p, buf.data(), buf.size());
     }
     catch (const std::range_error& e) {
         grib_context_log(context_, GRIB_LOG_ERROR, "%s: %s", accessor_type().c_str(), e.what());
@@ -261,8 +261,8 @@ int DataComplexPacking::pack_new(const T* val, size_t* len)
     }
 
     // The legacy code stores whole bytes only: the bits of a partial last byte are dropped
-    const size_t unpacked = sc::unpackedCount(p.layout) * (format == sc::UnpackedFormat::IEEE64 ? 8 : 4);
-    const size_t buflen = unpacked + sc::packedCount(p.layout) * static_cast<size_t>(bits_per_value) / 8;
+    const size_t unpacked = ecpack::spectral_complex::unpackedCount(p.layout) * (format == ecpack::spectral_complex::UnpackedFormat::IEEE64 ? 8 : 4);
+    const size_t buflen = unpacked + ecpack::spectral_complex::packedCount(p.layout) * static_cast<size_t>(bits_per_value) / 8;
 
     if ((ret = grib_set_double_internal(gh, reference_value_, p.scaling.referenceValue)) != GRIB_SUCCESS)
         return ret;
@@ -354,7 +354,7 @@ int DataComplexPacking::unpack_new(T* val, size_t* len)
 
     dirty_ = 0;
 
-    sc::UnpackedFormat format;
+    ecpack::spectral_complex::UnpackedFormat format;
     if (!unpacked_format(ieee_floats, &format))
         return GRIB_NOT_IMPLEMENTED;
 
@@ -364,8 +364,8 @@ int DataComplexPacking::unpack_new(T* val, size_t* len)
     }
 
     try {
-        sc::Parameters p;
-        p.layout = sc::Layout{ static_cast<int32_t>(pen_j), static_cast<int32_t>(sub_j) };
+        ecpack::spectral_complex::Parameters p;
+        p.layout = ecpack::spectral_complex::Layout{ static_cast<int32_t>(pen_j), static_cast<int32_t>(sub_j) };
         p.laplacianOperator = laplacianOperator;
         p.scaling.referenceValue = reference_value;
         p.scaling.binaryScaleFactor = static_cast<int32_t>(binary_scale_factor);
@@ -374,7 +374,7 @@ int DataComplexPacking::unpack_new(T* val, size_t* len)
         p.unpackedFormat = format;
         p.gribexShBug = GRIBEX_sh_bug_present != 0;
 
-        const size_t count = sc::valueCount(p.layout);
+        const size_t count = ecpack::spectral_complex::valueCount(p.layout);
         if (*len < count) {
             grib_context_log(context_, GRIB_LOG_ERROR, "%s::%s: Invalid values *len=%zu and count=%zu.",
                              accessor_type().c_str(), __func__, *len, count);
@@ -384,9 +384,9 @@ int DataComplexPacking::unpack_new(T* val, size_t* len)
         // pack_new): the decoder may read into the following bytes of the message
         const unsigned char* data = gh->buffer->data + byte_offset();
         const size_t available = gh->buffer->ulength - byte_offset();
-        const size_t needed = sc::packedSize(p);
+        const size_t needed = ecpack::spectral_complex::packedSize(p);
         if (available >= needed) {
-            sc::unpack(data, available, p, val, count);
+            ecpack::spectral_complex::unpack(data, available, p, val, count);
         }
         else {
             // The keys describe more data than the message contains, e.g. after the truncation was
@@ -396,7 +396,7 @@ int DataComplexPacking::unpack_new(T* val, size_t* len)
                              accessor_type().c_str(), __func__, available, needed);
             std::vector<uint8_t> padded(needed, 0);
             std::memcpy(padded.data(), data, available);
-            sc::unpack(padded.data(), padded.size(), p, val, count);
+            ecpack::spectral_complex::unpack(padded.data(), padded.size(), p, val, count);
         }
         *len = count;
     }
