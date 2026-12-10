@@ -281,10 +281,30 @@ int BufrDataElement::unpack_long(long* val, size_t* len)
     return ret;
 }
 
-int BufrDataElement::unpack_double(double* val, size_t* len)
+// Values are stored as double. Conversion to the client's precision, value by value
+// (no intermediate double array). Missing: GRIB_MISSING_DOUBLE <-> GRIB_MISSING_FLOAT.
+static inline int bufr_value_to(double d, double* out)
 {
-    int ret = GRIB_SUCCESS;
-    long count = 0, i = 0;
+    *out = d;
+    return GRIB_SUCCESS;
+}
+static inline int bufr_value_to(double d, float* out)
+{
+    return codes_double_to_float(d, out);
+}
+static inline double bufr_value_from(double v)
+{
+    return v;
+}
+static inline double bufr_value_from(float v)
+{
+    return codes_float_to_double(v);
+}
+
+template <typename T>
+int BufrDataElement::unpack(T* val, size_t* len)
+{
+    long count = 0;
 
     value_count(&count);
 
@@ -292,50 +312,78 @@ int BufrDataElement::unpack_double(double* val, size_t* len)
         return GRIB_ARRAY_TOO_SMALL;
 
     if (compressedData_) {
-        for (i = 0; i < count; i++) {
-            DEBUG_ASSERT(index_ < numericValues_->n);
+        DEBUG_ASSERT(index_ < numericValues_->n);
+        const double* v = numericValues_->v[index_]->v;
+        for (long i = 0; i < count; i++) {
             DEBUG_ASSERT(i < numericValues_->v[index_]->n);
-            val[i] = numericValues_->v[index_]->v[i];
+            if (bufr_value_to(v[i], &val[i]) != GRIB_SUCCESS) {
+                grib_context_log(context_, GRIB_LOG_ERROR, "Key '%s': Value %g cannot be represented as a float", name_, v[i]);
+                return GRIB_OUT_OF_RANGE;
+            }
         }
         *len = count;
     }
     else {
         DEBUG_ASSERT(subsetNumber_ < numericValues_->n);
         DEBUG_ASSERT(index_ < numericValues_->v[subsetNumber_]->n);
-        val[0] = numericValues_->v[subsetNumber_]->v[index_];
+        const double d = numericValues_->v[subsetNumber_]->v[index_];
+        if (bufr_value_to(d, &val[0]) != GRIB_SUCCESS) {
+            grib_context_log(context_, GRIB_LOG_ERROR, "Key '%s': Value %g cannot be represented as a float", name_, d);
+            return GRIB_OUT_OF_RANGE;
+        }
         *len = 1;
     }
 
-    return ret;
+    return GRIB_SUCCESS;
 }
 
-int BufrDataElement::pack_double(const double* val, size_t* len)
+int BufrDataElement::unpack_double(double* val, size_t* len)
 {
-    int ret = GRIB_SUCCESS;
-    size_t count = 1, i = 0;
+    return unpack<double>(val, len);
+}
+
+int BufrDataElement::unpack_float(float* val, size_t* len)
+{
+    return unpack<float>(val, len);
+}
+
+template <typename T>
+int BufrDataElement::pack(const T* val, size_t* len)
+{
+    size_t count = 1;
     grib_context* c = context_;
 
     if (compressedData_) {
         count = *len;
         if (count != 1 && count != (size_t)numberOfSubsets_) {
-            grib_context_log(c, GRIB_LOG_ERROR, "Number of values mismatch for '%s': %ld doubles provided but expected %ld (=number of subsets)",
+            grib_context_log(c, GRIB_LOG_ERROR, "Number of values mismatch for '%s': %zu values provided but expected %ld (=number of subsets)",
                              descriptors_->v[elementsDescriptorsIndex_->v[0]->v[index_]]->shortName, count, numberOfSubsets_);
             return GRIB_ARRAY_TOO_SMALL;
         }
         grib_darray_delete(numericValues_->v[index_]);
         numericValues_->v[index_] = grib_darray_new(count, 1);
 
-        for (i = 0; i < count; i++)
-            grib_darray_push(numericValues_->v[index_], val[i]);
+        for (size_t i = 0; i < count; i++)
+            grib_darray_push(numericValues_->v[index_], bufr_value_from(val[i]));
 
         *len = count;
     }
     else {
-        numericValues_->v[subsetNumber_]->v[index_] = val[0];
+        numericValues_->v[subsetNumber_]->v[index_] = bufr_value_from(val[0]);
         *len = 1;
     }
 
-    return ret;
+    return GRIB_SUCCESS;
+}
+
+int BufrDataElement::pack_double(const double* val, size_t* len)
+{
+    return pack<double>(val, len);
+}
+
+int BufrDataElement::pack_float(const float* val, size_t* len)
+{
+    return pack<float>(val, len);
 }
 
 int BufrDataElement::pack_long(const long* val, size_t* len)
@@ -393,10 +441,10 @@ int BufrDataElement::value_count(long* count)
     return ret;
 }
 
-int BufrDataElement::unpack_double_element(size_t idx, double* val)
+template <typename T>
+int BufrDataElement::unpack_element(size_t idx, T* val)
 {
     /* ECC-415 */
-    int ret = GRIB_SUCCESS;
     long count = 0;
 
     value_count(&count);
@@ -404,13 +452,20 @@ int BufrDataElement::unpack_double_element(size_t idx, double* val)
         return GRIB_INTERNAL_ERROR;
     }
 
-    if (compressedData_) {
-        *val = numericValues_->v[index_]->v[idx];
-    }
-    else {
-        ret = GRIB_NOT_IMPLEMENTED;
-    }
-    return ret;
+    if (!compressedData_)
+        return GRIB_NOT_IMPLEMENTED;
+
+    return bufr_value_to(numericValues_->v[index_]->v[idx], val);
+}
+
+int BufrDataElement::unpack_double_element(size_t idx, double* val)
+{
+    return unpack_element<double>(idx, val);
+}
+
+int BufrDataElement::unpack_float_element(size_t idx, float* val)
+{
+    return unpack_element<float>(idx, val);
 }
 
 long BufrDataElement::get_native_type()

@@ -34,8 +34,10 @@ public:
     const AccessorType& accessor_type() const override { return accessor_type_; }
     long get_native_type() override;
     int pack_double(const double* val, size_t* len) override;
+    int pack_float(const float* val, size_t* len) override;
     int pack_long(const long* val, size_t* len) override;
     int unpack_double(double* val, size_t* len) override;
+    int unpack_float(float* val, size_t* len) override;
     long byte_count() override;
     long byte_offset() override;
     long next_offset() override;
@@ -50,6 +52,9 @@ public:
     grib_vsarray* accessor_bufr_data_array_get_stringValues();
 
 private:
+    template <typename T>
+    int unpack(T* val, size_t* len);
+
     const char* bufrDataEncodedName_ = nullptr;
     const char* numberOfSubsetsName_ = nullptr;
     const char* expandedDescriptorsName_ = nullptr;

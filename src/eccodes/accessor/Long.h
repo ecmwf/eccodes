@@ -26,9 +26,16 @@ public:
     int pack_missing() override;
     int pack_string(const char*, size_t* len) override;
     int unpack_double(double* val, size_t* len) override;
+    int unpack_float(float* val, size_t* len) override;
     int unpack_string(char*, size_t* len) override;
     void dump(eccodes::Dumper*) override;
     int compare(grib_accessor*) override;
+
+private:
+    template <typename T>
+    int unpack_real(T* val, size_t* len);
+
+public:
 
     static constexpr AccessorType accessor_type_{ "long" };
 };
