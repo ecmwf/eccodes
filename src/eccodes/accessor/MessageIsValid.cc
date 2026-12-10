@@ -406,7 +406,9 @@ int MessageIsValid::check_grid_increments()
     long iDirectionIncrementGiven = 0, jDirectionIncrementGiven = 0;
     long iDirectionIncrement = 0, jDirectionIncrement = 0;
 
-    char gridType[128] = {0,};
+    char gridType[128] = {
+        0,
+    };
     size_t len = sizeof(gridType);
     if (grib_get_string(handle_, "gridType", gridType, &len) != GRIB_SUCCESS) {
         return GRIB_SUCCESS;  // Cannot determine the grid. Nothing to do

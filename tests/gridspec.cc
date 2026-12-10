@@ -122,7 +122,7 @@ void repair_message(grib_handle* h)
         if (codes_is_defined(h, key) == 0) {
             return 0;
         }
-        int err     = 0;
+        int err = 0;
         int missing = codes_is_missing(h, key, &err);
         return (err == CODES_SUCCESS && missing == 1) ? 0 : 1;
     };
