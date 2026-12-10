@@ -856,10 +856,7 @@ static grib_handle* grib_handle_new_multi(grib_context* c, unsigned char** data,
                 gm->sections[j] = NULL;
             gm->section_number = 0;
             gm->message_length = 0;
-            // ECC-782: an invalid section number ends the messages quietly, as before; a section
-            // length beyond the end of the message is an error
-            if (err == GRIB_WRONG_LENGTH)
-                *error = err;
+            *error = err;
             return NULL;
         }
     }
@@ -1028,10 +1025,7 @@ static grib_handle* grib_handle_new_from_file_multi(grib_context* c, FILE* f, in
                 gm->sections[j] = NULL;
             gm->section_number = 0;
             gm->message_length = 0;
-            // ECC-782: an invalid section number ends the messages quietly, as before; a section
-            // length beyond the end of the message is an error
-            if (err == GRIB_WRONG_LENGTH)
-                *error = err;
+            *error = err;
             return NULL;
         }
     }
