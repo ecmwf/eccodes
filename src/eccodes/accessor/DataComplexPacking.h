@@ -43,7 +43,7 @@ protected:
     const char* sub_k_ = nullptr;
     const char* sub_m_ = nullptr;
 
-    // true: use the spectral_complex library (projects/spectral_complex, DataComplexPackingNew.cc),
+    // true: use the spectral_complex library (packages/spectral_complex, DataComplexPackingNew.cc),
     // false: the legacy code. The legacy code is the default; ECCODES_USE_SC=1 selects the library,
     // and so does ECCODES_SC_OPERATOR=optimal (the laplacian operator with the smallest error).
     static bool use_new_spectral_complex();

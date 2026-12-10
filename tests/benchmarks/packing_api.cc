@@ -16,8 +16,8 @@
  *              Each call runs over all messages three times; the fastest run counts (warm caches).
  *              The implementation is selected by the environment (e.g. ECCODES_USE_SPAEC,
  *              ECCODES_SPAEC_SELECTOR, ECCODES_USE_SP, ECCODES_USE_SC); tests/benchmarks/packing_api.py
- *              runs the variants and prints the tables of the READMEs of projects/spaec,
- *              projects/simple_packing and projects/spectral_complex.
+ *              runs the variants and prints the tables of the READMEs of packages/spaec,
+ *              packages/simple_packing and packages/spectral_complex.
  *              usage: packing_api <in.grib> [<out_prefix>]
  *              With out_prefix, the messages encoded from doubles and from floats are written to
  *              <out_prefix>.d.grib and <out_prefix>.f.grib (to compare implementations).

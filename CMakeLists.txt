@@ -180,12 +180,12 @@ ecbuild_add_option( FEATURE AEC
     DEFAULT ON
     CONDITION libaec_FOUND )
 
-# CCSDS: SpAec (projects/spaec) is always built. Without AEC it is the only implementation;
+# CCSDS: SpAec (packages/spaec) is always built. Without AEC it is the only implementation;
 # with AEC libaec is the default and ECCODES_USE_SPAEC=1 selects SpAec at runtime.
-# Simple packing: the legacy code and the simple_packing library (projects/simple_packing) are
+# Simple packing: the legacy code and the simple_packing library (packages/simple_packing) are
 # both built. The legacy code is the default; ECCODES_USE_SP=1 selects the library.
 # Spectral complex packing: the legacy code and the spectral_complex library
-# (projects/spectral_complex) are both built. The legacy code is the default; ECCODES_USE_SC=1
+# (packages/spectral_complex) are both built. The legacy code is the default; ECCODES_USE_SC=1
 # selects the library. ECCODES_SC_OPERATOR=optimal selects the library with the laplacian operator
 # of the smallest expected error (ECC-2393) instead of the fit of legacy ecCodes.
 
@@ -487,16 +487,16 @@ include_directories(
 
 add_subdirectory( definitions ) # must be before memfs
 add_subdirectory( memfs )
-# Standalone libraries, also buildable and installable on their own (see projects/*/CMakeLists.txt)
+# Standalone libraries, also buildable and installable on their own (see packages/*/CMakeLists.txt)
 set( SPAEC_BUILD_TESTS ${ENABLE_TESTS} )
 set( SPAEC_INSTALL OFF )
-add_subdirectory( projects/spaec )
+add_subdirectory( packages/spaec )
 set( SIMPLE_PACKING_BUILD_TESTS ${ENABLE_TESTS} )
 set( SIMPLE_PACKING_INSTALL OFF )
-add_subdirectory( projects/simple_packing )
+add_subdirectory( packages/simple_packing )
 set( SPECTRAL_COMPLEX_BUILD_TESTS ${ENABLE_TESTS} )
 set( SPECTRAL_COMPLEX_INSTALL OFF )
-add_subdirectory( projects/spectral_complex )
+add_subdirectory( packages/spectral_complex )
 add_subdirectory( src )
 if( HAVE_BUILD_TOOLS )
     add_subdirectory( tools )
