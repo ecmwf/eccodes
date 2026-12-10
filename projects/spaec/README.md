@@ -107,7 +107,7 @@ data, so SpAec does not offer them.
 ```sh
 cmake -S projects/spaec -B build -G Ninja
 cmake --build build
-ctest --test-dir build
+cd build && ctest
 ```
 
 Tested on Linux (GCC, Clang and Intel icx; x86-64, AArch64 and s390x) and on Windows with MinGW-w64
