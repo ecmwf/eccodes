@@ -6,13 +6,13 @@
 # factors, reference value).
 #
 # Can be built and installed standalone:
-#   cmake -S projects/simple_packing -B build && cmake --build build && ctest --test-dir build
+#   cmake -S projects/simple_packing -B build && cmake --build build && (cd build && ctest)
 #   cmake --install build --prefix <prefix>
 # and consumed with find_package(simple_packing) -> target simple_packing::simple_packing.
 #
 # ecCodes includes it with add_subdirectory() (see the top-level CMakeLists.txt).
 
-cmake_minimum_required(VERSION 3.19)
+cmake_minimum_required(VERSION 3.15)
 
 # The version is defined in include/simple_packing/version.h
 file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/include/simple_packing/version.h" simple_packing_version_line

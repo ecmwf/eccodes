@@ -5,13 +5,13 @@
 # Entropy Coding).
 #
 # Can be built and installed standalone:
-#   cmake -S projects/spaec -B build && cmake --build build && ctest --test-dir build
+#   cmake -S projects/spaec -B build && cmake --build build && (cd build && ctest)
 #   cmake --install build --prefix <prefix>
 # and consumed with find_package(spaec) -> target spaec::spaec.
 #
 # ecCodes includes it with add_subdirectory() (see the top-level CMakeLists.txt).
 
-cmake_minimum_required(VERSION 3.19)
+cmake_minimum_required(VERSION 3.15)
 
 # The version is defined in include/spaec/version.h
 file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/include/spaec/version.h" spaec_version_line
