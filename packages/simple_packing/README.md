@@ -65,7 +65,7 @@ Everything in `simple_packing/detail` (namespace `sp::detail`) is internal.
 ## Build and test
 
 ```sh
-cmake -S projects/simple_packing -B build -G Ninja
+cmake -S packages/simple_packing -B build -G Ninja
 cmake --build build
 cd build && ctest
 ```

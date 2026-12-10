@@ -5,7 +5,7 @@
 # Entropy Coding).
 #
 # Can be built and installed standalone:
-#   cmake -S projects/spaec -B build && cmake --build build && (cd build && ctest)
+#   cmake -S packages/spaec -B build && cmake --build build && (cd build && ctest)
 #   cmake --install build --prefix <prefix>
 # and consumed with find_package(spaec) -> target spaec::spaec.
 #

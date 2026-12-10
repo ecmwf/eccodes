@@ -503,20 +503,20 @@ set_source_files_properties(accessor/DataCcsdsPackingNew.cc PROPERTIES
     COMPILE_OPTIONS "${SPAEC_OPT_FLAGS}"
     COMPILE_DEFINITIONS "NDEBUG")
 
-# Simple packing: embed the compiled sources of projects/simple_packing (works for static and
+# Simple packing: embed the compiled sources of packages/simple_packing (works for static and
 # shared libraries) and optimise the accessors that use its packing loops
 target_sources(eccodes PRIVATE $<TARGET_OBJECTS:simple_packing_objects>)
 set_source_files_properties(accessor/DataSimplePacking.cc accessor/DataG1SimplePacking.cc accessor/DataG2SimplePacking.cc
     PROPERTIES COMPILE_OPTIONS "${SIMPLE_PACKING_OPT_FLAGS}")
 
-# Spectral complex packing: embed the compiled sources of projects/spectral_complex and optimise
+# Spectral complex packing: embed the compiled sources of packages/spectral_complex and optimise
 # the accessor code that uses the library (the legacy code in DataComplexPacking.cc is unchanged)
 target_sources(eccodes PRIVATE $<TARGET_OBJECTS:spectral_complex_objects>)
 set_source_files_properties(accessor/DataComplexPackingNew.cc PROPERTIES COMPILE_OPTIONS "${SPECTRAL_COMPLEX_OPT_FLAGS}")
 
 # The legacy CCSDS decoder must decode the same bits as the new one, but it does the scaling
 # arithmetic of the decoder itself. It gets the floating-point options that this compiler needs for
-# correct results (SPAEC_FP_SAFETY_FLAGS, projects/spaec/cmake/spaecFloatingPoint.cmake: e.g.
+# correct results (SPAEC_FP_SAFETY_FLAGS, packages/spaec/cmake/spaecFloatingPoint.cmake: e.g.
 # -fno-fast-math for icx/icpx, whose default floating-point model changes the decoded values), not
 # the optimisation flags of the new implementation
 if( SPAEC_FP_SAFETY_FLAGS )

@@ -88,13 +88,13 @@ sc::Parameters p = sc::parameters(values, layout, op.value, method);
 ## Build and test
 
 ```sh
-cmake -S projects/spectral_complex -B build -G Ninja
+cmake -S packages/spectral_complex -B build -G Ninja
 cmake --build build
 cd build && ctest
 ```
 
 - **Dependency:** [simple_packing](../simple_packing), either installed
-  (`find_package(simple_packing)`) or from `projects/simple_packing` next to this project, which is
+  (`find_package(simple_packing)`) or from `packages/simple_packing` next to this project, which is
   then built with it.
 - **CMake targets:** `spectral_complex::spectral_complex` and `spectral_complex::headers`.
 - **Options:** `SPECTRAL_COMPLEX_BUILD_TESTS`, `SPECTRAL_COMPLEX_BUILD_BENCHMARKS`,

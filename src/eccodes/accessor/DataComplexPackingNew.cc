@@ -8,7 +8,7 @@
  * virtue of its status as an intergovernmental organisation nor does it submit to any jurisdiction.
  */
 
-// Spectral complex packing with the spectral_complex library (projects/spectral_complex), selected
+// Spectral complex packing with the spectral_complex library (packages/spectral_complex), selected
 // with ECCODES_USE_SC=1. The keys are handled as in the legacy code (DataComplexPacking.cc); the
 // library packs and unpacks the coefficients, byte-identical to the legacy code.
 // Doubles and floats (codes_set_float_array, codes_get_float_array) go to the library as they are:

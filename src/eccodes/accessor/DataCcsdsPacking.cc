@@ -10,7 +10,7 @@
 
 // The CCSDS packing (GRIB2 data representation template 5.42) selects one of two implementations:
 // - DataCcsdsPackingNew.cc: the packing parameters computed with the simple_packing library, the
-//   data coded with SpAec (projects/spaec)
+//   data coded with SpAec (packages/spaec)
 // - DataCcsdsPackingLegacy.cc: the packing parameters computed as in legacy ecCodes, the data coded
 //   with libaec
 // With libaec (ENABLE_AEC=ON) the legacy implementation is the default and ECCODES_USE_SPAEC=1

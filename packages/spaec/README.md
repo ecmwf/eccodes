@@ -105,7 +105,7 @@ data, so SpAec does not offer them.
 ## Build and test
 
 ```sh
-cmake -S projects/spaec -B build -G Ninja
+cmake -S packages/spaec -B build -G Ninja
 cmake --build build
 cd build && ctest
 ```

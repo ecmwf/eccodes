@@ -7,7 +7,7 @@
 // n = m..J, a real and an imaginary part each: (J + 1) * (J + 2) values. The coefficients of the
 // sub-truncation JS (n <= JS) are stored unpacked, as 32-bit IEEE or IBM floats or 64-bit IEEE
 // floats. All other coefficients are multiplied by (n(n + 1))^P, P being the laplacian operator,
-// and packed with simple packing (projects/simple_packing): Y * 10^D = R + X * 2^E.
+// and packed with simple packing (packages/simple_packing): Y * 10^D = R + X * 2^E.
 // The packed data are byte-identical to legacy ecCodes.
 //
 // The coefficients can be doubles or floats. Floats are converted to double exactly: the operator,

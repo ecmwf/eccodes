@@ -3,10 +3,10 @@
 
 # spectral_complex: GRIB spectral complex packing (spherical harmonics coefficients: an unpacked
 # sub-truncation and simple packing of the other coefficients, scaled with a laplacian operator).
-# It uses simple_packing (projects/simple_packing) for the simple packing of the scaled coefficients.
+# It uses simple_packing (packages/simple_packing) for the simple packing of the scaled coefficients.
 #
 # Can be built and installed standalone:
-#   cmake -S projects/spectral_complex -B build && cmake --build build && (cd build && ctest)
+#   cmake -S packages/spectral_complex -B build && cmake --build build && (cd build && ctest)
 #   cmake --install build --prefix <prefix>
 # and consumed with find_package(spectral_complex) -> target spectral_complex::spectral_complex.
 #
@@ -67,7 +67,7 @@ endif()
 include(GNUInstallDirs)
 
 # --- simple_packing: the simple packing of the scaled coefficients ---
-# In ecCodes the target already exists (projects/simple_packing is added first). Standalone: an
+# In ecCodes the target already exists (packages/simple_packing is added first). Standalone: an
 # installed simple_packing, else the copy next to this project (installed with this project if
 # SPECTRAL_COMPLEX_INSTALL is on).
 set(SPECTRAL_COMPLEX_BUNDLED_SIMPLE_PACKING OFF)
@@ -75,7 +75,7 @@ if(NOT TARGET simple_packing::simple_packing)
   find_package(simple_packing 0.0 QUIET)
   if(NOT simple_packing_FOUND)
     if(NOT EXISTS ${PROJECT_SOURCE_DIR}/../simple_packing/CMakeLists.txt)
-      message(FATAL_ERROR "spectral_complex needs simple_packing: install it or build next to projects/simple_packing")
+      message(FATAL_ERROR "spectral_complex needs simple_packing: install it or build next to packages/simple_packing")
     endif()
     set(SIMPLE_PACKING_BUILD_TESTS OFF)
     set(SIMPLE_PACKING_INSTALL ${SPECTRAL_COMPLEX_INSTALL})

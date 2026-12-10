@@ -9,8 +9,8 @@
  */
 
 // The new implementation of the CCSDS packing: the packing parameters are computed with the
-// simple_packing library (projects/simple_packing) and the data are coded with SpAec
-// (projects/spaec). The parameters and the coded data are the same as those of the legacy
+// simple_packing library (packages/simple_packing) and the data are coded with SpAec
+// (packages/spaec). The parameters and the coded data are the same as those of the legacy
 // implementation (DataCcsdsPackingLegacy.cc), with one intended exception: with 31 or more bits
 // per value and optimizeScaleFactor=1, legacy grib_optimize_decimal_factor stores the largest
 // coded value in an int, which overflows (from 32 bits on always), so legacy falls back to the

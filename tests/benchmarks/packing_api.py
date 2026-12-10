@@ -15,8 +15,8 @@ Runs tests/benchmarks/packing_api (built in <build>/tests) with the implementati
   simple packing: legacy (ECCODES_USE_SP=0), new (ECCODES_USE_SP=1)
   spectral complex packing: legacy (ECCODES_USE_SC=0), new (ECCODES_USE_SC=1)
 
-and prints the tables of the READMEs of projects/spaec, projects/simple_packing and
-projects/spectral_complex (MiB/s of the array passed to ecCodes, millions of values per second,
+and prints the tables of the READMEs of packages/spaec, packages/simple_packing and
+packages/spectral_complex (MiB/s of the array passed to ecCodes, millions of values per second,
 speed-up against legacy). It also checks that legacy and new write byte-identical messages (search
 for CCSDS).
 

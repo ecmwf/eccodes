@@ -6,7 +6,7 @@
 # factors, reference value).
 #
 # Can be built and installed standalone:
-#   cmake -S projects/simple_packing -B build && cmake --build build && (cd build && ctest)
+#   cmake -S packages/simple_packing -B build && cmake --build build && (cd build && ctest)
 #   cmake --install build --prefix <prefix>
 # and consumed with find_package(simple_packing) -> target simple_packing::simple_packing.
 #
