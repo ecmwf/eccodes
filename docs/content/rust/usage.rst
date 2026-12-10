@@ -11,7 +11,10 @@ methods of each type are listed on `docs.rs <https://docs.rs/eccodes>`_.
 Reading Files
 -------------
 
-``GribFile::open`` fails at once when the path is not a readable file.
+Most programs start by opening a GRIB file and looping over its messages.
+The example opens a file of three fields, counts them and prints two keys of
+each, then reads the same file again through a ``BufReader``.
+``GribFile::open`` fails at once when the path is not an existing file.
 Messages come in file order. ``messages_from`` reads from any
 ``std::io::Read``; wrap a socket or a raw file in a ``BufReader``, since the
 library scans for the start of a message a byte at a time:
@@ -28,9 +31,15 @@ products as ``Message``, whose ``kind`` reports what each one is.
 Keys
 ----
 
-The type the value is read into selects the ecCodes accessor. ``key``
-inspects one key without reading it and ``keys`` lists the keys of a
-namespace:
+Keys are the named values in a message, ``shortName`` or ``step`` for
+instance. The C library has one getter per value type and the caller has to
+know which to call; ``get`` picks it from the type you ask for, so
+``get::<i64>`` and ``get::<String>`` read the same key two ways and
+``Option<T>`` turns an absent key into ``None``. ``key`` inspects a key
+without reading its value, useful for the size of ``values`` before decoding
+it. ``keys`` lists the keys of a namespace. The example reads four keys of a
+sample message as four types, inspects ``values`` and lists the ``ls``
+namespace, the keys ``grib_ls`` prints:
 
 .. literalinclude:: ../../../rust/crates/eccodes/examples/messages.rs
    :language: rust
@@ -41,9 +50,14 @@ namespace:
 Writing Messages
 ----------------
 
-A new message starts from one of the library's samples, ``GRIB2`` or
-``GRIB1``. ``set`` writes a key, ``set_values`` the data section and
-``write_to`` the encoded bytes to any ``std::io::Write``:
+Encoding a field means taking a sample message and setting its keys and
+values; the sample supplies everything the program does not set, the grid
+included. A new message starts from one of the library's samples, ``GRIB2``
+or ``GRIB1``. ``set`` writes a key, ``set_values`` the data section and
+``write_to`` the encoded bytes to any ``std::io::Write``. The example sets
+the originating centre, the parameter (``2t``, two-metre temperature), the
+date and the forecast step, fills every point with one value and writes the
+message to a file:
 
 .. literalinclude:: ../../../rust/crates/eccodes/examples/write.rs
    :language: rust
@@ -51,7 +65,9 @@ A new message starts from one of the library's samples, ``GRIB2`` or
    :end-before: // [end write]
    :dedent:
 
-``try_clone`` copies a message so the copy can be edited on its own:
+``to_vec`` gives the encoded bytes and ``from_bytes`` makes a message from
+bytes held in memory; ``try_clone`` copies a message so the copy can be
+edited on its own:
 
 .. literalinclude:: ../../../rust/crates/eccodes/examples/write.rs
    :language: rust
@@ -59,7 +75,8 @@ A new message starts from one of the library's samples, ``GRIB2`` or
    :end-before: // [end bytes]
    :dedent:
 
-A point without data is coded through the bitmap: write the sentinel
+A point without data is coded through the bitmap, the per-point flags that
+say where the field has data: write the sentinel
 ``missing::F64`` as its value, with ``missingValue`` set to the sentinel and
 ``bitmapPresent`` on. Reading the values back gives the sentinel at those
 points, which ``missing::is_f64`` detects:
@@ -73,9 +90,12 @@ points, which ``missing::is_f64`` detects:
 Grids
 -----
 
-``values`` returns the data section in grid order. ``grid_points`` walks the
-grid with the value at each point and ``grid_positions`` walks the
-coordinates alone, leaving the data section undecoded:
+A GRIB field is a data section in the grid's scanning order plus the keys
+that describe the grid, from which the library computes the coordinates of
+each point. ``values`` returns the data section in that order.
+``grid_points`` walks the grid with the value at each point and
+``grid_positions`` walks the coordinates alone, leaving the data section
+undecoded:
 
 .. literalinclude:: ../../../rust/crates/eccodes/examples/grid.rs
    :language: rust
@@ -86,8 +106,10 @@ coordinates alone, leaving the data section undecoded:
 Nearest Points
 --------------
 
-``nearest`` prepares a search over the message's geometry; keep it for
-several queries on the same message. ``find`` returns the four grid points
+To read a field at a station rather than on its grid, ask for the grid
+points nearest a latitude and longitude. ``nearest`` prepares a search over
+the message's geometry; keep it for several queries on the same message.
+``find`` returns the four grid points
 around a position, with the value and the distance in kilometres;
 ``find_each`` returns the single nearest point to each of several positions:
 
@@ -100,10 +122,13 @@ around a position, with the value and the distance in kilometres;
 Indexes
 -------
 
-An ``Index`` records, for a set of keys, which messages of one or more files
-hold each value. ``values`` lists the distinct values of a key, ``select``
-narrows the selection one key at a time and ``messages`` reads the matching
-messages. Every key of the index needs a selected value before ``messages``:
+Picking a few messages out of a large file by their key values is what an
+index is for. An ``Index`` records, for a set of keys, which messages of one
+or more files hold each value. ``values`` lists the distinct values of a
+key, ``select`` narrows the selection one key at a time and ``messages``
+reads the matching messages. Every key of the index needs a selected value
+before ``messages``. The example indexes a three-field file on ``shortName``
+and ``step`` and reads the one field with both values set:
 
 .. literalinclude:: ../../../rust/crates/eccodes/examples/index.rs
    :language: rust
@@ -114,9 +139,12 @@ messages. Every key of the index needs a selected value before ``messages``:
 Multi-field Messages
 --------------------
 
-``GribMultiField`` collects GRIB2 fields into one message that repeats
-sections 4 to 8 per field. Reading it back, a file yields one message by
-default and one message per field with ``multi_field`` on:
+GRIB2 allows several fields in one message, sharing the header and
+repeating sections 4 to 7 per field; some producers write wind components
+that way. ``GribMultiField`` collects fields into such a message. Reading it
+back, a file yields one message by default and one message per field with
+``multi_field`` on. The example writes three steps as one message and reads
+them back both ways:
 
 .. literalinclude:: ../../../rust/crates/eccodes/examples/multi.rs
    :language: rust
@@ -127,8 +155,12 @@ default and one message per field with ``multi_field`` on:
 BUFR
 ----
 
-A BUFR message is built from the ``BUFR4`` sample by setting the number of
-subsets, the descriptors and the data keys, then the ``pack`` key:
+A BUFR message carries observation reports, its subsets: a header, the
+descriptors that say which quantities each subset holds and the packed
+data. One is built from the ``BUFR4`` sample by setting the number of
+subsets, the descriptors and the data keys, then the ``pack`` key, which
+encodes the data section. The descriptor ``301011`` in the example is the
+WMO sequence for year, month and day:
 
 .. literalinclude:: ../../../rust/crates/eccodes/examples/bufr.rs
    :language: rust
@@ -137,7 +169,8 @@ subsets, the descriptors and the data keys, then the ``pack`` key:
    :dedent:
 
 Reading one back, the header keys are available at once and the data keys
-only after ``unpack``. An attribute of a data key is read with ``->``:
+only after ``unpack``. An attribute of a data key, its units for instance,
+is read with ``->``:
 
 .. literalinclude:: ../../../rust/crates/eccodes/examples/bufr.rs
    :language: rust
@@ -162,9 +195,11 @@ closure instead:
 Errors
 ------
 
-``code`` gives the ``Code`` the C library returned, ``key`` and ``path`` what
-the call was about and ``io_error`` the I/O error when ``code`` is
-``None``:
+Fallible calls return ``eccodes::Result``. On an error, ``code`` gives the
+``Code`` the C library returned and ``key`` and ``path`` what the call was
+about. ``code`` is ``None`` when the failure happened in Rust, an I/O error
+or a string that could not be converted; ``io_error`` returns the I/O
+error:
 
 .. literalinclude:: ../../../rust/crates/eccodes/examples/errors.rs
    :language: rust

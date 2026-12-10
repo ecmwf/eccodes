@@ -7,8 +7,8 @@ Design of the Rust Interface
 ecCodes is wrapped as two crates, the `-sys package convention
 <https://doc.rust-lang.org/cargo/reference/build-scripts.html#-sys-packages>`_
 of Rust bindings to a C library. ``eccodes-sys`` is the generated binding
-the build needs; ``eccodes`` is the API applications write against. This
-page gives the reasons behind the shape of that API. How to use it is on
+the build needs; ``eccodes`` is the API applications use. This page gives
+the reasons behind the shape of that API. How to use it is on
 :doc:`usage`; the C API it calls is on :doc:`../c-api`.
 
 Two Crates
@@ -33,8 +33,11 @@ Two Crates
 Product Types
 -------------
 
-A message carries its product as a type parameter: ``GribMessage``,
-``BufrMessage`` or plain ``Message`` for one read from a mixed file. Grids,
+A message is one GRIB field or one BUFR message of observation reports.
+What a program can do with it depends on the product; the Rust type says
+which. A message carries its product as a type parameter:
+``GribMessage``, ``BufrMessage`` or plain ``Message`` for one read from a
+mixed file. Grids,
 nearest-point search and multi-field writing exist only on ``GribMessage``;
 ``unpack`` and ``copy_data_from`` only on ``BufrMessage``. ``from_bytes`` on
 a typed message refuses bytes of another product and ``try_into_grib`` hands
@@ -45,19 +48,25 @@ reader was opened for.
 Keys
 ----
 
-``get`` and ``set`` take the key name and the type decides the decoding:
-``i64``, ``f64``, ``f32``, ``bool``, ``String``, ``Vec`` of the numeric and
-string ones, ``Vec<u8>`` for bytes and ``Date`` and ``Time`` from the
-``time`` crate for the keys that code them as integers. ``Option<T>`` reads
-an absent or missing key as ``None`` instead of an error and ``set`` with
-``None`` codes a key as missing.
+The C library has one getter per value type, ``codes_get_long``,
+``codes_get_double``, ``codes_get_string`` and so on; the caller has to know
+which one fits the key. In Rust the type the value is read into makes that
+choice. ``get`` and ``set`` take the key name and the type decides the
+decoding: ``i64``, ``f64``, ``f32``, ``bool``, ``String``, ``Vec`` of the
+numeric and string ones, ``Vec<u8>`` for bytes and ``Date`` and ``Time``
+from the ``time`` crate for the date and time keys, which GRIB codes as
+``YYYYMMDD`` and ``HHMM`` integers.
+``Option<T>`` reads an absent or missing key as ``None`` instead of an error
+and ``set`` with ``None`` codes a key as missing.
 
 Files
 -----
 
-A ``GribFile`` or ``BufrFile`` is a path, not an open stream. Each call to
+The C API reads messages from an open ``FILE*`` and advances it one message
+per call, so the stream position is state the program carries around. Here a
+``GribFile`` or ``BufrFile`` is a path, not an open stream. Each call to
 ``messages`` opens its own stream, so a file can be counted and read twice.
-A ``Messages`` iterator borrows nothing.
+An iterator from ``messages`` borrows nothing.
 
 Reading a multi-field GRIB message as one message per field is a property of
 one reader, set with ``multi_field``. Asking one reader for fields changes
@@ -66,8 +75,10 @@ nothing for another reader or another thread.
 Error Type
 ----------
 
-``eccodes::Error`` holds the ``Code`` the C library returned and the key or
-file the call was about. Match on ``code``; ``Display`` prints both, as in
+A C call reports failure as a status code, with nothing to say which key or
+file it was about. ``eccodes::Error`` holds the ``Code`` the C library
+returned and the key or file the call was about. Match on ``code``;
+``Display`` prints both, as in
 ``eccodes::NotFound: Key/value not found (key "shortNam")``.
 
 Threads

@@ -11,13 +11,15 @@ Building the Rust Crates
 
 This builds ecCodes, eckit and libaec from source as part of ``cargo build``
 (the ``vendored`` feature, on by default). It needs Rust 1.90 or later, C
-and C++17 compilers, CMake and git. The first build also needs network
+and C++17 compilers, CMake, git and libclang, which `bindgen
+<https://rust-lang.github.io/rust-bindgen/requirements.html>`_ uses to read
+the C header. The first build also needs network
 access, to download ecbuild and the releases matching the crate versions.
 When the crate comes from a checkout of the eccodes repository, as a path or
 git dependency, the C sources of that checkout are compiled instead.
 
-To link an installed ecCodes, 2.34.0 or later, switch to the ``system``
-feature and point CMake at the installations with ``ECCODES_DIR`` and
+To link an installed ecCodes, switch to the ``system`` feature and point
+CMake at the installations with ``ECCODES_DIR`` and
 ``ECKIT_DIR`` or ``CMAKE_PREFIX_PATH``:
 
 .. code-block:: bash
@@ -29,7 +31,8 @@ The installed library must be built with ``ENABLE_ECCODES_THREADS=ON``.
 
 Use ``system`` when the program must share one installation with other
 software, for example on the HPC or in a bundle build and ``vendored`` for a
-self-contained build.
+self-contained build. The build script accepts an installed ecCodes of
+2.34.0 or later.
 
 The shared libraries of a vendored build are found at run time through
 rpath entries on the binary. An application adds them from its build
@@ -76,11 +79,23 @@ the binary and name in those variables.
 Cargo Features
 --------------
 
-Besides ``vendored`` and ``system``, the ``eccodes`` crate has ``aec``, on
-by default, for the CCSDS packing of operational ECMWF GRIB2; ``threads``,
-switched on by ``vendored``, for the library's internal locking; ``raw``,
-off by default, which exposes the C handle behind a message for handing it
-to another library built on ecCodes.
+Besides ``vendored`` and ``system``, the ``eccodes`` crate has three
+features of its own:
+
+``aec``
+   On by default. Builds libaec into a vendored library for CCSDS packing,
+   the packing of operational ECMWF GRIB2; without it those fields cannot be
+   decoded. A ``system`` build has whatever packing the installed library
+   was built with.
+
+``threads``
+   Switched on by ``vendored``. Locking inside the C library, required for
+   messages to be ``Send``. For a ``system`` build the installed library has
+   to be built with it, as said above.
+
+``raw``
+   Off by default. Exposes the C handle behind a message, for handing it to
+   another library built on ecCodes.
 
 ``eccodes-sys`` exposes the CMake options of ecCodes as features, so a
 vendored build can be configured from ``Cargo.toml``. A feature switches on
