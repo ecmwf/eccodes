@@ -15,9 +15,9 @@
  *              codes_set_float_array (encode), over all messages of a GRIB file held in memory.
  *              Each call runs over all messages three times; the fastest run counts (warm caches).
  *              The implementation is selected by the environment (e.g. ECCODES_USE_ECPACK_CCSDS,
- *              ECCODES_ECPACK_CCSDS_SELECTOR, ECCODES_USE_ECPACK_SIMPLE, ECCODES_USE_SC); tests/benchmarks/packing_api.py
+ *              ECCODES_ECPACK_CCSDS_SELECTOR, ECCODES_USE_ECPACK_SIMPLE, ECCODES_USE_ECPACK_SPECTRAL_COMPLEX); tests/benchmarks/packing_api.py
  *              runs the variants and prints the tables of the READMEs of packages/ecpack_ccsds,
- *              packages/ecpack_simple and packages/spectral_complex.
+ *              packages/ecpack_simple and packages/ecpack_spectral_complex.
  *              usage: packing_api <in.grib> [<out_prefix>]
  *              With out_prefix, the messages encoded from doubles and from floats are written to
  *              <out_prefix>.d.grib and <out_prefix>.f.grib (to compare implementations).

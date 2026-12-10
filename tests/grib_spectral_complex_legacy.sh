@@ -11,12 +11,12 @@
 . ./include.ctest.sh
 
 # This test compares the legacy code and the library with the legacy laplacian operator
-# (not the one of ECCODES_SC_OPERATOR=optimal)
-ECCODES_SC_OPERATOR=legacy
-export ECCODES_SC_OPERATOR
+# (not the one of ECCODES_ECPACK_SPECTRAL_COMPLEX_OPERATOR=optimal)
+ECCODES_ECPACK_SPECTRAL_COMPLEX_OPERATOR=legacy
+export ECCODES_ECPACK_SPECTRAL_COMPLEX_OPERATOR
 
-# The spectral_complex library must encode and decode GRIB1 and GRIB2 spectral complex packing
-# exactly like the legacy code (the default; ECCODES_USE_SC=1 selects the library)
+# The ecpack_spectral_complex library must encode and decode GRIB1 and GRIB2 spectral complex packing
+# exactly like the legacy code (the default; ECCODES_USE_ECPACK_SPECTRAL_COMPLEX=1 selects the library)
 
 label="grib_spectral_complex_legacy_test"
 tempLib=temp.$label.lib.grib
@@ -40,7 +40,7 @@ settings="bitsPerValue=16 bitsPerValue=1 bitsPerValue=7 bitsPerValue=13 bitsPerV
 
 for f in $files; do
     for s in $settings; do
-        ECCODES_USE_SC=1 ${tools_dir}/grib_set -r -s $s ${data_dir}/$f $tempLib
+        ECCODES_USE_ECPACK_SPECTRAL_COMPLEX=1 ${tools_dir}/grib_set -r -s $s ${data_dir}/$f $tempLib
         ${tools_dir}/grib_set -r -s $s ${data_dir}/$f $tempLegacy
         if ! cmp -s $tempLib $tempLegacy; then
             echo "Different encoding of $f with $s:"
@@ -50,7 +50,7 @@ for f in $files; do
     done
 
     # Decoding: the same values
-    ECCODES_USE_SC=1 ${tools_dir}/grib_filter $tempFilter ${data_dir}/$f > $tempDumpLib
+    ECCODES_USE_ECPACK_SPECTRAL_COMPLEX=1 ${tools_dir}/grib_filter $tempFilter ${data_dir}/$f > $tempDumpLib
     ${tools_dir}/grib_filter $tempFilter ${data_dir}/$f > $tempDumpLegacy
     if ! cmp -s $tempDumpLib $tempDumpLegacy; then
         echo "Different decoding of $f"
@@ -60,7 +60,7 @@ done
 
 # GRIBEX mode (the laplacian operator of the message is kept)
 for f in spherical_model_level.grib1 spherical_pressure_level.grib1; do
-    ECCODES_GRIBEX_MODE_ON=1 ECCODES_USE_SC=1 ${tools_dir}/grib_set -r -s bitsPerValue=16 ${data_dir}/$f $tempLib
+    ECCODES_GRIBEX_MODE_ON=1 ECCODES_USE_ECPACK_SPECTRAL_COMPLEX=1 ${tools_dir}/grib_set -r -s bitsPerValue=16 ${data_dir}/$f $tempLib
     ECCODES_GRIBEX_MODE_ON=1 ${tools_dir}/grib_set -r -s bitsPerValue=16 ${data_dir}/$f $tempLegacy
     cmp $tempLib $tempLegacy
 done
@@ -86,7 +86,7 @@ ${tools_dir}/grib_filter $tempFilter $sample | awk -v J=$J -v keep=21 '
         print "write;"
         if (i != nv) { print "Got " nv " values, expected " i > "/dev/stderr"; exit 1 }
     }' > $tempFilterZero
-ECCODES_USE_SC=1 ${tools_dir}/grib_filter -o $tempLib $tempFilterZero $sample
+ECCODES_USE_ECPACK_SPECTRAL_COMPLEX=1 ${tools_dir}/grib_filter -o $tempLib $tempFilterZero $sample
 ${tools_dir}/grib_filter -o $tempLegacy $tempFilterZero $sample
 grib_check_key_equals $tempLegacy laplacianOperator 1
 grib_check_key_equals $tempLib laplacianOperator 1
@@ -98,7 +98,7 @@ cmp $tempLib $tempLegacy
 echo 'print "[values%.17g]";' > $tempFilter
 for J in 100 300; do
     ${tools_dir}/grib_set -s J=$J,K=$J,M=$J $ECCODES_SAMPLES_PATH/sh_ml_grib1.tmpl $tempLib
-    ECCODES_USE_SC=1 ${tools_dir}/grib_filter $tempFilter $tempLib > $tempDumpLib
+    ECCODES_USE_ECPACK_SPECTRAL_COMPLEX=1 ${tools_dir}/grib_filter $tempFilter $tempLib > $tempDumpLib
     ${tools_dir}/grib_filter $tempFilter $tempLib > $tempDumpLegacy
     cmp $tempDumpLib $tempDumpLegacy
 done

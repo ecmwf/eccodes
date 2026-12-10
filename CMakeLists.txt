@@ -184,9 +184,9 @@ ecbuild_add_option( FEATURE AEC
 # with AEC libaec is the default and ECCODES_USE_ECPACK_CCSDS=1 selects ecpack_ccsds at runtime.
 # Simple packing: the legacy code and the ecpack_simple library (packages/ecpack_simple) are
 # both built. The legacy code is the default; ECCODES_USE_ECPACK_SIMPLE=1 selects the library.
-# Spectral complex packing: the legacy code and the spectral_complex library
-# (packages/spectral_complex) are both built. The legacy code is the default; ECCODES_USE_SC=1
-# selects the library. ECCODES_SC_OPERATOR=optimal selects the library with the laplacian operator
+# Spectral complex packing: the legacy code and the ecpack_spectral_complex library
+# (packages/ecpack_spectral_complex) are both built. The legacy code is the default; ECCODES_USE_ECPACK_SPECTRAL_COMPLEX=1
+# selects the library. ECCODES_ECPACK_SPECTRAL_COMPLEX_OPERATOR=optimal selects the library with the laplacian operator
 # of the smallest expected error (ECC-2393) instead of the fit of legacy ecCodes.
 
 ecbuild_find_python( VERSION 3.6 NO_LIBS )
@@ -494,9 +494,9 @@ add_subdirectory( packages/ecpack_ccsds )
 set( ECPACK_SIMPLE_BUILD_TESTS ${ENABLE_TESTS} )
 set( ECPACK_SIMPLE_INSTALL OFF )
 add_subdirectory( packages/ecpack_simple )
-set( SPECTRAL_COMPLEX_BUILD_TESTS ${ENABLE_TESTS} )
-set( SPECTRAL_COMPLEX_INSTALL OFF )
-add_subdirectory( packages/spectral_complex )
+set( ECPACK_SPECTRAL_COMPLEX_BUILD_TESTS ${ENABLE_TESTS} )
+set( ECPACK_SPECTRAL_COMPLEX_INSTALL OFF )
+add_subdirectory( packages/ecpack_spectral_complex )
 add_subdirectory( src )
 if( HAVE_BUILD_TOOLS )
     add_subdirectory( tools )

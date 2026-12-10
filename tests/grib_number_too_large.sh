@@ -12,5 +12,5 @@
 
 # A number that cannot be coded must be reported as an error, not kill the process
 ${test_dir}/grib_number_too_large ibm
-# The laplacian operator of the legacy fit: the optimal operator (ECCODES_SC_OPERATOR=optimal) can code this field
-ECCODES_SC_OPERATOR=legacy ${test_dir}/grib_number_too_large binary_scale_factor
+# The laplacian operator of the legacy fit: the optimal operator (ECCODES_ECPACK_SPECTRAL_COMPLEX_OPERATOR=optimal) can code this field
+ECCODES_ECPACK_SPECTRAL_COMPLEX_OPERATOR=legacy ${test_dir}/grib_number_too_large binary_scale_factor
