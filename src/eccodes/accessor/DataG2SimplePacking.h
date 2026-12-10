@@ -31,7 +31,7 @@ public:
 
 private:
     // Floats are packed as the converted doubles; with the new simple packing the values are not
-    // converted (sp::pack of floats gives the codes of the converted doubles)
+    // converted (ecpack::simple::pack of floats gives the codes of the converted doubles)
     template <typename T>
     int pack(const T* val, size_t* len);
     template <typename T>

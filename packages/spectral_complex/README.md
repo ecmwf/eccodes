@@ -8,7 +8,7 @@ SPDX-License-Identifier: Apache-2.0
 spectral_complex is a C++17 library for GRIB spectral complex packing [[1]](#references) of
 spherical harmonics coefficients. The coefficients of the sub-truncation JS are stored unpacked.
 All others are multiplied by `(n(n+1))^P`, where P is the laplacian operator, and packed with
-[simple packing](../simple_packing): `Y * 10^D = R + X * 2^E`.
+[simple packing](../ecpack_simple): `Y * 10^D = R + X * 2^E`.
 
 > [!NOTE]
 > Version 0.0.1 (`sc::version()`, [`spectral_complex/version.h`](include/spectral_complex/version.h)).
@@ -93,8 +93,8 @@ cmake --build build
 cd build && ctest
 ```
 
-- **Dependency:** [simple_packing](../simple_packing), either installed
-  (`find_package(simple_packing)`) or from `packages/simple_packing` next to this project, which is
+- **Dependency:** [ecpack_simple](../ecpack_simple), either installed
+  (`find_package(ecpack_simple)`) or from `packages/ecpack_simple` next to this project, which is
   then built with it.
 - **CMake targets:** `spectral_complex::spectral_complex` and `spectral_complex::headers`.
 - **Options:** `SPECTRAL_COMPLEX_BUILD_TESTS`, `SPECTRAL_COMPLEX_BUILD_BENCHMARKS`,
@@ -120,7 +120,7 @@ cd build && ctest
 ## Floating-point compiler options
 
 The library must round exactly like legacy ecCodes, on every compiler and CPU. It is therefore
-compiled with these options (the same as simple_packing):
+compiled with these options (the same as ecpack_simple):
 
 | Option | CMake variable | Why |
 |:---|:---|:---|
@@ -152,7 +152,7 @@ messages.
 | `codes_set_double_array` | 240 | 2,451 | 10.2× |
 | `codes_set_float_array` | 117 | 1,312 | 11.2× |
 
-The legacy code packs the coefficients bit by bit; the library uses the loops of simple_packing.
+The legacy code packs the coefficients bit by bit; the library uses the loops of ecpack_simple.
 Floats go to the library as they are: ecCodes does not convert them to doubles first.
 
 <details>

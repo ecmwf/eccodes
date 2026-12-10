@@ -31,7 +31,7 @@ int main()
         const double stored = std::trunc(P * 1000.0) / 1000.0;  // GRIB1 stores the operator in thousandths
         const sc::Parameters p = sc::parameters(v, layout, stored, sc::Method::bits(16).referenceFormat(ref), format);
         const std::vector<double> d = sc::unpack<double>(sc::pack(v, p), p);
-        const double step = sp::detail::sp_power<double>(p.scaling.binaryScaleFactor, 2);  // 2^E, as the library scales
+        const double step = ecpack::simple::detail::sp_power<double>(p.scaling.binaryScaleFactor, 2);  // 2^E, as the library scales
         size_t i = 0;
         for (int32_t m = 0; m <= J; m++) {
             for (int32_t n = m; n <= J; n++) {

@@ -10,7 +10,7 @@
 
 /*
  * Description: a repack that fails must leave the message unchanged, with the legacy and the new
- *              simple packing (ECCODES_USE_SP=1):
+ *              simple packing (ECCODES_USE_ECPACK_SIMPLE=1):
  *              - setBitsPerValue=64 fails (more than 63 bits per value are not supported) and left
  *                bitsPerValue=64 on the data packed with fewer bits
  *              - changeDecimalPrecision on a field whose range needs more than 64 bits at that

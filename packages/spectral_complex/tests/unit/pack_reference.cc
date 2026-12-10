@@ -7,8 +7,8 @@
 // value (1 to 32, odd ones included), unpacked formats (IEEE32, IEEE64, IBM32 with an IBM reference
 // value), decimal scale factors, the GRIBEX sh bug, the laplacian operator of the field, a rounded
 // one as messages store it and given ones, and several spectra.
-// The best-precision scaling (optimizeScaleFactor=1) uses the simple_packing optimiser, which the
-// simple_packing tests compare with legacy ecCodes; here the packing with its result is compared.
+// The best-precision scaling (optimizeScaleFactor=1) uses the ecpack_simple optimiser, which the
+// ecpack_simple tests compare with legacy ecCodes; here the packing with its result is compared.
 
 #include <cmath>
 #include <cstdio>

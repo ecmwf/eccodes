@@ -31,7 +31,7 @@
 #include <vector>
 
 #include "spectral_complex/detail/Float.h"
-#include "simple_packing/simple_packing.h"
+#include "ecpack/simple.h"
 
 namespace sc::detail
 {
@@ -69,7 +69,7 @@ bool decodable(const ScaledRange& r, double maxCoded, int32_t binaryScaleFactor,
 {
     const double ln2 = 0.69314718055994530942, ln10 = 2.30258509299404568402;
     const double logLimit = std::log(DBL_MAX / 4);
-    if (!isFiniteBits(r.maxAbs * sp::detail::sp_power<double>(decimalScaleFactor, 10))) {
+    if (!isFiniteBits(r.maxAbs * ecpack::simple::detail::sp_power<double>(decimalScaleFactor, 10))) {
         return false;  // packing: the coefficient times 10^D
     }
     // The step 2^E / 10^D in the units of the coefficients
@@ -97,10 +97,10 @@ bool decodable(const ScaledRange& r, double maxCoded, int32_t binaryScaleFactor,
 }
 
 // The codes of the smallest and the largest coded value y = (v * 10^D) * factor are within 0 and
-// 2^bits - 1, computed as sc::pack (simple_packing) computes them
+// 2^bits - 1, computed as sc::pack (ecpack_simple) computes them
 bool codesInRange(double ymin, double ymax, double referenceValue, int32_t binaryScaleFactor, int32_t bitsPerValue)
 {
-    const double divisor = sp::detail::sp_power<double>(-binaryScaleFactor, 2);
+    const double divisor = ecpack::simple::detail::sp_power<double>(-binaryScaleFactor, 2);
     const double limit = std::ldexp(1.0, bitsPerValue);
     const double lo = (ymin - referenceValue) * divisor + 0.5;
     const double hi = (ymax - referenceValue) * divisor + 0.5;
@@ -111,7 +111,7 @@ bool codesInRange(double ymin, double ymax, double referenceValue, int32_t binar
 // further from zero) and the range of the scaled coefficients (a binary scale factor <= 127) fit
 bool scaledRangeFits(const ScaledRange& r, const OptimalOperatorRequest& q)
 {
-    const double dd = q.bestPrecision ? 1.0 : sp::detail::sp_power<double>(q.decimalScaleFactor, 10);
+    const double dd = q.bestPrecision ? 1.0 : ecpack::simple::detail::sp_power<double>(q.decimalScaleFactor, 10);
     const double refLimit = 0.5 * (q.ibmReference ? ibm32Max() : ieee32Max());
     const double rangeLimit = std::ldexp(std::ldexp(1.0, q.bitsPerValue) - 1, 127);
     return isFiniteBits(r.min) && isFiniteBits(r.max) && std::fabs(dd * r.min) <= refLimit && std::fabs(dd * r.max) <= refLimit &&
@@ -124,7 +124,7 @@ bool scaledRangeFits(const ScaledRange& r, const OptimalOperatorRequest& q)
 // (min, max) of the coded values (v * d) * factor, computed as sc::pack computes them (they differ
 // from d * min and d * max in the last bits, and when a product is subnormal).
 template <typename CodedExtremes>
-ScalingResult chooseScaling(const ScaledRange& r, const OptimalOperatorRequest& q, CodedExtremes codedExtremes, sp::Scaling& s)
+ScalingResult chooseScaling(const ScaledRange& r, const OptimalOperatorRequest& q, CodedExtremes codedExtremes, ecpack::simple::Scaling& s)
 {
     s.referenceValue = 0;
     s.binaryScaleFactor = 0;
@@ -133,12 +133,12 @@ ScalingResult chooseScaling(const ScaledRange& r, const OptimalOperatorRequest& 
     if (!scaledRangeFits(r, q)) {
         return ScalingResult::TooLarge;
     }
-    const double dd = q.bestPrecision ? 1.0 : sp::detail::sp_power<double>(q.decimalScaleFactor, 10);
+    const double dd = q.bestPrecision ? 1.0 : ecpack::simple::detail::sp_power<double>(q.decimalScaleFactor, 10);
 
     if (q.bestPrecision) {
         try {
-            const sp::ReferenceFormat format = q.ibmReference ? sp::ReferenceFormat::IBM32 : sp::ReferenceFormat::IEEE32;
-            const sp::Scaling b = sp::scaling(r.min, r.max, sp::Method::bestPrecision(q.bitsPerValue).referenceFormat(format));
+            const ecpack::simple::ReferenceFormat format = q.ibmReference ? ecpack::simple::ReferenceFormat::IBM32 : ecpack::simple::ReferenceFormat::IEEE32;
+            const ecpack::simple::Scaling b = ecpack::simple::scaling(r.min, r.max, ecpack::simple::Method::bestPrecision(q.bitsPerValue).referenceFormat(format));
             s.referenceValue = b.referenceValue;
             s.binaryScaleFactor = b.binaryScaleFactor;
             s.decimalScaleFactor = b.decimalScaleFactor;
@@ -149,13 +149,13 @@ ScalingResult chooseScaling(const ScaledRange& r, const OptimalOperatorRequest& 
     }
     else {
         const std::optional<double> ref =
-            sp::detail::nearest_smaller_value(dd * r.min, q.ibmReference ? sp::detail::FloatType::IBM32 : sp::detail::FloatType::IEEE32);
+            ecpack::simple::detail::nearest_smaller_value(dd * r.min, q.ibmReference ? ecpack::simple::detail::FloatType::IBM32 : ecpack::simple::detail::FloatType::IEEE32);
         if (!ref) {
             return ScalingResult::TooLarge;
         }
         std::optional<int64_t> e;
         try {
-            e = sp::detail::get_binary_scale_factor(dd * r.max, *ref, q.bitsPerValue);
+            e = ecpack::simple::detail::get_binary_scale_factor(dd * r.max, *ref, q.bitsPerValue);
         }
         catch (const std::range_error&) {
             return ScalingResult::TooLarge;  // a binary scale factor above 127
@@ -168,7 +168,7 @@ ScalingResult chooseScaling(const ScaledRange& r, const OptimalOperatorRequest& 
     }
 
     // ECC-2393: packing and unpacking must stay finite and precise, and the codes in range
-    const double d = sp::detail::sp_power<double>(s.decimalScaleFactor, 10);
+    const double d = ecpack::simple::detail::sp_power<double>(s.decimalScaleFactor, 10);
     double ymin = r.min, ymax = r.max;
     if (s.decimalScaleFactor != 0) {
         codedExtremes(d, ymin, ymax);
@@ -378,7 +378,7 @@ public:
             return c;
         }
         // Different coefficients with the same scaled value (the products underflow): not coded
-        const double dd = q_.bestPrecision ? 1.0 : sp::detail::sp_power<double>(q_.decimalScaleFactor, 10);
+        const double dd = q_.bestPrecision ? 1.0 : ecpack::simple::detail::sp_power<double>(q_.decimalScaleFactor, 10);
         if (!r_.constant && !(dd * range.max > dd * range.min)) {
             c.state = State::TooSmall;
             return c;
@@ -392,7 +392,7 @@ public:
                 ymin = j == 0 ? b : std::min(ymin, b);
             }
         };
-        sp::Scaling s;
+        ecpack::simple::Scaling s;
         const ScalingResult result = chooseScaling(range, q_, codedExtremes, s);
         if (result == ScalingResult::TooLarge) {
             return c;

@@ -4,7 +4,7 @@
 // The frozen copy of legacy ecCodes spectral complex packing (see legacy_reference.h). This file is
 // compiled on its own with fixed floating-point options (-fno-fast-math -ffp-contract=off, see the
 // top-level CMakeLists.txt), independent of the options of the library: if the library loses its
-// protection (e.g. SPECTRAL_COMPLEX_FP_CONTRACT_OFF=OFF and SIMPLE_PACKING_FP_CONTRACT_OFF=OFF, whose
+// protection (e.g. SPECTRAL_COMPLEX_FP_CONTRACT_OFF=OFF and ECPACK_SIMPLE_FP_CONTRACT_OFF=OFF, whose
 // usage requirements also apply, on a CPU with fused multiply-add), its results differ from this
 // reference and the tests fail.
 
@@ -15,7 +15,7 @@
 #include <cmath>
 #include <cstring>
 
-#include "simple_packing/detail/Utils.h"  // nearest_smaller_value, get_binary_scale_factor
+#include "ecpack/simple/detail/Utils.h"  // nearest_smaller_value, get_binary_scale_factor
 
 namespace legacy
 {
@@ -438,7 +438,7 @@ Packed pack_double(const double* val, long pen_j, long sub_j, double laplacianOp
     double reference_value = 0;
     long binary_scale_factor = 0;
     d = codes_power<double>(+decimal_scale_factor, 10);
-    const auto ref = sp::detail::nearest_smaller_value(d * min, ieee_floats == 0 ? sp::detail::FloatType::IBM32 : sp::detail::FloatType::IEEE32);
+    const auto ref = ecpack::simple::detail::nearest_smaller_value(d * min, ieee_floats == 0 ? ecpack::simple::detail::FloatType::IBM32 : ecpack::simple::detail::FloatType::IEEE32);
     if (!ref) {
         out.err = INTERNAL_ERROR;
         return out;
@@ -448,7 +448,7 @@ Packed pack_double(const double* val, long pen_j, long sub_j, double laplacianOp
         out.err = ENCODING_ERROR;
         return out;
     }
-    const auto e = sp::detail::get_binary_scale_factor(d * max, reference_value, bits_per_value);
+    const auto e = ecpack::simple::detail::get_binary_scale_factor(d * max, reference_value, bits_per_value);
     if (!e) {  // GRIB_UNDERFLOW
         d = 0;
         binary_scale_factor = 0;

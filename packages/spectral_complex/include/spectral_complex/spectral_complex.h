@@ -7,7 +7,7 @@
 // n = m..J, a real and an imaginary part each: (J + 1) * (J + 2) values. The coefficients of the
 // sub-truncation JS (n <= JS) are stored unpacked, as 32-bit IEEE or IBM floats or 64-bit IEEE
 // floats. All other coefficients are multiplied by (n(n + 1))^P, P being the laplacian operator,
-// and packed with simple packing (packages/simple_packing): Y * 10^D = R + X * 2^E.
+// and packed with simple packing (packages/ecpack_simple): Y * 10^D = R + X * 2^E.
 // The packed data are byte-identical to legacy ecCodes.
 //
 // The coefficients can be doubles or floats. Floats are converted to double exactly: the operator,
@@ -30,7 +30,7 @@
 #include <type_traits>
 #include <vector>
 
-#include "simple_packing/simple_packing.h"
+#include "ecpack/simple.h"
 // sc::version() for the users of this header
 #include "spectral_complex/version.h"  // IWYU pragma: export
 #include "spectral_complex/detail/Float.h"
@@ -40,7 +40,7 @@ namespace sc
 {
 
 // The format of the reference value of the packed coefficients: IEEE32 (GRIB2) or IBM32 (GRIB1)
-using ReferenceFormat = sp::ReferenceFormat;
+using ReferenceFormat = ecpack::simple::ReferenceFormat;
 
 // The truncation J and the sub-truncation JS (0 <= JS <= J) of a field. Only triangular
 // truncations (J = K = M) are supported, as in ecCodes.
@@ -103,7 +103,7 @@ struct Parameters
     double laplacianOperator = 0;
     // The simple packing of the scaled coefficients (reference value, binary and decimal scale
     // factor, bits per value)
-    sp::Scaling scaling;
+    ecpack::simple::Scaling scaling;
     // The format of the unpacked coefficients (value-initialised: IEEE32)
     UnpackedFormat unpackedFormat{};
     // ECMWF GRIBEX bug: the last unpacked coefficient of each m is stored scaled (ecCodes key
@@ -157,7 +157,7 @@ inline void checkCount(const char* what, size_t count, size_t expected)
 // computed, which takes |D| multiplications.
 inline void checkDecimalScaleFactor(int32_t decimalScaleFactor)
 {
-    sp::detail::checkRange("decimal scale factor", decimalScaleFactor, -sp::detail::maxScaleFactor, sp::detail::maxScaleFactor);
+    ecpack::simple::detail::checkRange("decimal scale factor", decimalScaleFactor, -ecpack::simple::detail::maxScaleFactor, ecpack::simple::detail::maxScaleFactor);
     if (decimalScaleFactor < DBL_MIN_10_EXP || decimalScaleFactor > DBL_MAX_10_EXP) {
         invalid("the decimal scale factor " + std::to_string(decimalScaleFactor) + " is out of range (10^D must be between 1e" +
                 std::to_string(DBL_MIN_10_EXP) + " and 1e" + std::to_string(DBL_MAX_10_EXP) + ")");
@@ -189,7 +189,7 @@ inline bool decodable(double maxAbs, double maxCoded, double minFactor, double m
 {
     const double ln2 = 0.69314718055994530942, ln10 = 2.30258509299404568402;
     const double logLimit = std::log(DBL_MAX / 4);
-    if (!isFiniteBits(maxAbs * sp::detail::sp_power<double>(decimalScaleFactor, 10))) {
+    if (!isFiniteBits(maxAbs * ecpack::simple::detail::sp_power<double>(decimalScaleFactor, 10))) {
         return false;  // packing: the coefficient times 10^D
     }
     // The step 2^E / 10^D in the units of the coefficients
@@ -217,10 +217,10 @@ inline bool decodable(double maxAbs, double maxCoded, double minFactor, double m
 }
 
 // The codes of the smallest and the largest coded value y = (v * 10^D) * factor are within 0 and
-// 2^bits - 1, computed as sc::pack (simple_packing) computes them
+// 2^bits - 1, computed as sc::pack (ecpack_simple) computes them
 inline bool codesInRange(double ymin, double ymax, double referenceValue, int32_t binaryScaleFactor, int32_t bitsPerValue)
 {
-    const double divisor = sp::detail::sp_power<double>(-binaryScaleFactor, 2);
+    const double divisor = ecpack::simple::detail::sp_power<double>(-binaryScaleFactor, 2);
     const double limit = std::ldexp(1.0, bitsPerValue);
     const double lo = (ymin - referenceValue) * divisor + 0.5;
     const double hi = (ymax - referenceValue) * divisor + 0.5;
@@ -234,7 +234,7 @@ inline bool codesInRange(double ymin, double ymax, double referenceValue, int32_
 // from the coded values in the last bits, and when a product is subnormal.
 template <typename Value>
 void checkPackable(const Value* values, int32_t J, int32_t JS, const std::vector<double>& scals, double min, double max,
-                   const sp::Scaling& scaling, double laplacianOperator)
+                   const ecpack::simple::Scaling& scaling, double laplacianOperator)
 {
     // Calls f(v, factor) for every packed coefficient
     const auto forEachPacked = [&](auto f) {
@@ -257,7 +257,7 @@ void checkPackable(const Value* values, int32_t J, int32_t JS, const std::vector
     const double minFactor = std::min(factor1, factor2), maxFactor = std::max(factor1, factor2);
 
     // The extremes of the coded values, as sc::pack computes them
-    const double d = sp::detail::sp_power<double>(scaling.decimalScaleFactor, 10);
+    const double d = ecpack::simple::detail::sp_power<double>(scaling.decimalScaleFactor, 10);
     double ymin = min, ymax = max;
     if (scaling.decimalScaleFactor != 0) {
         bool first = true;
@@ -312,9 +312,9 @@ std::vector<T> unpackingFactors(int32_t truncation, T laplacianOperator)
     return scals;
 }
 
-inline sp::Scaling codeScaling(int32_t bitsPerValue)
+inline ecpack::simple::Scaling codeScaling(int32_t bitsPerValue)
 {
-    sp::Scaling s;
+    ecpack::simple::Scaling s;
     s.referenceValue = 0;
     s.binaryScaleFactor = 0;
     s.decimalScaleFactor = 0;
@@ -356,7 +356,7 @@ inline size_t packedSize(const Parameters& p)
     if (p.layout.subTruncation == p.layout.truncation) {
         return unpacked;
     }
-    return unpacked + sp::packedSize(packedCount(p.layout), detail::codeScaling(p.scaling.bitsPerValue));
+    return unpacked + ecpack::simple::packedSize(packedCount(p.layout), detail::codeScaling(p.scaling.bitsPerValue));
 }
 
 // The laplacian operator that legacy ecCodes computes for a field (see detail/Operator.h).
@@ -388,7 +388,7 @@ Parameters parameters(const Value* values, size_t count, const Layout& layout, d
 {
     detail::checkValueType<Value>();
     detail::checkCount("parameters", count, valueCount(layout));
-    sp::detail::checkRange("bits per value", method.bitsPerValue(), 1, sp::detail::maxEncodingBitsPerValue);
+    ecpack::simple::detail::checkRange("bits per value", method.bitsPerValue(), 1, ecpack::simple::detail::maxEncodingBitsPerValue);
     detail::checkDecimalScaleFactor(method.isBestPrecision() ? 0 : method.decimalScaleFactor());
 
     Parameters p;
@@ -445,9 +445,9 @@ Parameters parameters(const Value* values, size_t count, const Layout& layout, d
     const bool ibm = method.referenceFormat() == ReferenceFormat::IBM32;
     const int32_t bpv = method.bitsPerValue();
     {
-        const double dd = method.isBestPrecision() ? 1.0 : sp::detail::sp_power<double>(method.decimalScaleFactor(), 10);
+        const double dd = method.isBestPrecision() ? 1.0 : ecpack::simple::detail::sp_power<double>(method.decimalScaleFactor(), 10);
         const double refLimit = 0.5 * (ibm ? detail::ibm32Max() : detail::ieee32Max());
-        const double rangeLimit = std::ldexp(sp::detail::sp_power<double>(bpv, 2) - 1, 127);
+        const double rangeLimit = std::ldexp(ecpack::simple::detail::sp_power<double>(bpv, 2) - 1, 127);
         if (special || !detail::isFiniteBits(min) || !detail::isFiniteBits(max) || std::fabs(dd * min) > refLimit || std::fabs(dd * max) > refLimit ||
             dd * (max - min) > rangeLimit) {
             throw std::range_error("Spectral complex packing: the scaled values are out of range (min " + std::to_string(dd * min) + ", max " +
@@ -456,7 +456,7 @@ Parameters parameters(const Value* values, size_t count, const Layout& layout, d
     }
 
     if (method.isBestPrecision()) {
-        const sp::Scaling s = sp::scaling(min, max, sp::Method::bestPrecision(bpv).referenceFormat(method.referenceFormat()));
+        const ecpack::simple::Scaling s = ecpack::simple::scaling(min, max, ecpack::simple::Method::bestPrecision(bpv).referenceFormat(method.referenceFormat()));
         p.scaling.referenceValue = s.referenceValue;
         p.scaling.binaryScaleFactor = s.binaryScaleFactor;
         p.scaling.decimalScaleFactor = s.decimalScaleFactor;
@@ -464,12 +464,12 @@ Parameters parameters(const Value* values, size_t count, const Layout& layout, d
         return p;
     }
 
-    const double d = sp::detail::sp_power<double>(method.decimalScaleFactor(), 10);
-    const std::optional<double> ref = sp::detail::nearest_smaller_value(d * min, ibm ? sp::detail::FloatType::IBM32 : sp::detail::FloatType::IEEE32);
+    const double d = ecpack::simple::detail::sp_power<double>(method.decimalScaleFactor(), 10);
+    const std::optional<double> ref = ecpack::simple::detail::nearest_smaller_value(d * min, ibm ? ecpack::simple::detail::FloatType::IBM32 : ecpack::simple::detail::FloatType::IEEE32);
     if (!ref) {
         throw std::range_error("Spectral complex packing: no reference value for " + std::to_string(d * min));
     }
-    const std::optional<int64_t> e = sp::detail::get_binary_scale_factor(d * max, *ref, bpv);
+    const std::optional<int64_t> e = ecpack::simple::detail::get_binary_scale_factor(d * max, *ref, bpv);
     if (!e) {
         p.zeroCodes = true;  // underflow: R = 0, E = 0, all codes 0
         return p;
@@ -502,7 +502,7 @@ void pack(const Value* values, size_t count, const Parameters& p, uint8_t* outpu
     const int32_t J = p.layout.truncation;
     const int32_t JS = p.layout.subTruncation;
     const size_t bytes = detail::bytesOf(p.unpackedFormat);
-    const double d = sp::detail::sp_power<double>(p.scaling.decimalScaleFactor, 10);
+    const double d = ecpack::simple::detail::sp_power<double>(p.scaling.decimalScaleFactor, 10);
 
     if (JS == J) {
         // Everything unpacked: IEEE floats converted by the compiler (as legacy ecCodes, also for GRIB1)
@@ -564,9 +564,9 @@ void pack(const Value* values, size_t count, const Parameters& p, uint8_t* outpu
         std::memset(output + unpacked, 0, size - unpacked);
         return;
     }
-    sp::Scaling s = p.scaling;
+    ecpack::simple::Scaling s = p.scaling;
     s.decimalScaleFactor = 0;  // the decimal scaling is in the scaled values (as legacy ecCodes scales them)
-    sp::pack(scaled.data(), scaled.size(), s, output + unpacked, capacity - unpacked);
+    ecpack::simple::pack(scaled.data(), scaled.size(), s, output + unpacked, capacity - unpacked);
 }
 
 template <typename Value>
@@ -601,7 +601,7 @@ void unpack(const uint8_t* data, size_t size, const Parameters& p, Value* values
     const size_t bytes = detail::bytesOf(p.unpackedFormat);
 
     if (JS == J) {
-        const Value d = sp::detail::sp_power<Value>(-p.scaling.decimalScaleFactor, 10);
+        const Value d = ecpack::simple::detail::sp_power<Value>(-p.scaling.decimalScaleFactor, 10);
         for (size_t i = 0; i < count; i++) {
             if (bytes == 4) {
                 const uint32_t bits = detail::loadBigEndian32(data + 4 * i);
@@ -627,16 +627,16 @@ void unpack(const uint8_t* data, size_t size, const Parameters& p, Value* values
     };
 
     const std::vector<Value> scals = detail::unpackingFactors<Value>(J, static_cast<Value>(p.laplacianOperator));
-    const Value d = sp::detail::sp_power<Value>(-p.scaling.decimalScaleFactor, 10);
-    const Value s = sp::detail::sp_power<Value>(p.scaling.binaryScaleFactor, 2);
+    const Value d = ecpack::simple::detail::sp_power<Value>(-p.scaling.decimalScaleFactor, 10);
+    const Value s = ecpack::simple::detail::sp_power<Value>(p.scaling.binaryScaleFactor, 2);
     const Value ref = static_cast<Value>(p.scaling.referenceValue);
 
     // The codes of the packed coefficients go to the end of the output; the coefficients are then
     // written from the front. A coefficient is never written after the code it overwrites is read:
     // the k-th packed coefficient is written at most at unpacked + k, where its code is.
     const size_t unpacked = unpackedCount(p.layout);
-    sp::unpack(data + unpacked * bytes, size - unpacked * bytes, detail::codeScaling(p.scaling.bitsPerValue), values + unpacked,
-               count - unpacked);
+    ecpack::simple::unpack(data + unpacked * bytes, size - unpacked * bytes, detail::codeScaling(p.scaling.bitsPerValue), values + unpacked,
+                           count - unpacked);
 
     const uint8_t* h = data;
     size_t i = 0;

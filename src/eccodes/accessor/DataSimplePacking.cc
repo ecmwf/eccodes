@@ -18,7 +18,7 @@
 #include <numeric>
 #include <type_traits>
 
-#include "simple_packing/simple_packing.h"
+#include "ecpack/simple.h"
 
 namespace eccodes::accessor
 {
@@ -26,7 +26,7 @@ namespace eccodes::accessor
 bool DataSimplePacking::use_new_simple_packing()
 {
     static const bool useNew = [] {
-        const char* env = getenv("ECCODES_USE_SP");
+        const char* env = getenv("ECCODES_USE_ECPACK_SIMPLE");
         return env != nullptr && env[0] != '\0' && strcmp(env, "0") != 0;
     }();
     return useNew;
@@ -170,14 +170,14 @@ int DataSimplePacking::unpack_double_element(size_t idx, double* val)
         const size_t count = idx - first + 1;
         const unsigned char* start = buf + first * bits_per_value / 8;
         try {
-            sp::Scaling scaling;
+            ecpack::simple::Scaling scaling;
             scaling.bitsPerValue = static_cast<int>(bits_per_value);
             scaling.binaryScaleFactor = static_cast<int>(binary_scale_factor);
             scaling.decimalScaleFactor = static_cast<int>(decimal_scale_factor);
             scaling.referenceValue = reference_value;
             double decoded[8];
             const size_t available = (gh->buffer->data + gh->buffer->ulength) - start;
-            sp::unpack(start, available, scaling, decoded, count);
+            ecpack::simple::unpack(start, available, scaling, decoded, count);
             *val = decoded[count - 1];
         }
         catch (const std::exception& e) {
@@ -364,7 +364,7 @@ int DataSimplePacking::unpack(T* val, size_t* len)
         grib_context_log(context_, GRIB_LOG_DEBUG,
                          "%s %s: using new Simple Packing (SP) for decode, %zu values", accessor_type().c_str(), __func__, n_vals);
         try {
-            sp::Scaling scaling;
+            ecpack::simple::Scaling scaling;
             scaling.bitsPerValue = static_cast<int>(bits_per_value);
             scaling.binaryScaleFactor = static_cast<int>(binary_scale_factor);
             scaling.decimalScaleFactor = static_cast<int>(decimal_scale_factor);
@@ -373,7 +373,7 @@ int DataSimplePacking::unpack(T* val, size_t* len)
             // Decode straight into the caller's array: no intermediate copy
             // of either the coded bytes or the decoded field.
             const size_t available = (gh->buffer->data + gh->buffer->ulength) - buf;  // bytes from buf to the end of the message
-            sp::unpack(buf, available, scaling, val, n_vals);
+            ecpack::simple::unpack(buf, available, scaling, val, n_vals);
         }
         catch (const std::exception& e) {
             grib_context_log(context_, GRIB_LOG_ERROR, "%s %s: SP decode error: %s",
@@ -540,7 +540,7 @@ int DataSimplePacking::_unpack_double(double* val, size_t* len, unsigned char* b
 
     if (use_new_simple_packing() && bits_per_value >= 1 && bits_per_value <= 64) {
         try {
-            sp::Scaling scaling;
+            ecpack::simple::Scaling scaling;
             scaling.bitsPerValue = static_cast<int>(bits_per_value);
             scaling.binaryScaleFactor = static_cast<int>(binary_scale_factor);
             scaling.decimalScaleFactor = static_cast<int>(decimal_scale_factor);
@@ -549,7 +549,7 @@ int DataSimplePacking::_unpack_double(double* val, size_t* len, unsigned char* b
             // Decode straight into the caller's array: no intermediate copy
             // of either the coded bytes or the decoded field.
             const size_t available = (gh->buffer->data + gh->buffer->ulength) - buf;  // bytes from buf to the end of the message
-            sp::unpack(buf, available, scaling, val, n_vals);
+            ecpack::simple::unpack(buf, available, scaling, val, n_vals);
         }
         catch (const std::exception& e) {
             grib_context_log(context_, GRIB_LOG_ERROR, "%s %s: SP decode error: %s",
