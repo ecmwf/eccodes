@@ -29,4 +29,5 @@ jobs:
         with:
           client-id: ${{ vars.CI_DISPATCHER_APP_CLIENT_ID }}
           app-private-key: ${{ secrets.CI_DISPATCHER_APP_PRIVATE_KEY }}
+          enabled: ${{ vars.HPC_CI_ENABLED }}
           fork-ci-workflow: ci-fork.yml
