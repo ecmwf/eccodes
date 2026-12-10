@@ -57,4 +57,19 @@ ${examples_dir}/c_grib_sections_copy $REGUL_GRID_FILE $GAUSS_GRID_FILE p,l,g,d,b
 # Now the output should be identical to the regular grib
 ${tools_dir}/grib_compare $REGUL_GRID_FILE $OUTPUT
 
-rm -f $OUTPUT
+
+##################
+# Invalid message: section 4 of this 179-byte sample starts at byte 109.
+# Change section4Length from 34 to 20000 so it goes beyond the end of the message
+sample_g2=$ECCODES_SAMPLES_PATH/GRIB2.tmpl
+badGrib=temp.sections.bad.grib
+head -c 109 $sample_g2 > $badGrib
+printf '\000\000\116\040' >> $badGrib
+tail -c +114 $sample_g2 >> $badGrib
+set +e
+${examples_dir}/c_grib_sections_copy $badGrib $sample_g2 p $OUTPUT >/dev/null 2>&1
+status=$?
+set -e
+[ $status -ne 0 ]
+
+rm -f $OUTPUT $badGrib

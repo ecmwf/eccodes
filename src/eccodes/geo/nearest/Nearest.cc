@@ -13,6 +13,8 @@
 #include "accessor/Nearest.h"
 #include "ExceptionHandler.h"
 
+#include <cmath>
+
 struct PointStore
 {
     double m_lat;
@@ -105,8 +107,12 @@ int Nearest::grib_nearest_find_generic(
     if ((ret = grib_nearest_get_radius(h, &radiusInKm)) != GRIB_SUCCESS)
         return ret;
 
-    neighbours = (PointStore*)grib_context_malloc(h->context, nvalues * sizeof(PointStore));
-    for (i = 0; i < nvalues; ++i) {
+    /* The first 4 entries are always copied out below, so allocate at least 4 even if the grid has fewer points */
+    const size_t nstore = nvalues < 4 ? 4 : nvalues;
+    neighbours = (PointStore*)grib_context_malloc(h->context, nstore * sizeof(PointStore));
+    if (!neighbours)
+        return GRIB_OUT_OF_MEMORY;
+    for (i = 0; i < nstore; ++i) {
         neighbours[i].m_dist = 1e10; /* set all distances to large number to begin with */
         neighbours[i].m_lat = 0;
         neighbours[i].m_lon = 0;
@@ -130,14 +136,18 @@ int Nearest::grib_nearest_find_generic(
         if (*out_lats)
             grib_context_free(h->context, *out_lats);
         *out_lats = (double*)grib_context_malloc(h->context, nvalues * sizeof(double));
-        if (!*out_lats)
+        if (!*out_lats) {
+            free(neighbours);
             return GRIB_OUT_OF_MEMORY;
+        }
 
         if (*out_lons)
             grib_context_free(h->context, *out_lons);
         *out_lons = (double*)grib_context_malloc(h->context, nvalues * sizeof(double));
-        if (!*out_lons)
+        if (!*out_lons) {
+            free(neighbours);
             return GRIB_OUT_OF_MEMORY;
+        }
 
         iter = grib_iterator_new(h, 0, &ret);
         if (ret) {
@@ -147,6 +157,14 @@ int Nearest::grib_nearest_find_generic(
         /* First pass: collect all latitudes and longitudes */
         while (grib_iterator_next(iter, &lat, &lon, &the_value)) {
             ++the_index;
+            if (!std::isfinite(lat) || !std::isfinite(lon)) {
+                /* e.g., grid point outside the domain of the projection. NaNs cannot be sorted or compared */
+                grib_context_log(h->context, GRIB_LOG_ERROR,
+                                 "Nearest: Invalid grid point coordinates (lat=%g, lon=%g)", lat, lon);
+                grib_iterator_delete(iter);
+                free(neighbours);
+                return GRIB_GEOCALCULUS_PROBLEM;
+            }
             ECCODES_ASSERT(ilat < *out_lats_count);
             ECCODES_ASSERT(ilon < *out_lons_count);
             (*out_lats)[ilat++] = lat;

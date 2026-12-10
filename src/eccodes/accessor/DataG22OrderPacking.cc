@@ -955,12 +955,24 @@ int DataG22OrderPacking::pack_double(const double* val, size_t* len)
     }
     min_val = mn;
     max_val = mx;
+    if ((err = grib_check_data_values_minmax(gh, min_val, max_val)) != GRIB_SUCCESS) {
+        grib_context_free(context_, v);
+        grib_context_free(context_, data);
+        return err;
+    }
 
     binary_scale = bin_scale;
 
     if (use_scale) {  // ECMWF style
         ref = min_val;
         frange = max_val - ref;
+        if (isnan(frange) || isinf(frange)) {  // frexp would give an unspecified exponent
+            grib_context_log(context_, GRIB_LOG_ERROR, "%s packing: range of values is not finite (min=%g, max=%g)",
+                             accessor_type().c_str(), min_val, max_val);
+            grib_context_free(context_, v);
+            grib_context_free(context_, data);
+            return GRIB_ENCODING_ERROR;
+        }
         dec_scale = 0;
         if (frange != 0.0) {
             frexp(frange, &j);               // Required bits
@@ -996,6 +1008,13 @@ int DataG22OrderPacking::pack_double(const double* val, size_t* len)
         // ref = floor(min_val*scale)/scale;
         ref = min_val;
         frange = floor((max_val - ref) * scale + 0.5);
+        if (isnan(frange) || isinf(frange)) {  // e.g. overflow in the decimal scaling above
+            grib_context_log(context_, GRIB_LOG_ERROR, "%s packing: scaled range of values is not finite (min=%g, max=%g)",
+                             accessor_type().c_str(), min_val, max_val);
+            grib_context_free(context_, v);
+            grib_context_free(context_, data);
+            return GRIB_ENCODING_ERROR;
+        }
         frexp(frange, &nbits);
         if (nbits > max_bits) {
             binary_scale += (nbits - max_bits);
@@ -1600,6 +1619,41 @@ int DataG22OrderPacking::unpack(T* val, size_t* len)
         }
     }
 
+    // The bit widths come from the message. grib_decode_unsigned_long cannot decode more than max_nbits bits
+    if (bits_per_value < 0 || bits_per_value > max_nbits) {
+        return GRIB_INVALID_BPV;
+    }
+    if (numberOfBitsUsedForTheGroupWidths < 0 || numberOfBitsUsedForTheGroupWidths > max_nbits ||
+        numberOfBitsUsedForTheScaledGroupLengths < 0 || numberOfBitsUsedForTheScaledGroupLengths > max_nbits) {
+        grib_context_log(context_, GRIB_LOG_ERROR,
+                         "%s: Invalid numberOfBitsUsedForTheGroupWidths=%ld or numberOfBitsUsedForTheScaledGroupLengths=%ld (max %d)",
+                         accessor_type().c_str(), numberOfBitsUsedForTheGroupWidths, numberOfBitsUsedForTheScaledGroupLengths, max_nbits);
+        return GRIB_DECODING_ERROR;
+    }
+    if (orderOfSpatialDifferencing &&
+        (numberOfOctetsExtraDescriptors < 0 || numberOfOctetsExtraDescriptors * 8 > max_nbits)) {
+        grib_context_log(context_, GRIB_LOG_ERROR,
+                         "%s: Invalid numberOfOctetsExtraDescriptors=%ld", accessor_type().c_str(), numberOfOctetsExtraDescriptors);
+        return GRIB_DECODING_ERROR;
+    }
+    // The extra descriptors + group references, the group widths and the group lengths
+    // each end on an octet boundary. They must all lie within the Data Section
+    const long dataSectionSize = byte_count();  // in octets
+    const long extraDescriptorsSize = orderOfSpatialDifferencing ? (1 + orderOfSpatialDifferencing) * numberOfOctetsExtraDescriptors : 0;
+    const long groupsSize = extraDescriptorsSize +
+                            (numberOfGroupsOfDataValues * bits_per_value + 7) / 8 +
+                            (numberOfGroupsOfDataValues * numberOfBitsUsedForTheGroupWidths + 7) / 8 +
+                            (numberOfGroupsOfDataValues * numberOfBitsUsedForTheScaledGroupLengths + 7) / 8;
+    if (groupsSize > dataSectionSize) {
+        grib_context_log(context_, GRIB_LOG_ERROR,
+                         "%s: Data section size mismatch: "
+                         "group descriptors need %ld bytes, data section has %ld (number of groups=%ld)",
+                         accessor_type().c_str(), groupsSize, dataSectionSize, numberOfGroupsOfDataValues);
+        return GRIB_DECODING_ERROR;
+    }
+    // Number of bits available for the packed values of all the groups
+    const long max_vals_p = (dataSectionSize - groupsSize) * 8;
+
     sec_val = (long*)grib_context_malloc(context_, (n_vals) * sizeof(long));
     if (!sec_val) return GRIB_OUT_OF_MEMORY;
     memset(sec_val, 0, (n_vals) * sizeof(long));  // See SUP-718
@@ -1630,13 +1684,41 @@ int DataG22OrderPacking::unpack(T* val, size_t* len)
         nvals_per_group = grib_decode_unsigned_long(buf_length, &length_p, numberOfBitsUsedForTheScaledGroupLengths);
         nbits_per_group_val = grib_decode_unsigned_long(buf_width, &width_p, numberOfBitsUsedForTheGroupWidths);
 
-        nvals_per_group *= lengthIncrementForTheGroupLengths;
-        nvals_per_group += referenceForGroupLengths;
+        // A group width of max_nbits bits can decode to a negative long, which would move the bit pointer backwards
+        if (nbits_per_group_val < 0 || nbits_per_group_val > max_nbits - referenceForGroupWidths) {
+            grib_context_log(context_, GRIB_LOG_ERROR,
+                             "%s: Invalid width of group %zu (referenceForGroupWidths=%ld, max %d)",
+                             accessor_type().c_str(), i, referenceForGroupWidths, max_nbits);
+            grib_context_free(context_, sec_val);
+            return GRIB_DECODING_ERROR;
+        }
         nbits_per_group_val += referenceForGroupWidths;
 
-        if (i == numberOfGroupsOfDataValues - 1)
+        if (i == numberOfGroupsOfDataValues - 1) {
             nvals_per_group = trueLengthOfLastGroup;
-        if (n_vals < vcount + nvals_per_group) {
+        }
+        else if (nvals_per_group >= 0 && nvals_per_group <= n_vals) {
+            // The scaled length is read with up to 64 bits, so only scale one that can be valid (no overflow).
+            // Any other is left as it is and rejected below
+            nvals_per_group *= lengthIncrementForTheGroupLengths;
+            nvals_per_group += referenceForGroupLengths;
+        }
+        // The group lengths come from the message: the group must fit in what is left of sec_val
+        if (nvals_per_group < 0 || nvals_per_group > n_vals - vcount) {
+            grib_context_log(context_, GRIB_LOG_ERROR,
+                             "%s: Invalid length %ld of group %zu (number of values=%ld)",
+                             accessor_type().c_str(), nvals_per_group, i, n_vals);
+            grib_context_free(context_, sec_val);
+            return GRIB_DECODING_ERROR;
+        }
+        // The packed values of this group must lie within the Data Section
+        if (nbits_per_group_val < 0 ||
+            (nbits_per_group_val > 0 && nvals_per_group > (max_vals_p - vals_p) / nbits_per_group_val)) {
+            grib_context_log(context_, GRIB_LOG_ERROR,
+                             "%s: Data section size mismatch: "
+                             "group %zu (number of values=%ld, bits per value=%ld) is beyond the end of the data section",
+                             accessor_type().c_str(), i, nvals_per_group, nbits_per_group_val);
+            grib_context_free(context_, sec_val);
             return GRIB_DECODING_ERROR;
         }
 
@@ -1763,7 +1845,7 @@ int DataG22OrderPacking::unpack_double_element(size_t idx, double* val)
     int err = grib_get_size(get_enclosing_handle(), "codedValues", &size);
     if (err)
         return err;
-    if (idx > size)
+    if (idx >= size)
         return GRIB_INVALID_ARGUMENT;
 
     values = reinterpret_cast<double*>(grib_context_malloc_clear(context_, size * sizeof(double)));
@@ -1789,7 +1871,7 @@ int DataG22OrderPacking::unpack_double_element_set(const size_t* index_array, si
         return err;
 
     for (i = 0; i < len; i++) {
-        if (index_array[i] > size) return GRIB_INVALID_ARGUMENT;
+        if (index_array[i] >= size) return GRIB_INVALID_ARGUMENT;
     }
 
     values = reinterpret_cast<double*>(grib_context_malloc_clear(context_, size * sizeof(double)));

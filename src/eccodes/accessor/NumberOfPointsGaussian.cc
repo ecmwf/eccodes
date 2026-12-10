@@ -45,11 +45,12 @@ static int angleApproximatelyEqual(double A, double B, double angular_precision)
 
 static double longitude_normalise(double lon, double minimum)
 {
-    while (lon < minimum) {
-        lon += 360;
-    }
-    while (lon >= minimum + 360) {
-        lon -= 360;
+    if (lon < minimum || lon >= minimum + 360) {
+        /* Not a loop adding/subtracting 360: it may never end if the longitude is huge */
+        double diff = fmod(lon - minimum, 360.0);
+        if (diff < 0)
+            diff += 360;
+        lon = minimum + diff;
     }
     return lon;
 }
@@ -117,7 +118,9 @@ int NumberOfPointsGaussian::unpack_long(long* val, size_t* /*len*/)
     if ((err = grib_get_long_internal(h, support_legacy_, &support_legacy)) != GRIB_SUCCESS)
         return err;
 
-    if (support_legacy == 1)
+    /* The legacy check queries the data section, whose size can itself be defined */
+    /* as this key (e.g. boustrophedonic second order packing): do not re-enter it */
+    if (support_legacy == 1 && !in_legacy_check_)
         return unpack_long_with_legacy_support(val);
     else
         return unpack_long_new(val);
@@ -150,7 +153,7 @@ int NumberOfPointsGaussian::unpack_long_new(long* val)
     if ((err = grib_get_long_internal(h, plpresent_, &plpresent)) != GRIB_SUCCESS)
         return err;
 
-    if (nj == 0)
+    if (nj <= 0)
         return GRIB_GEOCALCULUS_PROBLEM;
 
     if (grib_get_long(h, "angleSubdivisions", &angleSubdivisions) == GRIB_SUCCESS) {
@@ -173,6 +176,11 @@ int NumberOfPointsGaussian::unpack_long_new(long* val)
             return err;
         if ((err = grib_get_double_internal(h, lon_last_, &lon_last)) != GRIB_SUCCESS)
             return err;
+        if (!grib_reduced_row_longitudes_are_valid(lon_first, lon_last)) {
+            grib_context_log(c, GRIB_LOG_ERROR, "%s: Invalid longitudes: %s=%g, %s=%g",
+                             name_, lon_first_, lon_first, lon_last_, lon_last);
+            return GRIB_GEOCALCULUS_PROBLEM;
+        }
 
         if ((err = grib_get_size(h, pl_, &plsize)) != GRIB_SUCCESS)
             return err;
@@ -205,6 +213,11 @@ int NumberOfPointsGaussian::unpack_long_new(long* val)
                 row_count = 0;
                 if (pl[j] == 0) {
                     grib_context_log(h->context, GRIB_LOG_ERROR, "Invalid pl array: entry at index=%ld is zero", j);
+                    return GRIB_GEOCALCULUS_PROBLEM;
+                }
+                if (pl[j] < 2) {
+                    /* grib_get_reduced_row needs at least two points on a parallel */
+                    grib_context_log(h->context, GRIB_LOG_ERROR, "Invalid pl array: entry at index=%ld is %ld", j, pl[j]);
                     return GRIB_GEOCALCULUS_PROBLEM;
                 }
                 grib_get_reduced_row(pl[j], lon_first, lon_last, &row_count, &ilon_first, &ilon_last);
@@ -257,7 +270,7 @@ int NumberOfPointsGaussian::unpack_long_with_legacy_support(long* val)
     if ((err = grib_get_long_internal(h, plpresent_, &plpresent)) != GRIB_SUCCESS)
         return err;
 
-    if (nj == 0)
+    if (nj <= 0)
         return GRIB_GEOCALCULUS_PROBLEM;
 
     if (grib_get_long(h, "angleSubdivisions", &angleSubdivisions) == GRIB_SUCCESS) {
@@ -280,6 +293,11 @@ int NumberOfPointsGaussian::unpack_long_with_legacy_support(long* val)
             return err;
         if ((err = grib_get_double_internal(h, lon_last_, &lon_last)) != GRIB_SUCCESS)
             return err;
+        if (!grib_reduced_row_longitudes_are_valid(lon_first, lon_last)) {
+            grib_context_log(c, GRIB_LOG_ERROR, "%s: Invalid longitudes: %s=%g, %s=%g",
+                             name_, lon_first_, lon_first, lon_last_, lon_last);
+            return GRIB_GEOCALCULUS_PROBLEM;
+        }
 
         if ((err = grib_get_size(h, pl_, &plsize)) != GRIB_SUCCESS)
             return err;
@@ -326,6 +344,11 @@ int NumberOfPointsGaussian::unpack_long_with_legacy_support(long* val)
                     grib_context_log(h->context, GRIB_LOG_ERROR, "Invalid pl array: entry at index=%ld is zero", j);
                     return GRIB_GEOCALCULUS_PROBLEM;
                 }
+                if (pl[j] < 2) {
+                    /* grib_get_reduced_row needs at least two points on a parallel */
+                    grib_context_log(h->context, GRIB_LOG_ERROR, "Invalid pl array: entry at index=%ld is %ld", j, pl[j]);
+                    return GRIB_GEOCALCULUS_PROBLEM;
+                }
                 grib_get_reduced_row(pl[j], lon_first, lon_last, &row_count, &ilon_first, &ilon_last);
 
                 //                 if ( row_count != pl[j] ) {
@@ -361,7 +384,10 @@ int NumberOfPointsGaussian::unpack_long_with_legacy_support(long* val)
 
     /* ECC-756: Now decide whether this is legacy GRIB1 message. */
     /* Query data values to see if there is a mismatch */
-    if (get_number_of_data_values(h, &numDataValues) == GRIB_SUCCESS) {
+    in_legacy_check_ = true;
+    const int values_err = get_number_of_data_values(h, &numDataValues);
+    in_legacy_check_ = false;
+    if (values_err == GRIB_SUCCESS) {
         if ((size_t)*val != numDataValues) {
             if (h->context->debug)
                 fprintf(stderr,

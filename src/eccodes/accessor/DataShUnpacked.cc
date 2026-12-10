@@ -43,6 +43,7 @@ int DataShUnpacked::value_count(long* count)
     long sub_j = 0;
     long sub_k = 0;
     long sub_m = 0;
+    long pen_j = 0;
 
     if ((ret = grib_get_long_internal(get_enclosing_handle(), sub_j_, &sub_j)) != GRIB_SUCCESS)
         return ret;
@@ -50,10 +51,19 @@ int DataShUnpacked::value_count(long* count)
         return ret;
     if ((ret = grib_get_long_internal(get_enclosing_handle(), sub_m_, &sub_m)) != GRIB_SUCCESS)
         return ret;
+    if ((ret = grib_get_long_internal(get_enclosing_handle(), pen_j_, &pen_j)) != GRIB_SUCCESS)
+        return ret;
 
     if (sub_j != sub_k || sub_j != sub_m) {
         grib_context_log(context_, GRIB_LOG_ERROR, "sub_j=%ld, sub_k=%ld, sub_m=%ld\n", sub_j, sub_k, sub_m);
-        ECCODES_ASSERT((sub_j == sub_k) && (sub_j == sub_m));
+        return GRIB_DECODING_ERROR;
+    }
+    /* The sub-set cannot be larger than the full truncation. The upper limit (as in DataComplexPacking::unpack_real)
+     * prevents an overflow below and in the size computations of the callers */
+    if (sub_j < 0 || sub_j > pen_j || pen_j > 0xFFFF) {
+        grib_context_log(context_, GRIB_LOG_ERROR, "%s: Invalid truncation: sub_j=%ld, pen_j=%ld",
+                         accessor_type().c_str(), sub_j, pen_j);
+        return GRIB_DECODING_ERROR;
     }
     *count = (sub_j + 1) * (sub_j + 2);
     return ret;
@@ -156,10 +166,35 @@ int DataShUnpacked::unpack_double(double* val, size_t* len)
             return GRIB_NOT_IMPLEMENTED;
     }
 
-    ECCODES_ASSERT(sub_j == sub_k);
-    ECCODES_ASSERT(sub_j == sub_m);
-    ECCODES_ASSERT(pen_j == pen_k);
-    ECCODES_ASSERT(pen_j == pen_m);
+    if (sub_j != sub_k || sub_j != sub_m || pen_j != pen_k || pen_j != pen_m) {
+        grib_context_log(context_, GRIB_LOG_ERROR, "%s: Invalid pentagonal resolution parameters", accessor_type().c_str());
+        return GRIB_DECODING_ERROR;
+    }
+
+    // Same checks as in DataComplexPacking::unpack_real
+    if (sub_j < 0 || sub_j > pen_j || pen_j > 0xFFFF) {
+        grib_context_log(context_, GRIB_LOG_ERROR, "%s: Invalid pentagonal resolution parameters (J=%ld, JS=%ld)",
+                         accessor_type().c_str(), pen_j, sub_j);
+        return GRIB_DECODING_ERROR;
+    }
+
+    // Check the data section holds the (JS+1)*(JS+2) unpacked coefficients
+    {
+        long seclen = 0, offsetsection = 0;
+        if ((ret = grib_get_long_internal(get_enclosing_handle(), seclen_, &seclen)) != GRIB_SUCCESS)
+            return ret;
+        if ((ret = grib_get_long_internal(get_enclosing_handle(), offsetsection_, &offsetsection)) != GRIB_SUCCESS)
+            return ret;
+        const size_t hsize = bytes * (size_t)(sub_j + 1) * (sub_j + 2);
+        const long dataSize = seclen - (offsetdata - offsetsection);
+        if (dataSize < 0 || offsetdata < 0 || hsize > (size_t)dataSize ||
+            offsetdata + hsize > get_enclosing_handle()->buffer->ulength) {
+            grib_context_log(context_, GRIB_LOG_ERROR,
+                             "%s: Data section size mismatch: size of data=%ld, size required=%zu (JS=%ld)",
+                             accessor_type().c_str(), dataSize, hsize, sub_j);
+            return GRIB_DECODING_ERROR;
+        }
+    }
 
     buf = get_enclosing_handle()->buffer->data;
 
@@ -230,6 +265,21 @@ int DataShUnpacked::unpack_double(double* val, size_t* len)
     grib_context_free(context_, scals);
 
     return ret;
+}
+
+int DataShUnpacked::unpack_float(float* val, size_t* len)
+{
+    return unpack_float_from_double(val, len);
+}
+
+int DataShUnpacked::unpack_double_element(size_t idx, double* val)
+{
+    return unpack_double_element_set(&idx, 1, val);
+}
+
+int DataShUnpacked::unpack_double_element_set(const size_t* index_array, size_t len, double* val_array)
+{
+    return unpack_double_element_set_from_array(index_array, len, val_array);
 }
 
 }  // namespace eccodes::accessor

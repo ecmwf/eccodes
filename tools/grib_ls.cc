@@ -220,7 +220,7 @@ static void print_key_values(grib_runtime_options* options, grib_handle* h)
     const char* s = "\"keys\" : {";
     double dvalue = 0;
     long lvalue = 0;
-    char value[MAX_STRING_LEN];
+    char value[MAX_STRING_LEN] = { 0 };
     size_t len = MAX_STRING_LEN;
     for (i = 0; i < options->print_keys_count; i++) {
         ret = GRIB_SUCCESS;
@@ -235,23 +235,34 @@ static void print_key_values(grib_runtime_options* options, grib_handle* h)
             switch (options->print_keys[i].type) {
                 case GRIB_TYPE_STRING:
                     ret = grib_get_string(h, options->print_keys[i].name, value, &len);
-                    printf("\"%s\"", value);
+                    if (ret == GRIB_SUCCESS)
+                        printf("\"%s\"", value);
                     break;
                 case GRIB_TYPE_DOUBLE:
                     ret = grib_get_double(h, options->print_keys[i].name, &dvalue);
-                    printf("%g", dvalue);
+                    if (ret == GRIB_SUCCESS)
+                        printf("%g", dvalue);
                     break;
                 case GRIB_TYPE_LONG:
                     ret = grib_get_long(h, options->print_keys[i].name, &lvalue);
-                    printf("%ld", lvalue);
+                    if (ret == GRIB_SUCCESS)
+                        printf("%ld", lvalue);
                     break;
                 default:
                     printf("invalid_type");
                     break;
             }
         }
-        if (ret == GRIB_NOT_FOUND)
+        if (ret != GRIB_SUCCESS) {
+            /* Only print a value which was decoded. Keep the JSON well-formed */
             printf("null");
+            if (ret != GRIB_NOT_FOUND) {
+                fprintf(stderr, "%s: Failed to get value for key '%s' (%s)\n",
+                        tool_name, options->print_keys[i].name, grib_get_error_message(ret));
+                if (!options->error)
+                    options->error = ret;
+            }
+        }
         s = ", ";
     }
     printf("}");

@@ -8,6 +8,7 @@ execute_process( COMMAND ${CMAKE_COMMAND} -E copy_if_different ${CMAKE_CURRENT_S
 # Build the executables used by test scripts
 ################################################
 list(APPEND test_c_bins
+    codes_oss_scanner_api
     list_codetable_flagtable_keys
     wmo_read_bufr_from_file
     wmo_read_gts_from_file
@@ -46,6 +47,7 @@ list(APPEND test_c_bins
     grib_codedValues_as_bytes
     grib_get_header_length
     grib_ecc-1467
+    grib_array_elements
     grib_ecc-1431
     grib_ecc-1433
     grib_ecc-1764
@@ -96,6 +98,10 @@ foreach( tool ${test_c_bins} )
                             SOURCES   ${tool}.cc
                             LIBS      eccodes )
 endforeach()
+if( HAVE_ECCODES_THREADS OR HAVE_ECCODES_OMP_THREADS )
+    # codes_oss_scanner_api dump_threads needs a thread-safe library
+    target_compile_definitions( codes_oss_scanner_api PRIVATE ECCODES_OSS_SCANNER_THREADS )
+endif()
 
 
 # Now add each test (shell scripts)
@@ -189,7 +195,9 @@ if( HAVE_BUILD_TOOLS )
         bufr_ecc-2011
         bufr_ecc-2153
         bufr_ecc-2300
+        bufr_local_tables_subcentre
         bufr_delayed_replication
+        bufr_nested_replications
         grib_efas
         grib_sh_imag
         grib_spectral
@@ -352,6 +360,7 @@ if( HAVE_BUILD_TOOLS )
         grib_ecc-1397
         grib_ecc-1425
         grib_ecc-1467
+        grib_array_elements
         grib_ecc-1764
         grib_ecc-1792
         grib_ecc-1806
@@ -411,6 +420,7 @@ if( HAVE_BUILD_TOOLS )
         grib2_chemicals_aerosols
         grib3_templates
         grib_bad
+        codes_oss_scanner
         grib_ls
         grib_ls_json
         grib_filter
@@ -596,7 +606,7 @@ if( HAVE_BUILD_TOOLS )
                           TYPE SCRIPT
                           COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/grib_threads_gh-643-index.sh )
 
-        foreach( test grib_encode_threads2 grib_threads_ecc-604-encode bufr_encode_threads )
+        foreach( test grib_encode_threads2 grib_threads_ecc-604-encode bufr_encode_threads grib_multi_from_message_threads )
             ecbuild_add_executable( TARGET    ${test}
                                     NOINSTALL
                                     SOURCES   ${test}.cc
@@ -618,6 +628,11 @@ if( HAVE_BUILD_TOOLS )
         ecbuild_add_test( TARGET eccodes_t_grib_threads_ecc-899-index
                           TYPE SCRIPT
                           COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/grib_threads_ecc-899-index.sh )
+
+        ecbuild_add_test( TARGET eccodes_t_grib_multi_from_message_threads
+                          TYPE SCRIPT
+                          TEST_DEPENDS eccodes_download_gribs
+                          COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/grib_multi_from_message_threads.sh )
     endif()
 
     if( NOT ECCODES_ON_WINDOWS )

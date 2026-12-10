@@ -139,7 +139,11 @@ int grib_jasper_decode(grib_context* c, unsigned char* buf, const size_t* buflen
         goto cleanup;
     }
 
-    ECCODES_ASSERT(p->height_ * p->width_ == *n_vals);
+    if (p->height_ * p->width_ != *n_vals) {
+        grib_context_log(c, GRIB_LOG_ERROR, "grib_jasper_decode: Image size does not match the number of values");
+        code = GRIB_DECODING_ERROR;
+        goto cleanup;
+    }
 
     k = 0;
     for (i = 0; i < p->height_; i++)

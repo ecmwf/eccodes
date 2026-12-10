@@ -491,28 +491,29 @@ static int navigate(grib_field_tree* fields, grib_runtime_options* options)
             exit(1);
     }
 
-    if (fields->field) {
-        grib_handle* h = codes_index_get_handle(fields->field, message_type, &err);
-        if (!options->index2->current)
-            options->index2->current = (grib_field_list*)grib_context_malloc_clear(options->context, sizeof(grib_field_list));
-        options->index2->current->field = fields->field;
-        if (!h)
+    /* Recursion only for the next level (as deep as the number of keys); a loop for the siblings */
+    for (; fields && !options->stop; fields = fields->next) {
+        if (fields->field) {
+            grib_handle* h = codes_index_get_handle(fields->field, message_type, &err);
+            if (!options->index2->current)
+                options->index2->current = (grib_field_list*)grib_context_malloc_clear(options->context, sizeof(grib_field_list));
+            options->index2->current->field = fields->field;
+            if (!h)
+                return err;
+            grib_skip_check(options, h);
+            if (options->skip && options->strict) {
+                grib_tool_skip_handle(options, h);
+            }
+            else {
+                grib_tool_new_handle_action(options, h);
+                grib_handle_delete(h);
+            }
+        }
+
+        err = navigate(fields->next_level, options);
+        if (err)
             return err;
-        grib_skip_check(options, h);
-        if (options->skip && options->strict) {
-            grib_tool_skip_handle(options, h);
-        }
-        else {
-            grib_tool_new_handle_action(options, h);
-            grib_handle_delete(h);
-        }
     }
-
-    err = navigate(fields->next_level, options);
-    if (err)
-        return err;
-
-    err = navigate(fields->next, options);
 
     return err;
 }
@@ -969,7 +970,7 @@ static int is_valid_JSON_number(const char* input)
     return 1;
 }
 
-static int get_initial_element_of_array(grib_handle* h, const char* keyName, size_t num_vals, char* value)
+static int get_initial_element_of_array(grib_handle* h, const char* keyName, size_t num_vals, char* value, size_t value_size)
 {
     int err = 0, type = 0;
     size_t len = num_vals;
@@ -992,7 +993,7 @@ static int get_initial_element_of_array(grib_handle* h, const char* keyName, siz
                 free(sval);
                 return err;
             }
-            snprintf(value, len, "%s", sval);
+            snprintf(value, value_size, "%s", sval);
             free(sval);
             break;
         case GRIB_TYPE_LONG:
@@ -1058,7 +1059,7 @@ static void get_value_for_key(grib_handle* h, const char* key_name, int key_type
         if (fix_lstime && strcmp(pName, "time") == 0) pName = "ls.time";
         ret = grib_get_size(h, pName, &num_vals);
         if (ret == GRIB_SUCCESS && num_vals > 1) { /* See ECC-278 */
-            ret = get_initial_element_of_array(h, pName, num_vals, value_str);
+            ret = get_initial_element_of_array(h, pName, num_vals, value_str, MAX_STRING_LEN);
         }
         else {
             ret = grib_get_string(h, pName, value_str, &len);
@@ -1225,7 +1226,7 @@ void grib_print_key_values(grib_runtime_options* options, grib_handle* h)
                         }
                         ret = grib_get_size(h, pName, &num_vals);
                         if (ret == GRIB_SUCCESS && num_vals > 1) { /* See ECC-278 */
-                            ret = get_initial_element_of_array(h, pName, num_vals, value);
+                            ret = get_initial_element_of_array(h, pName, num_vals, value, MAX_STRING_LEN);
                         }
                         else {
                             ret = grib_get_string(h, pName, value, &len);
@@ -1408,7 +1409,11 @@ void grib_tools_write_message(grib_runtime_options* options, grib_handle* h)
         exit(err);
     }
 
-    err = grib_recompose_name(h, NULL, options->outfile->name, filename, 0);
+    err = grib_recompose_output_filename(h, options->outfile->name, filename, sizeof(filename));
+    if (err) {
+        grib_context_log(h->context, GRIB_LOG_ERROR, "unable to compose output file name from '%s'\n", options->outfile->name);
+        exit(err);
+    }
 
     /* Check outfile is not same as infile */
     if (filenames_equal(options->infile->name, filename)) {

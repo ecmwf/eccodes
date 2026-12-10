@@ -332,6 +332,14 @@ cat > $tempFilt <<EOF
 EOF
 ${tools_dir}/grib_filter $tempFilt $sample_bf
 
+# Large truncation: the values of i*i+j*j do not fit in 32 bits
+bf_large="biFourierResolutionParameterN=65536,biFourierResolutionParameterM=0,biFourierTruncationType=77"
+bf_large="$bf_large,biFourierResolutionSubSetParameterN=0,biFourierResolutionSubSetParameterM=0,biFourierSubTruncationType=77"
+bf_large="$bf_large,biFourierPackingModeForAxes=0,numberOfValues=262148,bitsPerValue=0"
+${tools_dir}/grib_set -s $bf_large $sample_bf $tempGrib
+${tools_dir}/grib_set -d 1 -s bitsPerValue=16 $tempGrib $tempGrib2
+grib_check_key_equals $tempGrib2 numberOfValues,bitsPerValue,laplacianOperator "262148 16 0"
+
 
 # Clean up
 rm -f $tempGrib $tempGrib2 $tempFilt $tempText

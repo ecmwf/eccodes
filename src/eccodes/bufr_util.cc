@@ -158,6 +158,15 @@ static int bufr_extract_edition(const void* message, long* edition)
     *edition = (long)grib_decode_unsigned_long(pMessage, &pos_edition, nbits_edition);
     return GRIB_SUCCESS;
 }
+
+// The section offsets are computed from lengths coded in the message itself.
+// Check that 'length' bytes starting at byte 'offset' lie within the message
+static bool bufr_header_bytes_in_message(const codes_bufr_header* hdr, unsigned long offset, unsigned long length)
+{
+    return offset <= hdr->message_size && length <= hdr->message_size - offset;
+}
+
+#define ECMWF_LOCAL_SECTION_LEN 52  // The ECMWF BUFR local use section is always 52 bytes long
 // The ECMWF BUFR local use section
 static int bufr_decode_rdb_keys(const void* message, long offset_section2, codes_bufr_header* hdr)
 {
@@ -182,6 +191,9 @@ static int bufr_decode_rdb_keys(const void* message, long offset_section2, codes
     unsigned char* p = (unsigned char*)message + offset_keyData;
 
     DEBUG_ASSERT(hdr->ecmwfLocalSectionPresent);
+    if (!bufr_header_bytes_in_message(hdr, offset_section2, ECMWF_LOCAL_SECTION_LEN)) {
+        return GRIB_WRONG_LENGTH;
+    }
 
     hdr->rdbType = (long)grib_decode_unsigned_long(pMessage, &pos_rdbType, nbits_rdbType);
     hdr->oldSubtype = (long)grib_decode_unsigned_long(pMessage, &pos_oldSubtype, nbits_oldSubtype);
@@ -364,6 +376,9 @@ static int bufr_decode_edition0(const void* message, codes_bufr_header* hdr)
     //     return GRIB_WRONG_LENGTH;
     // }
     // section1Length = grib_decode_unsigned_long(pMessage, &pos_section1Length, nbits_section1Length);
+    if (hdr->message_size < BUFR_SECTION0_LEN + section1Length) {
+        return GRIB_WRONG_LENGTH;
+    }
 
     // hdr->masterTableNumber         = (long)grib_decode_unsigned_long(pMessage, &pos_masterTableNumber, nbits_masterTableNumber);
     // hdr->bufrHeaderSubCentre       = (long)grib_decode_unsigned_long(pMessage, &pos_bufrHeaderSubCentre, nbits_bufrHeaderSubCentre);
@@ -396,6 +411,9 @@ static int bufr_decode_edition0(const void* message, codes_bufr_header* hdr)
     if (hdr->localSectionPresent) {
         long pos_section2Length;
         const long nbits_section2Length = 3 * 8;
+        if (!bufr_header_bytes_in_message(hdr, offset_section2, 3)) {
+            return GRIB_WRONG_LENGTH;
+        }
         pos_section2Length = offset_section2 * 8;
 
         section2Length = grib_decode_unsigned_long(pMessage, &pos_section2Length, nbits_section2Length);
@@ -403,10 +421,14 @@ static int bufr_decode_edition0(const void* message, codes_bufr_header* hdr)
         if (hdr->bufrHeaderCentre == 98) {
             hdr->ecmwfLocalSectionPresent = 1;
             err = bufr_decode_rdb_keys(message, offset_section2, hdr);
+            if (err) return err;
         }
     }
 
     offset_section3 = BUFR_SECTION0_LEN + section1Length + section2Length;  // bytes
+    if (!bufr_header_bytes_in_message(hdr, offset_section3, 7)) {           // up to the section 3 flags
+        return GRIB_WRONG_LENGTH;
+    }
 
     pos_numberOfSubsets = (offset_section3 + 4) * 8;
     hdr->numberOfSubsets = grib_decode_unsigned_long(pMessage, &pos_numberOfSubsets, nbits_numberOfSubsets);
@@ -495,6 +517,9 @@ static int bufr_decode_edition3(const void* message, codes_bufr_header* hdr)
     if (totalLength != hdr->message_size) {
         return GRIB_WRONG_LENGTH;
     }
+    if (hdr->message_size < BUFR_SECTION0_LEN + 17) {  // the keys of section 1 decoded below occupy 17 bytes
+        return GRIB_WRONG_LENGTH;
+    }
     section1Length = grib_decode_unsigned_long(pMessage, &pos_section1Length, nbits_section1Length);
     hdr->masterTableNumber = (long)grib_decode_unsigned_long(pMessage, &pos_masterTableNumber, nbits_masterTableNumber);
     hdr->bufrHeaderSubCentre = (long)grib_decode_unsigned_long(pMessage, &pos_bufrHeaderSubCentre, nbits_bufrHeaderSubCentre);
@@ -522,6 +547,9 @@ static int bufr_decode_edition3(const void* message, codes_bufr_header* hdr)
     if (hdr->localSectionPresent) {
         long pos_section2Length;
         const long nbits_section2Length = 3 * 8;
+        if (!bufr_header_bytes_in_message(hdr, offset_section2, 3)) {
+            return GRIB_WRONG_LENGTH;
+        }
         pos_section2Length = offset_section2 * 8;
 
         section2Length = grib_decode_unsigned_long(pMessage, &pos_section2Length, nbits_section2Length);
@@ -529,10 +557,14 @@ static int bufr_decode_edition3(const void* message, codes_bufr_header* hdr)
         if (hdr->bufrHeaderCentre == 98) {
             hdr->ecmwfLocalSectionPresent = 1;
             err = bufr_decode_rdb_keys(message, offset_section2, hdr);
+            if (err) return err;
         }
     }
 
     offset_section3 = BUFR_SECTION0_LEN + section1Length + section2Length;  // bytes
+    if (!bufr_header_bytes_in_message(hdr, offset_section3, 7)) {           // up to the section 3 flags
+        return GRIB_WRONG_LENGTH;
+    }
     pos_numberOfSubsets = (offset_section3 + 4) * 8;
     hdr->numberOfSubsets = grib_decode_unsigned_long(pMessage, &pos_numberOfSubsets, nbits_numberOfSubsets);
 
@@ -625,6 +657,9 @@ static int bufr_decode_edition4(const void* message, codes_bufr_header* hdr)
     if (totalLength != hdr->message_size) {
         return GRIB_WRONG_LENGTH;
     }
+    if (hdr->message_size < BUFR_SECTION0_LEN + 22) {  // the keys of section 1 decoded below occupy 22 bytes
+        return GRIB_WRONG_LENGTH;
+    }
     section1Length = grib_decode_unsigned_long(pMessage, &pos_section1Length, nbits_section1Length);
     hdr->masterTableNumber = (long)grib_decode_unsigned_long(pMessage, &pos_masterTableNumber, nbits_masterTableNumber);
     hdr->bufrHeaderCentre = (long)grib_decode_unsigned_long(pMessage, &pos_bufrHeaderCentre, nbits_bufrHeaderCentre);
@@ -653,6 +688,9 @@ static int bufr_decode_edition4(const void* message, codes_bufr_header* hdr)
     if (hdr->localSectionPresent) {
         long pos_section2Length;
         const long nbits_section2Length = 3 * 8;
+        if (!bufr_header_bytes_in_message(hdr, offset_section2, 3)) {
+            return GRIB_WRONG_LENGTH;
+        }
         pos_section2Length = offset_section2 * 8;
 
         section2Length = grib_decode_unsigned_long(pMessage, &pos_section2Length, nbits_section2Length);
@@ -660,10 +698,14 @@ static int bufr_decode_edition4(const void* message, codes_bufr_header* hdr)
         if (hdr->bufrHeaderCentre == 98) {
             hdr->ecmwfLocalSectionPresent = 1;
             err = bufr_decode_rdb_keys(message, offset_section2, hdr);
+            if (err) return err;
         }
     }
 
     offset_section3 = BUFR_SECTION0_LEN + section1Length + section2Length;  // bytes
+    if (!bufr_header_bytes_in_message(hdr, offset_section3, 7)) {           // up to the section 3 flags
+        return GRIB_WRONG_LENGTH;
+    }
     pos_numberOfSubsets = (offset_section3 + 4) * 8;
     hdr->numberOfSubsets = grib_decode_unsigned_long(pMessage, &pos_numberOfSubsets, nbits_numberOfSubsets);
 
@@ -686,6 +728,9 @@ static int bufr_decode_header(grib_context* c, const void* message, off_t offset
     hdr->message_offset = (unsigned long)offset;
     hdr->message_size = (unsigned long)size;
 
+    if (size < BUFR_SECTION0_LEN) {
+        return GRIB_WRONG_LENGTH;
+    }
     err = bufr_extract_edition(message, &hdr->edition);
     if (err) return err;
 
@@ -729,8 +774,8 @@ static int count_bufr_messages(grib_context* c, FILE* f, int* n, int strict_mode
             if (strict_mode)
                 return GRIB_DECODING_ERROR;
         }
-        if (mesg && !err) {
-            grib_context_free(c, mesg);
+        if (mesg) {
+            grib_context_free(c, mesg);  // a failed read can still return an allocated buffer
         }
         (*n)++;
         if (*n >= INT_MAX / 100) {
@@ -792,14 +837,15 @@ static int codes_bufr_extract_headers_malloc_(grib_context* c, const char* filen
             int err2 = bufr_decode_header(c, mesg, offset, size, &(*result)[i]);
             if (err2) {
                 fclose(fp);
+                grib_context_free(c, mesg);
                 return err2;
             }
             grib_context_free(c, mesg);
         }
         if (mesg && err) {
+            grib_context_free(c, mesg);
             if (strict_mode) {
                 fclose(fp);
-                grib_context_free(c, mesg);
                 return GRIB_DECODING_ERROR;
             }
         }

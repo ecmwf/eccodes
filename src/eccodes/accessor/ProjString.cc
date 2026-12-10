@@ -277,14 +277,8 @@ int ProjString::unpack_string(char* v, size_t* len)
     }
 #endif
 
-    size_t l = 100;  // Safe bet
-    if (*len < l) {
-        grib_context_log(context_, GRIB_LOG_ERROR,
-                         "%s: Buffer too small for %s. It is at least %zu bytes long (len=%zu)",
-                         accessor_type().c_str(), name_, l, *len);
-        *len = l;
-        return GRIB_BUFFER_TOO_SMALL;
-    }
+    // The proj functions write up to 1024 bytes, whatever the size of the user's buffer
+    char tmp[1024] = { 0 };
 
     err = grib_get_string(h, grid_type_, grid_type, &size);
     if (err) return err;
@@ -295,11 +289,11 @@ int ProjString::unpack_string(char* v, size_t* len)
         if (strcmp(grid_type, pm.gridType) == 0) {
             found = 1;
             if (endpoint_ == ENDPOINT_SOURCE) {
-                snprintf(v, 64, "EPSG:4326");
+                snprintf(tmp, sizeof(tmp), "EPSG:4326");
             }
             else {
                 // Invoke the appropriate function to get the target proj string
-                if ((err = pm.func(h, v)) != GRIB_SUCCESS) return err;
+                if ((err = pm.func(h, tmp)) != GRIB_SUCCESS) return err;
             }
         }
     }
@@ -308,9 +302,19 @@ int ProjString::unpack_string(char* v, size_t* len)
         return GRIB_NOT_FOUND;
     }
 
-    size = strlen(v);
+    size = strlen(tmp);
     ECCODES_ASSERT(size > 0);
-    *len = size + 1;
+    const size_t l = size + 1;
+    if (*len < l) {
+        grib_context_log(context_, GRIB_LOG_ERROR,
+                         "%s: Buffer too small for %s. It is %zu bytes long (len=%zu)",
+                         accessor_type().c_str(), name_, l, *len);
+        *len = l;
+        return GRIB_BUFFER_TOO_SMALL;
+    }
+
+    strcpy(v, tmp);
+    *len = l;
     return err;
 }
 

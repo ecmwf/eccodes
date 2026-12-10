@@ -136,7 +136,12 @@ int Section::notify_change(grib_accessor* notified,
     /* ECCODES_ASSERT(tmp_handle->buffer->ulength == len); */
     /* grib_empty_section(h->context,old_section); */
 
-    grib_buffer_replace(notified, tmp_handle->buffer->data, tmp_handle->buffer->ulength, 0, 1);
+    err = grib_buffer_replace(notified, tmp_handle->buffer->data, tmp_handle->buffer->ulength, 0, 1);
+    if (err) {
+        grib_handle_delete(tmp_handle);
+        h->kid = NULL;
+        return err;
+    }
 
     ECCODES_ASSERT(tmp_handle->root->block->first != NULL);
     grib_swap_sections(old_section,

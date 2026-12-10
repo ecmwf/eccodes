@@ -154,6 +154,9 @@ input=${data_dir}/constant_field.grib2
 grib_check_key_equals $input "dataDate,dataTime,step" "20061205 1200 6"
 grib_check_key_equals $input "validityDate,validityTime" "20061205 1800"
 grib_check_key_equals $input "validityDateTime:s" "20061205 180000"
+# Step of zero whose unit is missing
+${tools_dir}/grib_set -s forecastTime=0,indicatorOfUnitOfTimeRange=255 $input $temp
+grib_check_key_equals $temp "validityDate,validityTime" "20061205 1200"
 
 # ECC-1704: Key validityTime as string
 # -------------------------------------
@@ -237,6 +240,36 @@ status=$?
 set -e
 [ $status -ne 0 ]
 grep -q "unable to represent the step in h" $tempLog
+
+# GRIB1: invalid unit of time range
+# ---------------------------------
+${tools_dir}/grib_set -s unitOfTimeRange=29,P1=3 $grib1_sample $temp
+set +e
+${tools_dir}/grib_get -p step $temp 2>$tempLog
+status=$?
+set -e
+[ $status -ne 0 ]
+grep -q "Invalid unitOfTimeRange=29" $tempLog
+# The failure must not change the stepUnits. All step keys are dumped
+${tools_dir}/grib_dump $temp > $tempLog 2>&1
+grep -q "stepUnits = 1;" $tempLog
+# A step of zero does not need any conversion
+${tools_dir}/grib_set -s unitOfTimeRange=29 $grib1_sample $temp
+grib_check_key_equals $temp stepRange,startStep,endStep '0 0 0'
+
+# GRIB1: invalid stepUnits
+${tools_dir}/grib_set -s unitOfTimeRange=0,P1=5 $grib1_sample $temp
+set +e
+${tools_dir}/grib_set -s stepUnits=29,step=60 $temp $tempGrb 2>$tempLog
+status=$?
+set -e
+[ $status -ne 0 ]
+grep -q "invalid stepUnits=29" $tempLog
+
+# GRIB1: set the step when the unit of time range is months
+${tools_dir}/grib_set -s unitOfTimeRange=3 $grib1_sample $temp
+${tools_dir}/grib_set -s step=5 $temp $tempGrb
+grib_check_key_equals $tempGrb stepRange,unitOfTimeRange,P1 '5 1 5'
 
 # GRIB1: Unknown timeRangeIndicator
 ${tools_dir}/grib_set -s timeRangeIndicator=138 $grib1_sample $temp
@@ -324,6 +357,11 @@ rm -f $tempGrbA $tempGrbB
 ${tools_dir}/grib_set -s stepType=accum,startStep=12,endStep=6  $ECCODES_SAMPLES_PATH/GRIB1.tmpl $tempGrbA
 ${tools_dir}/grib_get -p step $tempGrbA 2>$tempLog
 grep -q "ECCODES WARNING :  endStep < startStep" $tempLog
+
+# GRIB1: set step when unitOfTimeRange is not one of the units the encoder selects from (e.g. 3=month)
+${tools_dir}/grib_set -s unitOfTimeRange=3 $grib1_sample $tempGrbA
+${tools_dir}/grib_set -s stepRange=300 $tempGrbA $tempGrbB
+grib_check_key_equals $tempGrbB stepRange,unitOfTimeRange "300 10"
 
 
 # Clean up

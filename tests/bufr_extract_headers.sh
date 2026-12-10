@@ -231,6 +231,21 @@ set -e
 grep -q "Unable to count BUFR messages" $temp2
 
 
+echo "Test with section length beyond the end of the message..."
+# ---------------------------------
+# Overwrite section1Length (octets 9-11) with 1988; the message is only 231 bytes long
+input=$ECCODES_SAMPLES_PATH/BUFR4.tmpl
+head -c 8 $input > $tempBufr
+printf '\000\007\304' >> $tempBufr
+tail -c +12 $input >> $tempBufr
+set +e
+$EXEC ${test_dir}/bufr_extract_headers numberOfSubsets $tempBufr > $temp2 2>&1
+status=$?
+set -e
+[ $status -ne 0 ]
+grep -q "Wrong message length" $temp2
+
+
 echo "Test with GRIB file..."
 # ---------------------------------
 input=${data_dir}/sample.grib2

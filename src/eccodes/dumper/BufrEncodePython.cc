@@ -64,6 +64,23 @@ static char* dval_to_string(const grib_context* c, double v)
     return sval;
 }
 
+// Print a string value as a Python string literal enclosed in the given quote.
+// The value comes from the BUFR message, so the characters which would end or alter the literal are escaped
+static void print_string_literal(FILE* out, const char* str, char quote)
+{
+    fputc(quote, out);
+    for (const char* p = str; p && *p; ++p) {
+        const unsigned char ch = *p;
+        if (!isprint(ch))
+            fprintf(out, "\\x%02x", ch);
+        else if (ch == quote || ch == '\\')
+            fprintf(out, "\\%c", ch);
+        else
+            fputc(ch, out);
+    }
+    fputc(quote, out);
+}
+
 void BufrEncodePython::dump_values(grib_accessor* a)
 {
     double value = 0;
@@ -90,7 +107,11 @@ void BufrEncodePython::dump_values(grib_accessor* a)
     else {
         err = a->unpack_double(&value, &size2);
     }
-    ECCODES_ASSERT(size2 == size);
+    // An invalid message can give fewer values than counted: the others are missing
+    if (size > 1) {
+        for (size_t k = size2; k < size; ++k)
+            values[k] = GRIB_MISSING_DOUBLE;
+    }
 
     empty_ = 0;
 
@@ -183,7 +204,11 @@ void BufrEncodePython::dump_values_attribute(grib_accessor* a, const char* prefi
     else {
         err = a->unpack_double(&value, &size2);
     }
-    ECCODES_ASSERT(size2 == size);
+    // An invalid message can give fewer values than counted: the others are missing
+    if (size > 1) {
+        for (size_t k = size2; k < size; ++k)
+            values[k] = GRIB_MISSING_DOUBLE;
+    }
 
     empty_ = 0;
 
@@ -297,7 +322,11 @@ void BufrEncodePython::dump_long(grib_accessor* a, const char* /*comment*/)
     else {
         err = a->unpack_long(&value, &size2);
     }
-    ECCODES_ASSERT(size2 == size);
+    // An invalid message can give fewer values than counted: the others are missing
+    if (size > 1) {
+        for (size_t k = size2; k < size; ++k)
+            values[k] = GRIB_MISSING_LONG;
+    }
 
     empty_ = 0;
 
@@ -401,7 +430,11 @@ void BufrEncodePython::dump_long_attribute(grib_accessor* a, const char* prefix)
     else {
         err = a->unpack_long(&value, &size2);
     }
-    ECCODES_ASSERT(size2 == size);
+    // An invalid message can give fewer values than counted: the others are missing
+    if (size > 1) {
+        for (size_t k = size2; k < size; ++k)
+            values[k] = GRIB_MISSING_LONG;
+    }
 
     empty_ = 0;
 
@@ -534,9 +567,13 @@ void BufrEncodePython::dump_string_array(grib_accessor* a, const char* comment)
     err = a->unpack_string_array(values, &size);
 
     for (i = 0; i < size - 1; i++) {
-        fprintf(out_, "    \"%s\", \n", values[i]);
+        fprintf(out_, "    ");
+        print_string_literal(out_, values[i], '"');
+        fprintf(out_, ", \n");
     }
-    fprintf(out_, "    \"%s\", )\n", values[i]);
+    fprintf(out_, "    ");
+    print_string_literal(out_, values[i], '"');
+    fprintf(out_, ", )\n");
 
     if (isLeaf_ == 0) {
         char* prefix;
@@ -611,7 +648,8 @@ void BufrEncodePython::dump_string(grib_accessor* a, const char* /*comment*/)
         else
             fprintf(out_, "    codes_set(ibufr, '%s',", acc_name);
     }
-    fprintf(out_, "\'%s\')\n", value);
+    print_string_literal(out_, value, '\'');
+    fprintf(out_, ")\n");
 
 
     if (isLeaf_ == 0) {

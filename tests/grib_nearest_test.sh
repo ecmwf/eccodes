@@ -18,6 +18,7 @@ label="grib_nearest_test"
 temp=temp.$label.txt
 tempGrib=temp.$label.grib
 tempRef=temp.$label.ref
+tempFilt=temp.$label.filt
 input_grb=${data_dir}/reduced_gaussian_pressure_level.grib1
 
 # Nearest with decoding the data values
@@ -72,6 +73,30 @@ ${tools_dir}/grib_set -s shapeOfTheEarth=4 $sample2 $tempGrib
 grib_check_key_equals $sample2  earthIsOblate 0
 grib_check_key_equals $tempGrib earthIsOblate 1
 ${tools_dir}/grib_ls -l 0,0 $tempGrib
+
+# reduced lat/lon with an empty row and a row of one point
+# ---------------------------------------------------------
+cat > $tempFilt <<EOF
+  set Nj = 5;
+  set jDirectionIncrementInDegrees = 45;
+  set pl = {4, 0, 8, 8, 1};
+  set values = {1,2,3,4, 5,6,7,8,9,10,11,12, 13,14,15,16,17,18,19,20, 21};
+  write;
+EOF
+for sample in reduced_ll_sfc_grib1.tmpl reduced_ll_sfc_grib2.tmpl; do
+    ${tools_dir}/grib_filter -o $tempGrib $tempFilt $ECCODES_SAMPLES_PATH/$sample
+    ${tools_dir}/grib_ls -l -40,50,1 $tempGrib > $temp
+    grep -q "Grid Point chosen #2 index=13 latitude=-45.00 longitude=45.00 " $temp
+    ${tools_dir}/grib_ls -l -80,200,1 $tempGrib > $temp
+    grep -q "Grid Point chosen #1 index=20 latitude=-90.00 longitude=0.00 " $temp
+done
+
+# reduced lat/lon whose last longitude is more than two increments short of 360
+# ------------------------------------------------------------------------------
+sample2=$ECCODES_SAMPLES_PATH/reduced_ll_sfc_grib2.tmpl
+${tools_dir}/grib_set -s longitudeOfLastGridPointInDegrees=359 $sample2 $tempGrib
+${tools_dir}/grib_ls -l 30.3,120.2,1 $tempGrib > $temp
+grep -q "Grid Point chosen #1 index=77051 latitude=30.24 longitude=120.22 " $temp
 
 # regular gaussian on ellipsoid
 # ----------------------------------------
@@ -149,6 +174,44 @@ grep -q "299.632" $temp
 ${tools_dir}/grib_ls -l 11.91,366.3,1 $input_grb > $temp
 grep -q "Grid Point chosen #1 index=43089 " $temp
 
+# Subarea after a global field in the same file: it must not be searched as if it were global
+cat ${data_dir}/reduced_gaussian_pressure_level.grib1 $input_grb > $tempGrib
+${tools_dir}/grib_get -F%3.6g -l 11.91,366.3,1 $tempGrib > $temp
+grep -q "299.632" $temp
+${tools_dir}/grib_ls -l 11.91,366.3,1 $tempGrib > $temp
+grep -q "Grid Point chosen #1 index=43089 " $temp
+
+
+# Regular grid with a single column (Ni=1)
+# ----------------------------------------
+for sample1 in regular_ll_sfc_grib1.tmpl regular_gg_sfc_grib1.tmpl; do
+    ${tools_dir}/grib_set -s Ni=1 $ECCODES_SAMPLES_PATH/$sample1 $tempGrib
+    grib_check_key_equals $tempGrib Ni 1
+    ${tools_dir}/grib_ls -l 10,20,1 $tempGrib > $temp
+    grep -q "Grid Point chosen #1 index=" $temp
+done
+
+
+# Reduced lat/lon with a single point at the poles
+# ------------------------------------------------
+cat > $tempFilt <<EOF
+  set Nj = 5;
+  set pl = {1, 4, 8, 4, 1};
+  set numberOfDataPoints = 18;
+  set numberOfValues = 18;
+  set latitudeOfFirstGridPointInDegrees = 90;
+  set latitudeOfLastGridPointInDegrees = -90;
+  set longitudeOfFirstGridPointInDegrees = 0;
+  set longitudeOfLastGridPointInDegrees = 359.5;
+  set jDirectionIncrementInDegrees = 45;
+  write;
+EOF
+${tools_dir}/grib_filter -o $tempGrib $tempFilt $ECCODES_SAMPLES_PATH/reduced_ll_sfc_grib2.tmpl
+${tools_dir}/grib_ls -l 80,20,1 $tempGrib > $temp
+grep -q "Grid Point chosen #3 index=0 " $temp
+${tools_dir}/grib_ls -l -80,20,1 $tempGrib > $temp
+grep -q "Grid Point chosen #1 index=17 " $temp
+
 
 # Radius missing
 sample2=$ECCODES_SAMPLES_PATH/GRIB2.tmpl
@@ -160,6 +223,142 @@ set -e
 [ $status -ne 0 ]
 grep -q "Key 'radius' is missing" $temp
 
+# Repeated coordinates (zero increment): regular Gaussian, all longitudes equal
+sample2=$ECCODES_SAMPLES_PATH/regular_gg_sfc_grib2.tmpl
+${tools_dir}/grib_set -s longitudeOfFirstGridPoint=10000000,longitudeOfLastGridPoint=370000000,iScansNegatively=1 $sample2 $tempGrib
+set +e
+${tools_dir}/grib_ls -l 10,20 $tempGrib > $temp 2>&1
+status=$?
+set -e
+[ $status -ne 0 ]
+grep -q "Grid has 64 distinct latitudes and 1 distinct longitudes" $temp
+
+# Repeated coordinates (zero increment): regular lat/lon, all latitudes equal
+sample2=$ECCODES_SAMPLES_PATH/regular_ll_sfc_grib2.tmpl
+${tools_dir}/grib_set -s latitudeOfFirstGridPoint=10000000,latitudeOfLastGridPoint=10000000,jDirectionIncrement=0 $sample2 $tempGrib
+set +e
+${tools_dir}/grib_ls -l 10,20 $tempGrib > $temp 2>&1
+status=$?
+set -e
+[ $status -ne 0 ]
+grep -q "Grid has 1 distinct latitudes and 16 distinct longitudes" $temp
+
+
+# Reduced grids: number of grid points out-of-sync with the Data Section or the pl array
+# ---------------------------------------------------------------------------------------
+sample2=$ECCODES_SAMPLES_PATH/reduced_gg_pl_32_grib2.tmpl
+grib_check_key_equals $sample2 numberOfDataPoints,numberOfValues "6114 6114"
+for keys in numberOfValues=16 numberOfValues=7000 numberOfDataPoints=7000,numberOfValues=7000; do
+    ${tools_dir}/grib_set -s $keys $sample2 $tempGrib
+    set +e
+    ${tools_dir}/grib_ls -l 0,0 $tempGrib > $temp 2>&1
+    status=$?
+    set -e
+    [ $status -ne 0 ]
+    grep -q "Grid description is wrong or inconsistent" $temp
+done
+
+sample2=$ECCODES_SAMPLES_PATH/reduced_ll_sfc_grib2.tmpl
+grib_check_key_equals $sample2 numberOfDataPoints,numberOfValues "313362 313362"
+for keys in numberOfValues=16 numberOfValues=400000; do
+    ${tools_dir}/grib_set -s $keys $sample2 $tempGrib
+    set +e
+    ${tools_dir}/grib_ls -l 0,0 $tempGrib > $temp 2>&1
+    status=$?
+    set -e
+    [ $status -ne 0 ]
+    grep -q "Grid description is wrong or inconsistent" $temp
+done
+# Grid points outside the projection (their lat/lon are NaN)
+# Only the first point lies inside the Lambert azimuthal disc of radius 2R
+sample2=$ECCODES_SAMPLES_PATH/GRIB2.tmpl
+${tools_dir}/grib_set -s gridType=lambert_azimuthal_equal_area,Nx=4,Ny=1,numberOfDataPoints=4,numberOfValues=4,\
+latitudeOfFirstGridPointInDegrees=0,longitudeOfFirstGridPointInDegrees=150,\
+standardParallelInDegrees=0,centralLongitudeInDegrees=0,\
+xDirectionGridLengthInMetres=4000000,yDirectionGridLengthInMetres=4000000 $sample2 $tempGrib
+set +e
+${tools_dir}/grib_ls -l 50,10 $tempGrib > $temp 2>&1
+status=$?
+set -e
+[ $status -ne 0 ]
+grep -q "Invalid grid point coordinates" $temp
+# Reduced lat/lon: huge Nj and no pl array
+sample2=$ECCODES_SAMPLES_PATH/reduced_ll_sfc_grib2.tmpl
+${tools_dir}/grib_set -s numberOfOctectsForNumberOfPoints=4,Nj=2147483648 $sample2 $tempGrib
+set +e
+${tools_dir}/grib_get -l0,0 $tempGrib > $temp 2>&1
+status=$?
+set -e
+[ $status -ne 0 ]
+grep -q "Key/value not found" $temp
+
+
+# Regular grid: invalid Ni/Nj (inconsistent with numberOfDataPoints, too large or zero)
+sample2=$ECCODES_SAMPLES_PATH/regular_ll_sfc_grib2.tmpl
+for keyval in Ni=17 Ni=2147483648 Nj=2147483648 Ni=4294967294 Nj=0; do
+    ${tools_dir}/grib_set -s $keyval $sample2 $tempGrib
+    set +e
+    ${tools_dir}/grib_ls -l 50,3 $tempGrib > $temp 2>&1
+    status=$?
+    set -e
+    [ $status -ne 0 ]
+    grep -q "Grid description is wrong or inconsistent" $temp
+done
+
+
+# reduced Gaussian with an empty row inside the grid (its points moved to the next row)
+# --------------------------------------------------------------------------------------
+cat > $tempFilt <<EOF
+  meta pl28 element(pl, 28);
+  meta pl29 element(pl, 29);
+  transient n28 = pl28;
+  transient n29 = pl29;
+  set pl28 = 0;
+  set pl29 = n28 + n29;
+  write;
+EOF
+${tools_dir}/grib_filter -o $tempGrib $tempFilt $ECCODES_SAMPLES_PATH/reduced_gg_pl_32_grib2.tmpl
+set +e
+${tools_dir}/grib_ls -l 10,20,1 $tempGrib > $temp 2>&1
+status=$?
+set -e
+[ $status -ne 0 ]
+# Rejected when the number of points is computed, or by the nearest search itself
+grep -E -q "Invalid pl array|non-empty rows" $temp
+
+# Nearest neighbours reused (same grid, same point) after an out-of-area error on another grid
+# ---------------------------------------------------------------------------------------------
+# grib_ls with a mask passes GRIB_NEAREST_SAME_GRID|GRIB_NEAREST_SAME_POINT for every message.
+# Wide grid (the point is inside), then a 2x2 grid twice (the point is outside)
+sample2=$ECCODES_SAMPLES_PATH/GRIB2.tmpl
+cat > $tempFilt <<EOF
+  set Ni = 2; set Nj = 2;
+  set latitudeOfFirstGridPointInDegrees = 80; set latitudeOfLastGridPointInDegrees = 70;
+  set longitudeOfLastGridPointInDegrees = 20;
+  set iDirectionIncrementInDegrees = 20; set jDirectionIncrementInDegrees = 10;
+  set values = { 1, 2, 3, 4 };
+  write;
+EOF
+${tools_dir}/grib_filter -o $tempGrib $tempFilt $sample2
+cat $sample2 $tempGrib $tempGrib > $tempRef
+set +e
+${tools_dir}/grib_ls -l 30,10,1,$sample2 $tempRef > $temp 2>&1
+set -e
+# The neighbours of the wide grid must not be used for the small one
+grep -E -q "out of the grid area|out of range" $temp
+
+# Reduced lat/lon: global grid and subarea in the same file, with a land-sea mask
+# --------------------------------------------------------------------------------
+# The subarea is done by the generic search. This must not change the results for the global grid
+tempGribSub=temp.$label.sub.grib
+sample2=$ECCODES_SAMPLES_PATH/reduced_ll_sfc_grib2.tmpl
+${tools_dir}/grib_set -s longitudeOfLastGridPointInDegrees=180 $sample2 $tempGribSub
+cat $sample2 $tempGribSub $sample2 > $tempGrib
+${tools_dir}/grib_ls -l 40,20,4,$sample2 $sample2 | grep 'index=' > $tempRef
+${tools_dir}/grib_ls -l 40,20,4,$sample2 $tempGrib | grep 'index=' > $temp
+diff $tempRef $temp
+grep -q "Grid Point chosen #1 index=54779 " $temp
+rm -f $tempGribSub
 
 # Clean up
-rm -f $temp $tempRef $tempGrib
+rm -f $temp $tempRef $tempGrib $tempFilt

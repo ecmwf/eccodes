@@ -14,12 +14,19 @@
 
 // Input lon must be in degrees not radians
 // Not to be used for latitudes as they can be -ve
+// Note: fmod is used rather than repeatedly adding/subtracting 360 because the longitude
+// can come from a message and be so large that such a loop would never end
 double normalise_longitude_in_degrees(double lon)
 {
-    while (lon < 0)
-        lon += 360;
-    while (lon > 360)
-        lon -= 360;
+    if (lon < 0) {
+        lon = fmod(lon, 360.0);  // -360 < lon <= 0
+        lon = (lon == 0) ? 0 : lon + 360;
+    }
+    else if (lon > 360) {
+        lon = fmod(lon, 360.0);  // 0 <= lon < 360
+        if (lon == 0)
+            lon = 360;  // multiples of 360 give 360, not 0
+    }
     return lon;
 }
 
@@ -292,7 +299,9 @@ long convert_to_minutes(long step, long stepUnits)
         return step * 60; /* unit=hours */
     if (stepUnits == 13)
         return step / 60; /* unit=seconds */
-    /* ECCODES_ASSERT( stepUnits < sizeof(u2m)/sizeof(u2m[0]) ); */
+    /* A unit which is not in the table e.g., 255 (missing), gives no offset */
+    if (stepUnits < 0 || stepUnits >= (long)(sizeof(u2m) / sizeof(u2m[0])))
+        return 0;
 
     result = step * u2m[stepUnits];
     return (long)result;

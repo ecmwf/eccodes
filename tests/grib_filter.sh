@@ -169,6 +169,17 @@ ${tools_dir}/grib_count $tempGrib
 count=`${tools_dir}/grib_count $tempGrib`
 [ $count -eq 76 ]
 
+echo "Test 'write' and 'append' to the same file"
+# -----------------------------------------------
+rm -f $tempGrib
+cat > $tempFilt <<EOF
+  write "$tempGrib";
+  append "$tempGrib";
+EOF
+${tools_dir}/grib_filter $tempFilt ${data_dir}/tigge_pf_ecmwf.grib2 # should end up with 38*2 msgs
+count=`${tools_dir}/grib_count $tempGrib`
+[ $count -eq 76 ]
+
 echo "Test ECC-1233"
 # ------------------
 sample1=$ECCODES_SAMPLES_PATH/sh_ml_grib1.tmpl
@@ -257,6 +268,18 @@ pl_scaled=2.00 2.70 3.60 4.00 4.50 5.00 6.00 6.40
 
 EOF
 diff $tempRef $tempOut
+
+# An array of scaled values cannot be read as a scalar
+cat >$tempFilt <<EOF
+  meta pl_scaled  from_scale_factor_scaled_value(one, pl);
+  assert(pl_scaled > 0);
+EOF
+set +e
+${tools_dir}/grib_filter $tempFilt $input > $tempOut 2>&1
+status=$?
+set -e
+[ $status -ne 0 ]
+grep -q "Passed array is too small" $tempOut
 
 
 echo "Test environment variables"
@@ -506,6 +529,13 @@ day=6
 identifier=GRIB
 referenceValue=270.47
 EOF
+diff $tempRef $tempOut
+
+# Repeated key read as a different type: every entry must be decoded
+# -------------------------------------------------------------------
+input=$ECCODES_SAMPLES_PATH/GRIB2.tmpl
+echo 'print "[sectionPosition:i]";' | ${tools_dir}/grib_filter - $input > $tempRef
+echo 'print "[sectionPosition:d]";' | ${tools_dir}/grib_filter - $input > $tempOut
 diff $tempRef $tempOut
 
 # Clean up

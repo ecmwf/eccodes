@@ -45,5 +45,16 @@ EOF
 # The above filter is for testing only. Add -f as we know it will fail
 ${tools_dir}/grib_filter -f $tempFilt $tempGribB
 
+# Matrix size (NC*NR) which does not divide numberOfDataPoints
+# ----------------------------------
+${tools_dir}/grib_set -s NC=4 $tempGribB $tempGribA
+echo 'print "[bitmap]";' > $tempFilt
+set +e
+${tools_dir}/grib_filter $tempFilt $tempGribA > $tempLog 2>&1
+status=$?
+set -e
+[ $status -ne 0 ]
+grep -q "Decoding invalid" $tempLog
+
 # Clean up
 rm -f $tempGribA $tempGribB $tempFilt $tempLog $tempRef

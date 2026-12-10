@@ -97,7 +97,8 @@ int SpaceView::init(grib_handle* h, grib_arguments* args)
     double xp, yp, dx, dy, rx, ry, x, y;
     double cos_x, cos_y, sin_x, sin_y;
     double factor_1, factor_2, tmp1, Sd, Sn, Sxy, S1, S2, S3;
-    int x0, y0, ix, iy;
+    int x0, y0;
+    long ix, iy;
     double *s_x, *c_x; /* arrays storing sin and cos values */
     size_t array_size = (nv_ * sizeof(double));
 
@@ -199,6 +200,11 @@ int SpaceView::init(grib_handle* h, grib_arguments* args)
 
     lap = latOfSubSatellitePointInDegrees;
     lop = lonOfSubSatellitePointInDegrees;
+    if (lop == GRIB_MISSING_DOUBLE) {
+        /* Raw value 0x7fffffff is decoded as 'missing' (-1e100): the longitude normalisation below would never end */
+        grib_context_log(h->context, GRIB_LOG_ERROR, "%s: Key %s cannot be 'missing'", ITER, sLonOfSubSatellitePointInDegrees);
+        return GRIB_GEOCALCULUS_PROBLEM;
+    }
     if (lap != 0.0) {
         grib_context_log(h->context, GRIB_LOG_ERROR,
                          "%s: Key %s must be 0 (satellite must be located in the equator plane)",
@@ -299,10 +305,7 @@ int SpaceView::init(grib_handle* h, grib_arguments* args)
                 lats[i] = atan(factor_2 * S3 / Sxy) * (RAD2DEG);
                 /*fprintf(stderr, "lat=%g   lon=%g\n", lats[i], lons[i]);*/
             }
-            while (lons[i] < 0)
-                lons[i] += 360;
-            while (lons[i] > 360)
-                lons[i] -= 360;
+            lons[i] = normalise_longitude_in_degrees(lons[i]);
         }
     }
     grib_context_free(h->context, s_x);

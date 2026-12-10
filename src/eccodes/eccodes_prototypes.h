@@ -140,7 +140,7 @@ grib_action* grib_action_create_set_missing(grib_context* context, const char* n
 
 /* grib_index.cc */
 int grib_index_compress(grib_index* index);
-grib_field_tree* grib_read_field_tree(grib_context* c, FILE* fh, grib_file** files, int* err);
+grib_field_tree* grib_read_field_tree(grib_context* c, FILE* fh, grib_file** files, int nfiles, int* err);
 grib_index* grib_index_new(grib_context* c, const char* key, int* err);
 void grib_index_delete(grib_index* index);
 int grib_index_write(grib_index* index, const char* filename);
@@ -174,6 +174,7 @@ void accessor_raw_set_length(grib_accessor* a, size_t len);
 long accessor_raw_get_offset(grib_accessor* a);
 
 /* grib_gaussian_reduced.cc */
+int grib_reduced_row_longitudes_are_valid(double lon_first, double lon_last);
 void grib_get_reduced_row_legacy(long pl, double lon_first, double lon_last, long* npoints, long* ilon_first, long* ilon_last);
 void grib_get_reduced_row(long pl, double lon_first, double lon_last, long* npoints, long* ilon_first, long* ilon_last);
 void grib_get_reduced_row_p(long pl, double lon_first, double lon_last, long* npoints, double* olon_first, double* olon_last);
@@ -208,7 +209,7 @@ int grib_encode_signed_longb(unsigned char* p, long val, long* bitp, long nb);
 
 /* grib_ibmfloat.cc */
 unsigned long grib_ibm_to_long(double x);
-double grib_ibmfloat_error(double x);
+int grib_ibmfloat_error(double x, double* err);
 double grib_long_to_ibm(unsigned long x);
 double grib_ibm_table_e(unsigned long e);
 double grib_ibm_table_v(unsigned long e);
@@ -217,7 +218,7 @@ int grib_nearest_smaller_ibm_float(double a, double* ret);
 
 /* grib_ieeefloat.cc */
 unsigned long grib_ieee_to_long(double x);
-double grib_ieeefloat_error(double x);
+int grib_ieeefloat_error(double x, double* err);
 double grib_long_to_ieee(unsigned long x);
 unsigned long grib_ieee_nearest_smaller_to_long(double x);
 int grib_nearest_smaller_ieee_float(double a, double* ret);
@@ -483,7 +484,8 @@ grib_accessor* codes_bufr_keys_iterator_get_accessor(bufr_keys_iterator* kiter);
 int codes_bufr_keys_iterator_delete(bufr_keys_iterator* kiter);
 
 /* grib_parse_utils.cc */
-int grib_recompose_name(grib_handle* h, grib_accessor* observer, const char* uname, char* fname, int fail);
+int grib_recompose_name(grib_handle* h, grib_accessor* observer, const char* uname, char* fname, size_t fname_size, int fail);
+int grib_recompose_output_filename(grib_handle* h, const char* uname, char* fname, size_t fname_size);
 int grib_accessors_list_print(grib_handle* h, grib_accessors_list* al, const char* name, int type, const char* format, const char* separator, int maxcols, int* newline, FILE* out);
 int grib_recompose_print(grib_handle* h, const char* uname, int fail, FILE* out);
 grib_action_file* grib_find_action_file(const char* fname, grib_action_file_list* afl);
@@ -498,7 +500,7 @@ int grib_type_to_int(char id);
 
 /* grib_query.cc */
 grib_accessors_list* grib_find_accessors_list(const grib_handle* h, const char* name);
-char* grib_split_name_attribute(grib_context* c, const char* name, char* attribute_name);
+char* grib_split_name_attribute(grib_context* c, const char* name, const char** attribute_name);
 grib_accessor* grib_find_accessor(const grib_handle* h, const char* name);
 grib_accessor* grib_find_accessor_fast(grib_handle* h, const char* name);
 

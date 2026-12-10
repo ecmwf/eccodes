@@ -33,6 +33,11 @@ cat >$tempFilt<<EOF
  transient zz = "145.02";
  meta zzd to_double(zz,1,4,0); # substr "45.0"
  print "zz=[zzd:s]";
+
+ # No length given: use the whole string
+ transient ww = "12.5";
+ meta wwd to_double(ww);
+ print "ww=[wwd:d]";
 EOF
 ${tools_dir}/grib_filter $tempFilt $sample_grib2 > $tempLog
 
@@ -41,6 +46,7 @@ aa=15
 xx=45500
 yy=45
 zz=45.0
+ww=12.5
 EOF
 diff $tempRef $tempLog
 

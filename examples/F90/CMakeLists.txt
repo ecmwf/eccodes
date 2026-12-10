@@ -28,6 +28,7 @@ list( APPEND test_bins
     codes_ecc-1392
     codes_f90_misc
     codes_load_file
+    codes_oss_scanner
     codes_scan_file
     codes_set_paths
     get_native_type
@@ -138,6 +139,7 @@ if( HAVE_BUILD_TOOLS )
           bufr_get_keys
           bufr_get_string_array
           bufr_keys_iterator
+          codes_oss_scanner
           bufr_read_header
           bufr_read_scatterometer
           bufr_read_synop

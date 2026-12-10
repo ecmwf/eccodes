@@ -10,9 +10,15 @@
 
 #include "DataRunLengthPacking.h"
 #include "grib_scaling.h"
+#include <algorithm>
 
 namespace eccodes::accessor
 {
+
+// bitsPerValue is a full octet in the message. The base of the run length digits is
+// computed as (1 << bitsPerValue) in an int and the decoded codes are used as indexes
+// into the table of levels, so wider codes are not supported
+static const long MAX_BITS_PER_VALUE = 30;
 
 void DataRunLengthPacking::init(const long v, grib_arguments* args)
 {
@@ -62,6 +68,24 @@ int DataRunLengthPacking::unpack_double(double* val, size_t* len)
     if ((err = grib_get_double(gh, "missingValue", &missingValue)) != GRIB_SUCCESS)
         return err;
 
+    if (bits_per_value < 1 || bits_per_value > MAX_BITS_PER_VALUE) {
+        grib_context_log(context_, GRIB_LOG_ERROR, "%s: Invalid bits_per_value=%ld (should be between 1 and %ld)",
+                         accessor_type().c_str(), bits_per_value, MAX_BITS_PER_VALUE);
+        return GRIB_INVALID_BPV;
+    }
+
+    if (*len < static_cast<size_t>(number_of_values)) {
+        *len = number_of_values;
+        return GRIB_ARRAY_TOO_SMALL;
+    }
+
+    // The section length comes from the message: it cannot be less than the section header (5 octets)
+    if (seclen < 5) {
+        grib_context_log(context_, GRIB_LOG_ERROR, "%s: Invalid section length %ld (should be at least 5)",
+                         accessor_type().c_str(), seclen);
+        return GRIB_DECODING_ERROR;
+    }
+
     level_values = (long*)grib_context_malloc_clear(context_, sizeof(long) * number_of_level_values);
     level_values_size = number_of_level_values;
     if ((err = grib_get_long_array_internal(gh, level_values_, level_values, &level_values_size)) != GRIB_SUCCESS)
@@ -106,19 +130,23 @@ int DataRunLengthPacking::unpack_double(double* val, size_t* len)
                              "%s: numberOfValues mismatch: i=%ld, "
                              "compressed_values[i]=%ld, max_level_value=%ld",
                              accessor_type().c_str(), i, compressed_values[i], max_level_value);
+            err = GRIB_DECODING_ERROR;
             break;
         }
         v = compressed_values[i++];
         n = 1;
         factor = 1;
-        while (i < number_of_compressed_values && compressed_values[i] > max_level_value) {
+        // A run cannot be longer than what is left of the output array: stop once it is.
+        // For the same reason factor need not grow beyond number_of_values, so n and factor cannot overflow
+        while (i < number_of_compressed_values && compressed_values[i] > max_level_value && n <= number_of_values - j) {
             n += factor * (compressed_values[i] - max_level_value - 1);
-            factor = factor * range;
+            factor = std::min(factor * range, number_of_values + 1);
             i++;
         }
-        if (n > number_of_values) {
-            grib_context_log(context_, GRIB_LOG_ERROR, "%s: numberOfValues mismatch: n=%ld, number_of_values=%ld",
-                             accessor_type().c_str(), n, number_of_values);
+        if (n > number_of_values - j) {
+            grib_context_log(context_, GRIB_LOG_ERROR, "%s: numberOfValues mismatch: j=%ld, n=%ld, number_of_values=%ld",
+                             accessor_type().c_str(), j, n, number_of_values);
+            err = GRIB_DECODING_ERROR;
             break;
         }
         for (k = 0; k < n; k++) {
@@ -172,6 +200,11 @@ int DataRunLengthPacking::pack_double(const double* val, size_t* len)
         // TODO(maee): What are we meant to do with constant fields?
         return GRIB_SUCCESS;
     }
+    if (bits_per_value < 1 || bits_per_value > MAX_BITS_PER_VALUE) {
+        grib_context_log(context_, GRIB_LOG_ERROR, "%s: Invalid bits_per_value=%ld (should be between 1 and %ld)",
+                         accessor_type().c_str(), bits_per_value, MAX_BITS_PER_VALUE);
+        return GRIB_INVALID_BPV;
+    }
 
     level_values = (long*)grib_context_malloc_clear(context_, sizeof(long) * number_of_level_values);
     level_values_size = number_of_level_values;
@@ -190,14 +223,16 @@ int DataRunLengthPacking::pack_double(const double* val, size_t* len)
         }
     }
     range = (1 << bits_per_value) - 1 - max_level_value;
-    if ((max_level_value <= 0) || (number_of_level_values <= 0) || (max_level_value > number_of_level_values) || (range <= 0)) {
+    // A run length is written as digits in base 'range', so the base must be at least 2
+    if ((max_level_value <= 0) || (number_of_level_values <= 0) || (max_level_value > number_of_level_values) || (range <= 1)) {
         grib_context_log(context_, GRIB_LOG_ERROR,
                          "%s: Parameters are invalid: max_level_value=%ld(>0, <=number_of_level_values), "
-                         "number_of_level_values=%ld(>0, >=max_level_value), range=%ld(>0)",
+                         "number_of_level_values=%ld(>0, >=max_level_value), range=%ld(>1)",
                          accessor_type().c_str(), max_level_value, number_of_level_values, range);
         return GRIB_ENCODING_ERROR;
     }
-    buf = (unsigned char*)grib_context_malloc(context_, 2 * number_of_values);
+    // At most one code of bits_per_value bits is written per value
+    buf = (unsigned char*)grib_context_malloc(context_, number_of_values * ((bits_per_value + 7) / 8));
     for (i = 0; i < number_of_values; i++) {
         k = (long)(round(val[i] / level_scale_factor));
         err = GRIB_ENCODING_ERROR;

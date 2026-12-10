@@ -48,6 +48,11 @@ int BufrExtractSubsets::pack_long(const long* /*val*/, size_t* /*len*/)
     long v[1];
 
     get_accessors();
+    if (!packAccessor_) {
+        // The data section (section 4) could not be decoded so its keys were not created
+        grib_context_log(context_, GRIB_LOG_ERROR, "Could not extract subset(s): Unable to find accessor %s", pack_);
+        return GRIB_NOT_FOUND;
+    }
 
     v[0] = 1;
     int err = packAccessor_->pack_long(v, &l);

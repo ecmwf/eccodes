@@ -14,6 +14,7 @@
 #include <bitset>
 #include <cmath>
 #include <cstdint>
+#include <limits>
 #include <vector>
 
 eccodes::geo_iterator::Healpix _grib_iterator_healpix;
@@ -177,6 +178,12 @@ int Healpix::iterate_healpix(long N)
             grib_context_log(c, GRIB_LOG_ERROR, "%s: For nested ordering, Nside must be a power of 2", ITER);
             return GRIB_WRONG_GRID;
         }
+        if (N > std::numeric_limits<int>::max() / 12 / N) {
+            // The pixel indexes below are of type int, so 12*Nside*Nside must be representable
+            grib_context* c = grib_context_get_default();
+            grib_context_log(c, GRIB_LOG_ERROR, "%s: For nested ordering, Nside=%ld is too large", ITER, N);
+            return GRIB_NOT_IMPLEMENTED;
+        }
 
         const auto Nside = static_cast<int>(N);
         const auto k = static_cast<int>(std::log2(Nside));
@@ -310,7 +317,9 @@ int Healpix::init(grib_handle* h, grib_arguments* args)
         return GRIB_WRONG_GRID;
     }
 
-    if (nv_ != 12 * N * N) {
+    // Compare by division first because the product 12*N*N can overflow
+    const auto Nside = static_cast<size_t>(N);
+    if (Nside > nv_ / 12 / Nside || nv_ != 12 * Nside * Nside) {
         grib_context_log(h->context, GRIB_LOG_ERROR, "%s: Wrong number of points (%zu!=12x%ldx%ld)",
                          ITER, nv_, N, N);
         return GRIB_WRONG_GRID;

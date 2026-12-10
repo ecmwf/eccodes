@@ -76,6 +76,15 @@ set -e
 grep -q "Value is read only" $tempLog
 
 
+# Key modelName occurs twice (LC-GCR with a local section) and no concept entry matches
+# Decoding it as an array of integers must give one value per occurrence
+${tools_dir}/grib_set -s productionStatusOfProcessedData=14,setLocalDefinition=1,backgroundProcess=100 $sample $tempGrib
+echo 'print "[modelName] [modelName:l]";' > $tempFilt
+${tools_dir}/grib_filter $tempFilt $tempGrib > $tempOut
+echo "unknown unknown 0 0" > $tempRef
+diff $tempRef $tempOut
+
+
 # Clean up
 rm -f $tempGrib $tempFilt $tempLog $tempOut $tempRef
 rm -f $temp2Grib

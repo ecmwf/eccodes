@@ -34,7 +34,7 @@ int DataG1SimplePacking::value_count(long* number_of_values)
     /*if(length_ == 0)
     return 0;*/
 
-    return grib_get_long_internal(get_enclosing_handle(), number_of_values_, number_of_values);
+    return DataSimplePacking::value_count(number_of_values);
 }
 
 int DataG1SimplePacking::pack_double(const double* cval, size_t* len)

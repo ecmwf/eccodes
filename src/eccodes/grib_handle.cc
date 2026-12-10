@@ -13,6 +13,7 @@
  ***************************************************************************/
 #include "grib_api_internal.h"
 #include "ExceptionHandler.h"
+#include "sync/Mutex.h"
 
 /* Keep the C and C++ views of grib_handle::accessor_store in sync. */
 static_assert(sizeof(eccodes::AccessorStore::Slot) == 16,
@@ -26,6 +27,10 @@ static bool grib2_get_next_section(unsigned char* msgbegin, size_t msglen, unsig
 static bool grib2_has_next_section(unsigned char* msgbegin, size_t msglen, unsigned char* secbegin, size_t seclen, int* err);
 static void grib2_build_message(grib_context* context, unsigned char* sections[], size_t sections_len[], void** data, size_t* msglen);
 static grib_multi_support* grib_get_multi_support(grib_context* c, FILE* f);
+static grib_multi_support* grib_get_multi_support_memory(grib_context* c, const unsigned char* key);
+
+// The multi-field states of a context are shared by all threads
+static eccodes::sync::Mutex multi_support_mutex;
 static grib_multi_support* grib_multi_support_new(grib_context* c);
 static grib_handle* grib_handle_new_multi(grib_context* c, unsigned char** idata, size_t* buflen, int* error);
 
@@ -144,6 +149,7 @@ static int grib_handle_delete_(grib_handle* h)
         grib_buffer_delete(ct, h->buffer);
         grib_section_delete(ct, h->root);
         grib_context_free(ct, h->gts_header);
+        h->accessor_store.release();
 
         grib_context_log(ct, GRIB_LOG_DEBUG, "grib_handle_delete: deleting handle %p", (void*)h);
         grib_context_free(ct, h);
@@ -578,6 +584,12 @@ static int determine_product_kind(grib_handle* h, ProductKind* prod_kind)
     err = grib_get_length(h, "identifier", &len);
     if (!err) {
         char id_str[64] = { 0 };
+        if (len > sizeof(id_str)) {
+            /* Too long to be one of the known identifiers e.g., the first group of a malformed METAR */
+            *prod_kind = PRODUCT_ANY;
+            return GRIB_SUCCESS;
+        }
+        len = sizeof(id_str); /* The size of our buffer, not of the key's value */
         err = grib_get_string(h, "identifier", id_str, &len);
         if (grib_inline_strcmp(id_str, "GRIB") == 0)
             *prod_kind = PRODUCT_GRIB;
@@ -719,8 +731,14 @@ static grib_handle* grib_handle_new_from_multi_message_(grib_context* c, void** 
         size_t olen = 0;
         void* message = NULL;
         *error = grib_read_any_from_memory_alloc(c, d, buflen, &message, &olen);
-        if (message == NULL)
+        if (*error != GRIB_SUCCESS || message == NULL) {
+            if (message)
+                grib_context_free(c, message);
+
+            if (*error == GRIB_END_OF_FILE)
+                *error = GRIB_SUCCESS;
             return NULL;
+        }
         h = grib_new_handle(c);
         grib_handle_create(h, c, message, olen);
     }
@@ -748,6 +766,17 @@ grib_handle* grib_handle_new_from_file(grib_context* c, FILE* f, int* error)
     return eccodes::updateErrorAndReturnValue(result, error);
 }
 
+/* Multi-field mode: free the pending message so that the next call starts with a new one */
+static void grib_multi_support_drop_message(grib_context* c, grib_multi_support* gm)
+{
+    grib_context_free(c, gm->message);
+    gm->message = NULL;
+    gm->message_length = 0;
+    gm->section_number = 0;
+    for (int i = 0; i < 8; i++)
+        gm->sections[i] = NULL;
+}
+
 static grib_handle* grib_handle_new_multi(grib_context* c, unsigned char** data,
                                           size_t* buflen, int* error)
 {
@@ -765,18 +794,24 @@ static grib_handle* grib_handle_new_multi(grib_context* c, unsigned char** data,
     if (c == NULL)
         c = grib_context_get_default();
 
-    gm = grib_get_multi_support(c, 0);
+    eccodes::sync::LockGuard<eccodes::sync::Mutex> lock(multi_support_mutex);
+
+    // The state belongs to the caller's buffer, identified by the current position in it
+    gm = grib_get_multi_support_memory(c, *data);
 
     if (!gm->message) {
         *error = grib_read_any_from_memory_alloc(c, data, buflen, &message, &olen);
-        gm->message_length = olen;
-        gm->message = (unsigned char*)message;
         if (*error != GRIB_SUCCESS || !message) {
+            if (message)
+                grib_context_free(c, message);
+
             if (*error == GRIB_END_OF_FILE)
                 *error = GRIB_SUCCESS;
-            gm->message_length = 0;
             return NULL;
         }
+        gm->message_length = olen;
+        gm->message = (unsigned char*)message;
+        gm->mem_key = *data;
     }
     else {
         message = gm->message;
@@ -805,6 +840,7 @@ static grib_handle* grib_handle_new_multi(grib_context* c, unsigned char** data,
                     if (!gm->bitmap_section) {
                         grib_context_log(c, GRIB_LOG_ERROR,
                                          "%s: Cannot create handle, missing bitmap", __func__);
+                        grib_multi_support_drop_message(c, gm);
                         return NULL;
                     }
                     gm->sections[secnum] = gm->bitmap_section;
@@ -844,13 +880,32 @@ static grib_handle* grib_handle_new_multi(grib_context* c, unsigned char** data,
                 break;
             }
         }
+        // A section which does not fit in the message: discard the whole message
+        if (err == GRIB_WRONG_LENGTH) {
+            grib_context_log(c, GRIB_LOG_ERROR, "%s: Failed to get section info (%s)", __func__, grib_get_error_message(err));
+            grib_context_free(c, gm->message);
+            gm->message = NULL;
+            for (i = 0; i < 8; i++)
+                gm->sections[i] = NULL;
+            gm->section_number = 0;
+            gm->message_length = 0;
+            *error = err;
+            return NULL;
+        }
         // ECC-782
         if (err == GRIB_INVALID_SECTION_NUMBER) {
             grib_context_log(c, GRIB_LOG_ERROR, "%s: Failed to get section info (%s)", __func__, grib_get_error_message(err));
+            grib_multi_support_drop_message(c, gm);
             return NULL;
+        }
+        if (message == gm->message) {
+            /* No section 7 found: the handle created below takes the pending message itself, not a copy */
+            gm->message = NULL;
+            grib_multi_support_drop_message(c, gm);
         }
     }
     else if (edition == 3) {
+        grib_multi_support_drop_message(c, gm);
         *error = GRIB_UNSUPPORTED_EDITION;
         return NULL;
     }
@@ -863,6 +918,7 @@ static grib_handle* grib_handle_new_multi(grib_context* c, unsigned char** data,
     if (!gl) {
         *error = GRIB_DECODING_ERROR;
         grib_context_log(c, GRIB_LOG_ERROR, "%s: Cannot create handle", __func__);
+        grib_context_free(c, message);
         return NULL;
     }
 
@@ -895,6 +951,7 @@ static grib_handle* grib_handle_new_from_file_multi(grib_context* c, FILE* f, in
     if (c == NULL)
         c = grib_context_get_default();
 
+    eccodes::sync::LockGuard<eccodes::sync::Mutex> lock(multi_support_mutex);
     gm = grib_get_multi_support(c, f);
 
     if (!gm->message) {
@@ -915,13 +972,21 @@ static grib_handle* grib_handle_new_from_file_multi(grib_context* c, FILE* f, in
             gm->message = NULL;
             return NULL;
         }
-        if (c->gts_header_on) {
+        // The GTS header is the data between the end of the previous message and the start of this one.
+        // It is re-read from the file, so the position must be known (not the case for pipes)
+        if (c->gts_header_on && gts_header_offset >= 0 &&
+            offset >= gts_header_offset && offset - gts_header_offset <= INT_MAX) {
             int g = 0;
-            grib_context_seek(c, gts_header_offset, SEEK_SET, f);
             gtslen = offset - gts_header_offset;
             gts_header = (char*)grib_context_malloc_clear(c, sizeof(unsigned char) * gtslen);
             save_gts_header = gts_header;
-            grib_context_read(c, gts_header, gtslen, f);
+            if (grib_context_seek(c, gts_header_offset, SEEK_SET, f) != 0 ||
+                grib_context_read(c, gts_header, gtslen, f) != (size_t)gtslen) {
+                // No header rather than one with undefined content
+                grib_context_free(c, save_gts_header);
+                gts_header = save_gts_header = NULL;
+                gtslen = 0;
+            }
             g = gtslen;
             while (gts_header != NULL && g != 0 && *gts_header != '\03') {
                 /*printf("--------%d %X \n",gtslen,*gts_header);*/
@@ -963,7 +1028,7 @@ static grib_handle* grib_handle_new_from_file_multi(grib_context* c, FILE* f, in
                 if (grib_decode_unsigned_byte_long(secbegin, 5, 1) == 254) {
                     if (!gm->bitmap_section) {
                         grib_context_log(c, GRIB_LOG_ERROR, "%s: Cannot create handle, missing bitmap", __func__);
-                        grib_context_free(c, data);
+                        grib_multi_support_drop_message(c, gm);
                         return NULL;
                     }
                     gm->sections[secnum] = gm->bitmap_section;
@@ -1003,10 +1068,29 @@ static grib_handle* grib_handle_new_from_file_multi(grib_context* c, FILE* f, in
                 break;
             }
         }
+        // A section which does not fit in the message: discard the whole message
+        if (err == GRIB_WRONG_LENGTH) {
+            grib_context_log(c, GRIB_LOG_ERROR, "%s: Failed to get section info (%s)", __func__, grib_get_error_message(err));
+            grib_context_free(c, save_gts_header);
+            grib_context_free(c, gm->message);
+            gm->message = NULL;
+            for (i = 0; i < 8; i++)
+                gm->sections[i] = NULL;
+            gm->section_number = 0;
+            gm->message_length = 0;
+            *error = err;
+            return NULL;
+        }
         // ECC-782
         if (err == GRIB_INVALID_SECTION_NUMBER) {
             grib_context_log(c, GRIB_LOG_ERROR, "%s: Failed to get section info (%s)", __func__, grib_get_error_message(err));
+            grib_multi_support_drop_message(c, gm);
             return NULL;
+        }
+        if (data == gm->message) {
+            /* No section 7 found: the handle created below takes the pending message itself, not a copy */
+            gm->message = NULL;
+            grib_multi_support_drop_message(c, gm);
         }
     }
     else if (edition == 3) {
@@ -1227,13 +1311,21 @@ static grib_handle* bufr_new_from_file_(grib_context* c, FILE* f, int* error)
         return NULL;
     }
 
-    if (c->gts_header_on) {
+    // The GTS header is the data between the end of the previous message and the start of this one.
+    // It is re-read from the file, so the position must be known (not the case for pipes)
+    if (c->gts_header_on && gts_header_offset >= 0 &&
+        offset >= gts_header_offset && offset - gts_header_offset <= INT_MAX) {
         int g = 0;
-        grib_context_seek(c, gts_header_offset, SEEK_SET, f);
         gtslen = offset - gts_header_offset;
         gts_header = (char*)grib_context_malloc(c, sizeof(unsigned char) * gtslen);
         save_gts_header = gts_header;
-        grib_context_read(c, gts_header, gtslen, f);
+        if (grib_context_seek(c, gts_header_offset, SEEK_SET, f) != 0 ||
+            grib_context_read(c, gts_header, gtslen, f) != (size_t)gtslen) {
+            // No header rather than one with undefined content
+            grib_context_free(c, save_gts_header);
+            gts_header = save_gts_header = NULL;
+            gtslen = 0;
+        }
         g = gtslen;
         while (gts_header != NULL && g != 0 && *gts_header != '\03') {
             /*printf("--------%d %X \n",gtslen,*gts_header);*/
@@ -1354,13 +1446,21 @@ static grib_handle* grib_handle_new_from_file_no_multi(grib_context* c, FILE* f,
         return NULL;
     }
 
-    if (c->gts_header_on) {
+    // The GTS header is the data between the end of the previous message and the start of this one.
+    // It is re-read from the file, so the position must be known (not the case for pipes)
+    if (c->gts_header_on && gts_header_offset >= 0 &&
+        offset >= gts_header_offset && offset - gts_header_offset <= INT_MAX) {
         int g = 0;
-        grib_context_seek(c, gts_header_offset, SEEK_SET, f);
         gtslen = offset - gts_header_offset;
         gts_header = (char*)grib_context_malloc(c, sizeof(unsigned char) * gtslen);
         save_gts_header = gts_header;
-        grib_context_read(c, gts_header, gtslen, f);
+        if (grib_context_seek(c, gts_header_offset, SEEK_SET, f) != 0 ||
+            grib_context_read(c, gts_header, gtslen, f) != (size_t)gtslen) {
+            // No header rather than one with undefined content
+            grib_context_free(c, save_gts_header);
+            gts_header = save_gts_header = NULL;
+            gtslen = 0;
+        }
         g = gtslen;
         while (gts_header != NULL && g != 0 && *gts_header != '\03') {
             /*printf("--------%d %X \n",gtslen,*gts_header);*/
@@ -1533,10 +1633,15 @@ int grib_get_partial_message(grib_handle* h, const void** msg, size_t* len, int 
     if (!h)
         return GRIB_NULL_HANDLE;
 
-    if (start_section > h->sections_count)
+    // sections_count is the highest section number present. A lower section can be absent from the message
+    if (start_section < 0 || start_section > h->sections_count || !h->section_offset[start_section])
         return GRIB_INVALID_SECTION_NUMBER;
 
-    grib_get_long(h, h->section_offset[start_section], &section_offset);
+    int err = grib_get_long(h, h->section_offset[start_section], &section_offset);
+    if (err)
+        return err;
+    if (section_offset < 0 || (size_t)section_offset > h->buffer->ulength)
+        return GRIB_INVALID_MESSAGE;
     partial_len = h->buffer->ulength - section_offset;
 
     *len = partial_len;
@@ -1553,10 +1658,15 @@ int grib_get_partial_message_copy(grib_handle* h, void* message, size_t* len,
     if (!h)
         return GRIB_NULL_HANDLE;
 
-    if (start_section > h->sections_count)
+    // sections_count is the highest section number present. A lower section can be absent from the message
+    if (start_section < 0 || start_section > h->sections_count || !h->section_offset[start_section])
         return GRIB_INVALID_SECTION_NUMBER;
 
-    grib_get_long(h, h->section_offset[start_section], &section_offset);
+    int err = grib_get_long(h, h->section_offset[start_section], &section_offset);
+    if (err)
+        return err;
+    if (section_offset < 0 || (size_t)section_offset > h->buffer->ulength)
+        return GRIB_INVALID_MESSAGE;
     partial_len = h->buffer->ulength - section_offset;
 
     if (*len < partial_len)
@@ -1641,7 +1751,8 @@ static int grib_get_message_size_(const grib_handle* ch, size_t* size)
     grib_handle* h = (grib_handle*)ch;
     *size = h->buffer->ulength;
     err = grib_get_long(h, "totalLength", &totalLength);
-    if (!err)
+    // See grib_get_message_. Only a headers-only handle may be shorter than the coded length
+    if (!err && totalLength >= 0 && (h->partial || (size_t)totalLength <= h->buffer->ulength))
         *size = totalLength;
     return err;
 }
@@ -1672,8 +1783,18 @@ static int grib_get_message_(const grib_handle* ch, const void** msg, size_t* si
     *size = h->buffer->ulength;
 
     err = grib_get_long(h, "totalLength", &totalLength);
-    if (!err)
-        *size = totalLength;
+    if (!err) {
+        // totalLength is decoded (or computed) from the message contents and need not agree
+        // with the number of bytes actually held. Never report more than the buffer contains
+        if (totalLength >= 0 && (size_t)totalLength <= h->buffer->ulength) {
+            *size = totalLength;
+        }
+        else if (!h->partial) {
+            grib_context_log(h->context, GRIB_LOG_ERROR,
+                             "%s: totalLength=%ld is inconsistent with the message buffer (%zu bytes)",
+                             __func__, totalLength, h->buffer->ulength);
+        }
+    }
 
     if (h->context->gts_header_on && h->gts_header) {
         char strbuf[10] = { 0 };
@@ -1798,6 +1919,11 @@ static bool grib2_get_next_section(unsigned char* msgbegin, size_t msglen, unsig
         *err = GRIB_INVALID_SECTION_NUMBER;
         return false;
     }
+    // A section has at least 5 octets (its length and number) and must not go beyond the message
+    if (*seclen < 5 || *seclen > (size_t)((msgbegin + msglen) - *secbegin)) {
+        *err = GRIB_WRONG_LENGTH;
+        return false;
+    }
     return true;
 }
 
@@ -1833,11 +1959,13 @@ static void grib2_build_message(grib_context* context, unsigned char* sections[]
         return;
     }
 
-    for (i = 0; i < 8; i++)
-        msglen += sections_len[i];
+    // Only the sections which are copied below. An inherited bitmap (section 6)
+    // can make the field longer than the message it was read from
+    for (i = 0; i < 8; i++) {
+        if (sections[i])
+            msglen += sections_len[i];
+    }
     msglen += 4;
-    if (*len < msglen)
-        msglen = *len;
 
     *data = (unsigned char*)grib_context_malloc(context, msglen);
     p = (unsigned char*)*data;
@@ -1861,6 +1989,7 @@ static void grib2_build_message(grib_context* context, unsigned char* sections[]
 void grib_multi_support_reset_file(grib_context* c, FILE* f)
 {
     if (!c) c = grib_context_get_default();
+    eccodes::sync::LockGuard<eccodes::sync::Mutex> lock(multi_support_mutex);
     grib_multi_support* gm = c->multi_support;
     while (gm) {
         if (gm->file == f) {
@@ -1908,11 +2037,51 @@ static grib_multi_support* grib_get_multi_support(grib_context* c, FILE* f)
     return gm;
 }
 
+// In-memory reader: the state whose pending message was read from the caller's buffer up to 'key'.
+// Otherwise a state which is not in use, or a new one. Called with multi_support_mutex locked
+static grib_multi_support* grib_get_multi_support_memory(grib_context* c, const unsigned char* key)
+{
+    grib_multi_support* gm = c->multi_support;
+    grib_multi_support* unused = NULL;
+    grib_multi_support* last = NULL;
+
+    while (gm) {
+        if (!gm->file && gm->mem_key && gm->mem_key == key)
+            return gm;
+        if (!gm->file && !gm->message && !unused)
+            unused = gm;
+        last = gm;
+        gm = gm->next;
+    }
+
+    gm = unused;
+    if (!gm) {
+        gm = grib_multi_support_new(c);
+        if (last)
+            last->next = gm;
+        else
+            c->multi_support = gm;
+    }
+    // A bitmap is only inherited from a message of the same buffer
+    if (gm->bitmap_section)
+        grib_context_free(c, gm->bitmap_section);
+    gm->bitmap_section = NULL;
+    gm->bitmap_section_length = 0;
+    gm->section_number = 0;
+    gm->sections_length[0] = 16;
+    for (int i = 1; i < 8; i++)
+        gm->sections_length[i] = 0;
+    gm->sections_length[8] = 4;
+    gm->mem_key = key;
+    return gm;
+}
+
 void grib_multi_support_reset(grib_context* c)
 {
     if (!c) c = grib_context_get_default();
     const int GRIB2_END_SECTION = 8;
 
+    eccodes::sync::LockGuard<eccodes::sync::Mutex> lock(multi_support_mutex);
     grib_multi_support* gm = c->multi_support;
     while (gm) {
         if (gm->file)

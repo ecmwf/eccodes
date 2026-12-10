@@ -136,6 +136,19 @@ for edition in $editions; do
     done
 done
 
+echo "Test ECCODES_GRIB_IEEE_PACKING on GRIB2 grid_simple_log_preprocessing..."
+# -----------------------------------------------------------------------------
+infile=${data_dir}/regular_latlon_surface.grib2
+tempLog=temp.grib_ieee.log_preprocessing.grib
+${tools_dir}/grib_set -r -s packingType=grid_simple_log_preprocessing $infile $tempLog
+grib_check_key_equals $tempLog packingType grid_simple_log_preprocessing
+for prec in $precisions; do
+    ECCODES_GRIB_IEEE_PACKING=$prec ${tools_dir}/grib_copy -r $tempLog $temp
+    grib_check_key_equals $temp packingType grid_ieee
+    ${tools_dir}/grib_compare -c data:n -R all=6e-8 $tempLog $temp
+done
+rm -f $tempLog
+
 echo "Test ECC-1345: env. var value should be checked..."
 # -------------------------------------------------------
 tempErr=temp.grib_ieee.txt
@@ -182,6 +195,20 @@ cmp $temp $temp2
 
 rm -f $temp2
 rm -f $temp
+
+echo "Test Data Section shorter than numberOfValues..."
+# -----------------------------------------------------
+# Without repacking, the 64bit message has only half of its values in the Data Section
+infile=${data_dir}/grid_ieee.grib
+${tools_dir}/grib_set -s precision=2 $infile $temp
+grib_check_key_equals $temp 'precision,numberOfValues,section7Length' '2 11000 44005'
+set +e
+${tools_dir}/grib_get -p max $temp > $tempErr 2>&1
+status=$?
+set -e
+[ $status -ne 0 ]
+grep -q "Data section size mismatch" $tempErr
+rm -f $tempErr $temp
 
 ##################################
 # Disabled for now. Infinite loop

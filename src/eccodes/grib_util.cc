@@ -252,11 +252,21 @@ static grib_handle* grib_sections_copy_internal(grib_handle* hfrom, grib_handle*
         snprintf(section_length_str, sizeof(section_length_str), "section%dLength", i);
         if (grib_get_long(h, section_length_str, &length))
             continue;
-        section_length[i] = length;
 
         snprintf(section_offset_str, sizeof(section_offset_str), "offsetSection%d", i);
         if (grib_get_long(h, section_offset_str, &offset))
             continue;
+
+        // The section must lie entirely inside the message it is copied from
+        if (length < 0 || offset < 0 || (size_t)offset > h->buffer->ulength ||
+            (size_t)length > h->buffer->ulength - (size_t)offset) {
+            grib_context_log(h->context, GRIB_LOG_ERROR,
+                             "%s: Section %d (offset=%ld, length=%ld) is outside the message (size=%zu)",
+                             __func__, i, offset, length, h->buffer->ulength);
+            *err = GRIB_INVALID_MESSAGE;
+            return NULL;
+        }
+        section_length[i] = length;
         section_offset[i] = offset;
 
         totalLength += section_length[i];
@@ -283,6 +293,12 @@ static grib_handle* grib_sections_copy_internal(grib_handle* hfrom, grib_handle*
         const void* buffer_to = NULL;
         size_t size_to = 0;
         grib_get_message(hto, &buffer_to, &size_to);
+        if (totalLength < 16 || size_to < 16) {
+            // Section 1 is too short to hold the flag
+            grib_context_free(hfrom->context, buffer);
+            *err = GRIB_INVALID_MESSAGE;
+            return NULL;
+        }
         memcpy(buffer + 15, ((unsigned char*)buffer_to) + 15, 1);
     }
 
@@ -701,9 +717,7 @@ static int expand_bounding_box(const grib_handle* h, grib_values* values, const 
 
 static double normalise_angle(double angle)
 {
-    while (angle<0)   angle += 360;
-    while (angle>360) angle -= 360;
-    return angle;
+    return normalise_longitude_in_degrees(angle);
 }
 static int check_values(const double* data_values, size_t data_values_count)
 {
@@ -1347,7 +1361,10 @@ int grib_set_from_grid_spec(grib_handle* h, const grib_util_grid_spec* spec, con
                 SET_LONG_VALUE("bitsPerValue", 32);
             }
             else {
-                ECCODES_ASSERT(grib_get_long(h, "bitsPerValue", &bitsPerValue) == 0);
+                if ((err = grib_get_long(h, "bitsPerValue", &bitsPerValue)) != GRIB_SUCCESS) {
+                    grib_context_log(c, GRIB_LOG_ERROR, "%s: Cannot get bitsPerValue of input: %s", __func__, grib_get_error_message(err));
+                    return err;
+                }
                 SET_LONG_VALUE("bitsPerValue", bitsPerValue);
             }
         } break;
@@ -1364,7 +1381,10 @@ int grib_set_from_grid_spec(grib_handle* h, const grib_util_grid_spec* spec, con
 
         case GRIB_UTIL_ACCURACY_SAME_DECIMAL_SCALE_FACTOR_AS_INPUT: {
             long decimalScaleFactor = 0;
-            ECCODES_ASSERT(grib_get_long(h, "decimalScaleFactor", &decimalScaleFactor) == 0);
+            if ((err = grib_get_long(h, "decimalScaleFactor", &decimalScaleFactor)) != GRIB_SUCCESS) {
+                grib_context_log(c, GRIB_LOG_ERROR, "%s: Cannot get decimalScaleFactor of input: %s", __func__, grib_get_error_message(err));
+                return err;
+            }
             SET_LONG_VALUE("decimalScaleFactor", decimalScaleFactor);
         } break;
 
@@ -1892,7 +1912,11 @@ static grib_handle* grib_util_set_spec_(grib_handle* h,
                 SET_LONG_VALUE("bitsPerValue", 32);
             }
             else {
-                ECCODES_ASSERT(grib_get_long(h, "bitsPerValue", &bitsPerValue) == 0);
+                if ((*err = grib_get_long(h, "bitsPerValue", &bitsPerValue)) != GRIB_SUCCESS) {
+                    fprintf(stderr, "%s: Cannot get bitsPerValue of input: %s\n", __func__, grib_get_error_message(*err));
+                    grib_handle_delete(h_sample);
+                    goto cleanup;
+                }
                 SET_LONG_VALUE("bitsPerValue", bitsPerValue);
             }
         } break;
@@ -1909,7 +1933,11 @@ static grib_handle* grib_util_set_spec_(grib_handle* h,
 
         case GRIB_UTIL_ACCURACY_SAME_DECIMAL_SCALE_FACTOR_AS_INPUT: {
             long decimalScaleFactor = 0;
-            ECCODES_ASSERT(grib_get_long(h, "decimalScaleFactor", &decimalScaleFactor) == 0);
+            if ((*err = grib_get_long(h, "decimalScaleFactor", &decimalScaleFactor)) != GRIB_SUCCESS) {
+                fprintf(stderr, "%s: Cannot get decimalScaleFactor of input: %s\n", __func__, grib_get_error_message(*err));
+                grib_handle_delete(h_sample);
+                goto cleanup;
+            }
             SET_LONG_VALUE("decimalScaleFactor", decimalScaleFactor);
         } break;
 

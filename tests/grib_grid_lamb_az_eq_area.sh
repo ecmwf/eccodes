@@ -132,6 +132,39 @@ EOF
 ${tools_dir}/grib_filter -o $tempGrib $tempFilt $ECCODES_SAMPLES_PATH/GRIB2.tmpl
 ${tools_dir}/grib_get_data $tempGrib > $tempOut
 
+# Oblate spheroid: first grid point is the centre of the projection
+# ------------------------------------------------------------------
+cat > $tempFilt<<EOF
+set gridType = "lambert_azimuthal_equal_area";
+set shapeOfTheEarth = 4;
+set numberOfPointsAlongXAxis = 2;
+set numberOfPointsAlongYAxis = 2;
+set latitudeOfFirstGridPoint = 52000000;
+set longitudeOfFirstGridPoint = 10000000;
+set standardParallelInMicrodegrees = 52000000;
+set centralLongitudeInMicrodegrees = 10000000;
+set xDirectionGridLengthInMillimetres = 1000000;
+set yDirectionGridLengthInMillimetres = 1000000;
+set values = 666;
+set numberOfDataPoints = 4;
+set numberOfValues = 4;
+write;
+EOF
+
+${tools_dir}/grib_filter -o $tempGrib $tempFilt $ECCODES_SAMPLES_PATH/GRIB2.tmpl
+${tools_dir}/grib_get_data $tempGrib > $tempOut
+grep -q "52.000 *10.000" $tempOut
+
+# Oblate spheroid: invalid major axis
+tempGribA=temp.$label.A.grib2
+${tools_dir}/grib_set -s shapeOfTheEarth=7,scaleFactorOfEarthMajorAxis=0,scaledValueOfEarthMajorAxis=0,scaleFactorOfEarthMinorAxis=0,scaledValueOfEarthMinorAxis=6356752 $tempGrib $tempGribA
+set +e
+${tools_dir}/grib_get_data $tempGribA > $tempOut 2>&1
+status=$?
+set -e
+[ $status -ne 0 ]
+grep -q "Problem with calculation of geographic attributes" $tempOut
+rm -f $tempGribA
 
 # Clean up
 rm -f $tempFilt $tempOut $tempGrib

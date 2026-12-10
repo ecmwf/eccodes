@@ -34,7 +34,15 @@ int G1HalfByteCodeflag::unpack_long(long* val, size_t* len)
         *len = 0;
         return GRIB_ARRAY_TOO_SMALL;
     }
-    dat = get_enclosing_handle()->buffer->data[offset_] & 0x0f;
+    // The length of this accessor is 0: it is the low 4 bits of the octet of the next key (the data flag).
+    // So it can be created at the very end of a truncated message, where that octet does not exist
+    const grib_buffer* buffer = get_enclosing_handle()->buffer;
+    if (offset_ < 0 || static_cast<size_t>(offset_) >= buffer->ulength) {
+        grib_context_log(context_, GRIB_LOG_ERROR, "%s: Key %s at offset %ld is beyond the end of the message (%zu)",
+                         accessor_type().c_str(), name_, offset_, buffer->ulength);
+        return GRIB_DECODING_ERROR;
+    }
+    dat = buffer->data[offset_] & 0x0f;
 
     *val = dat;
     *len = 1;
@@ -48,6 +56,12 @@ int G1HalfByteCodeflag::pack_long(const long* val, size_t* len)
         grib_context_log(context_, GRIB_LOG_ERROR, "Wrong size for %s it contains %d values ", name_, 1);
         *len = 0;
         return GRIB_ARRAY_TOO_SMALL;
+    }
+    const grib_buffer* buffer = get_enclosing_handle()->buffer;
+    if (offset_ < 0 || static_cast<size_t>(offset_) >= buffer->ulength) {
+        grib_context_log(context_, GRIB_LOG_ERROR, "%s: Key %s at offset %ld is beyond the end of the message (%zu)",
+                         accessor_type().c_str(), name_, offset_, buffer->ulength);
+        return GRIB_ENCODING_ERROR;
     }
     /*  printf("HALF BYTE pack long %ld %02x\n",*val,get_enclosing_handle()->buffer->data[offset_ ]);*/
     get_enclosing_handle()->buffer->data[offset_] = (parent_->h->buffer->data[offset_] & 0xf0) | (*val & 0x0f);

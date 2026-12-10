@@ -63,6 +63,15 @@ static void modify_aec_flags(long* flags)
         *flags &= ~AEC_DATA_MSB;  // enable little-endian
 }
 
+// libaec sizes its internal buffer as rsi * block_size. Its decoder does not check either of them
+// and its encoder accepts rsi=0, so we must check them before calling it.
+// The block size must be even (the standard ones are 8, 16, 32 and 64) and the
+// reference sample interval (RSI) is between 1 and 4096 blocks
+static bool aec_params_are_valid(long block_size, long rsi)
+{
+    return block_size > 0 && block_size % 2 == 0 && rsi > 0 && rsi <= 4096;
+}
+
 static const char* aec_get_error_message(int code)
 {
     if (code == AEC_MEM_ERROR) return "AEC_MEM_ERROR";
@@ -190,6 +199,12 @@ int DataCcsdsPacking::pack_double(const double* val, size_t* len)
         grib_buffer_replace(this, NULL, 0, 1, 1);
 
         return GRIB_SUCCESS;
+    }
+
+    if (!aec_params_are_valid(ccsds_block_size, ccsds_rsi)) {
+        grib_context_log(context_, GRIB_LOG_ERROR, "%s %s: Invalid %s=%ld or %s=%ld",
+                         accessor_type().c_str(), __func__, ccsds_block_size_, ccsds_block_size, ccsds_rsi_, ccsds_rsi);
+        return GRIB_ENCODING_ERROR;
     }
 
     if ((err = grib_get_long_internal(hand, number_of_data_points_, &number_of_data_points)) != GRIB_SUCCESS)
@@ -456,6 +471,12 @@ int DataCcsdsPacking::unpack(T* val, size_t* len)
         return GRIB_SUCCESS;
     }
 
+    if (!aec_params_are_valid(ccsds_block_size, ccsds_rsi)) {
+        grib_context_log(context_, GRIB_LOG_ERROR, "%s %s: Invalid %s=%ld or %s=%ld",
+                         accessor_type().c_str(), __func__, ccsds_block_size_, ccsds_block_size, ccsds_rsi_, ccsds_rsi);
+        return GRIB_DECODING_ERROR;
+    }
+
     bscale = codes_power<T>(binary_scale_factor, 2);
     dscale = codes_power<T>(-decimal_scale_factor, 10);
 
@@ -559,7 +580,7 @@ int DataCcsdsPacking::unpack_double_element(size_t idx, double* val)
 
     err = grib_get_size(hand, "codedValues", &size);
     if (err) return err;
-    if (idx > size) return GRIB_INVALID_ARGUMENT;
+    if (idx >= size) return GRIB_INVALID_ARGUMENT;
 
     values = (double*)grib_context_malloc_clear(context_, size * sizeof(double));
     err = grib_get_double_array(hand, "codedValues", values, &size);
@@ -600,7 +621,7 @@ int DataCcsdsPacking::unpack_double_element_set(const size_t* index_array, size_
         return err;
 
     for (i = 0; i < len; i++) {
-        if (index_array[i] > size) return GRIB_INVALID_ARGUMENT;
+        if (index_array[i] >= size) return GRIB_INVALID_ARGUMENT;
     }
 
     values = (double*)grib_context_malloc_clear(context_, size * sizeof(double));

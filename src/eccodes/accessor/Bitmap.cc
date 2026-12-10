@@ -25,8 +25,8 @@ void Bitmap::compute_size()
     if (slen == 0) {
         grib_accessor* seclen;
         size_t size;
-        /* Assume reparsing */
-        ECCODES_ASSERT(hand->loader != 0);
+        /* A zero length is expected when reparsing (the loader is set). */
+        /* Otherwise it was decoded from an invalid message: the bitmap is then empty (see below) */
         if (hand->loader != 0) {
             seclen = grib_find_accessor(hand, sLength_);
             ECCODES_ASSERT(seclen);
@@ -76,13 +76,30 @@ void Bitmap::dump(eccodes::Dumper* dumper)
     dumper->dump_bytes(this, label);
 }
 
+// The number of values comes from another key (e.g. numberOfDataPoints) so
+// make sure it does not exceed the number of bits actually present in the bitmap
+static int checked_value_count(grib_accessor* a, long* count)
+{
+    int err = a->value_count(count);
+    if (err)
+        return err;
+
+    if (*count < 0 || *count > a->length_ * 8) {
+        grib_context_log(a->context_, GRIB_LOG_ERROR,
+                         "%s: Number of values (%ld) is inconsistent with the size of the bitmap (%ld bits)",
+                         a->name_, *count, a->length_ * 8);
+        return GRIB_WRONG_BITMAP_SIZE;
+    }
+    return GRIB_SUCCESS;
+}
+
 int Bitmap::unpack_long(long* val, size_t* len)
 {
     long pos = offset_ * 8;
     long tlen = 0;
     const grib_handle* hand = get_enclosing_handle();
 
-    int err = value_count(&tlen);
+    int err = checked_value_count(this, &tlen);
     if (err)
         return err;
 
@@ -107,7 +124,7 @@ static int unpack(grib_accessor* a, T* val, size_t* len)
     long tlen;
     grib_handle* hand = a->get_enclosing_handle();
 
-    int err = a->value_count(&tlen);
+    int err = checked_value_count(a, &tlen);
     if (err)
         return err;
 
@@ -137,6 +154,14 @@ int Bitmap::unpack_float(float* val, size_t* len)
 int Bitmap::unpack_double_element(size_t idx, double* val)
 {
     long pos = offset_ * 8;
+    long tlen = 0;
+
+    int err = checked_value_count(this, &tlen);
+    if (err)
+        return err;
+
+    if (idx >= (size_t)tlen)
+        return GRIB_INVALID_ARGUMENT;
 
     pos += idx;
     *val = (double)grib_decode_unsigned_long(this->get_enclosing_handle()->buffer->data, &pos, 1);
@@ -146,7 +171,9 @@ int Bitmap::unpack_double_element(size_t idx, double* val)
 int Bitmap::unpack_double_element_set(const size_t* index_array, size_t len, double* val_array)
 {
     for (size_t i = 0; i < len; ++i) {
-        unpack_double_element(index_array[i], val_array + i);
+        int err = unpack_double_element(index_array[i], val_array + i);
+        if (err)
+            return err;
     }
     return GRIB_SUCCESS;
 }
@@ -164,7 +191,7 @@ size_t Bitmap::string_length()
 int Bitmap::unpack_string(char* val, size_t* len)
 {
     grib_handle* hand = this->get_enclosing_handle();
-    const size_t l = length_;
+    const size_t l = length_ + 1;  // +1 for the terminating NUL
 
     if (*len < l) {
         grib_context_log(context_, GRIB_LOG_ERROR,
@@ -177,6 +204,7 @@ int Bitmap::unpack_string(char* val, size_t* len)
     for (long i = 0; i < length_; i++) {
         val[i] = hand->buffer->data[offset_ + i];
     }
+    val[length_] = 0;
 
     *len = length_;
 

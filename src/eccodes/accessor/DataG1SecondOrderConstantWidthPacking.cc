@@ -72,6 +72,7 @@ int DataG1SecondOrderConstantWidthPacking::unpack_double(double* values, size_t*
     double s, d;
     long* secondaryBitmap;
     grib_handle* hand = get_enclosing_handle();
+    const long maxWidth = sizeof(long) * 8;
 
     buf += byte_offset();
     if ((ret = grib_get_long_internal(hand, numberOfGroups_, &numberOfGroups)) != GRIB_SUCCESS)
@@ -110,6 +111,28 @@ int DataG1SecondOrderConstantWidthPacking::unpack_double(double* values, size_t*
 
     if ((ret = grib_get_long_internal(hand, groupWidth_, &groupWidth)) != GRIB_SUCCESS)
         return ret;
+
+    // The widths come from the message: check we don't decode more bits than
+    // fit in a long as it is not supported by the algorithm
+    if (widthOfFirstOrderValues > maxWidth || groupWidth > maxWidth) {
+        grib_context_log(context_, GRIB_LOG_ERROR, "%s: Invalid width of first order values or group width (max=%ld)",
+                         accessor_type().c_str(), maxWidth);
+        return GRIB_INVALID_BPV;
+    }
+    // The secondary bitmap and the first order values (each padded to a whole octet) and
+    // the second order values must all be inside the data section
+    const long dataSize = byte_count();
+    const size_t neededSize = ((size_t)numberOfSecondOrderPackedValues + 7) / 8 +
+                              ((size_t)widthOfFirstOrderValues * numberOfGroups + 7) / 8 +
+                              ((size_t)groupWidth * numberOfSecondOrderPackedValues + 7) / 8;
+    if (dataSize < 0 || neededSize > (size_t)dataSize) {
+        grib_context_log(context_, GRIB_LOG_ERROR,
+                         "%s: Data section size mismatch: %zu bytes needed, %ld available "
+                         "(numberOfSecondOrderPackedValues=%ld, numberOfGroups=%ld, widthOfFirstOrderValues=%ld, groupWidth=%ld)",
+                         accessor_type().c_str(), neededSize, dataSize,
+                         numberOfSecondOrderPackedValues, numberOfGroups, widthOfFirstOrderValues, groupWidth);
+        return GRIB_DECODING_ERROR;
+    }
 
     secondaryBitmap = (long*)grib_context_malloc_clear(context_, sizeof(long) * numberOfSecondOrderPackedValues);
     if (!secondaryBitmap)
@@ -193,7 +216,7 @@ int DataG1SecondOrderConstantWidthPacking::unpack_double_element(size_t idx, dou
     err = grib_get_size(hand, "values", &size);
     if (err)
         return err;
-    if (idx > size)
+    if (idx >= size)
         return GRIB_INVALID_ARGUMENT;
 
     values = (double*)grib_context_malloc_clear(context_, size * sizeof(double));
@@ -220,7 +243,7 @@ int DataG1SecondOrderConstantWidthPacking::unpack_double_element_set(const size_
     if (err) return err;
 
     for (i = 0; i < len; i++) {
-        if (index_array[i] > size) return GRIB_INVALID_ARGUMENT;
+        if (index_array[i] >= size) return GRIB_INVALID_ARGUMENT;
     }
 
     values = (double*)grib_context_malloc_clear(context_, size * sizeof(double));

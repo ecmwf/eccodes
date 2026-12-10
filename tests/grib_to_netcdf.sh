@@ -153,6 +153,41 @@ grep -q "GRIB message 2 has different resolution" $tempText
 
 rm -f $tempGrib2
 
+echo "Test number of values different from Ni*Nj ..."
+# ------------------------------------------------
+# This should fail as the data section does not have a value for each grid point
+for nvals in 4 1000; do
+    ${tools_dir}/grib_set -s numberOfValues=$nvals $ECCODES_SAMPLES_PATH/GRIB2.tmpl $tempGrib
+    set +e
+    ${tools_dir}/grib_to_netcdf -o $tempNetcdf $tempGrib 2>$tempText
+    status=$?
+    set -e
+    [ $status = 1 ]
+    grep -q "number of values ($nvals) is not Ni\*Nj" $tempText
+done
+echo "Test sparse input ..."
+# ------------------------------------
+# This should fail as every field has its own level, step, ensemble member and class:
+# the 12 fields would be stored in a netCDF variable with 12*12*12*12 entries
+for i in 1 2 3 4 5 6 7 8 9 10 11 12; do
+    ${tools_dir}/grib_set -s marsType=pf,marsStream=enfo,marsClass=$i,perturbationNumber=$i,level=$i,step=$i \
+        $ECCODES_SAMPLES_PATH/regular_ll_pl_grib1.tmpl $tempGrib
+    cat $tempGrib >> $tempGrib2
+done
+set +e
+${tools_dir}/grib_to_netcdf -o $tempNetcdf $tempGrib2 > $tempText 2>&1
+status=$?
+set -e
+[ $status = 1 ]
+grep -q "Input is too sparse" $tempText
+
+# The check can be switched off
+export GRIB_TO_NETCDF_CHECKSPARSITY=0
+${tools_dir}/grib_to_netcdf -o $tempNetcdf $tempGrib2 >/dev/null
+unset GRIB_TO_NETCDF_CHECKSPARSITY
+
+rm -f $tempGrib2
+
 echo "Test directory traversal ..."
 # ------------------------------------
 rm -f $tempNetcdf
@@ -169,6 +204,17 @@ sample1=$ECCODES_SAMPLES_PATH/GRIB1.tmpl
 ${tools_dir}/grib_set -s class=ei,type=em,yearOfCentury=255,month=3,day=20 $sample1 $tempGrib
 grib_check_key_equals $tempGrib 'dataDate:s' 'mar-20'
 ${tools_dir}/grib_to_netcdf -o $tempNetcdf $tempGrib
+
+# Month-only date and two forecast months (fcmonth becomes a dimension)
+tempGribA=temp.${label}.A.grib
+tempGribB=temp.${label}.B.grib
+keys="localDefinitionNumber=16,class=od,type=fcmean,stream=msmm,yearOfCentury=255,month=3,day=255"
+${tools_dir}/grib_set -s $keys,verifyingMonth=200601 $sample1 $tempGribA
+${tools_dir}/grib_set -s $keys,verifyingMonth=200602 $sample1 $tempGribB
+grib_check_key_equals $tempGribA 'dataDate:s' 'mar'
+cat $tempGribA $tempGribB > $tempGrib
+${tools_dir}/grib_to_netcdf -o $tempNetcdf $tempGrib
+rm -f $tempGribA $tempGribB
 
 
 echo "Test -S option..."

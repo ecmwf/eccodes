@@ -30,5 +30,11 @@ grep -q "endOfFileAddress = 342"        $tempTxt
 id=`${tools_dir}/grib_get -TA -p identifier $input`
 [ "$id" = "HDF5" ]
 
+# Superblock version 1 with 8-byte offsets (the largest superblock header: 52 bytes)
+printf '\211HDF\r\n\032\n\001\000\000\000\000\010\010\000\004\000\020\000\000\000\000\000\040\000\000\000' > $tempOut
+printf '\000\000\000\000\000\000\000\000\377\377\377\377\377\377\377\377\064\000\000\000\000\000\000\000' >> $tempOut
+count=`${tools_dir}/codes_count $tempOut`
+[ $count -eq 1 ]
+
 # Clean up
 rm -f $tempOut $tempRef $tempTxt

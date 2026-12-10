@@ -560,6 +560,8 @@ struct grib_handle
         void* value;
     } accessor_store_slots_[1024];
     size_t accessor_store_size_;
+    void* accessor_store_heap_slots_;
+    size_t accessor_store_heap_capacity_;
 #endif
     char* section_offset[MAX_NUM_SECTIONS];
     char* section_length[MAX_NUM_SECTIONS];
@@ -584,6 +586,7 @@ typedef struct grib_multi_support grib_multi_support;
 struct grib_multi_support
 {
     FILE* file;
+    const unsigned char* mem_key; /* In-memory reader: position in the caller's buffer after the message */
     size_t offset;
     unsigned char* message;
     size_t message_length;

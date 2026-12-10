@@ -185,6 +185,34 @@ set -e
 [ $status -ne 0 ]
 grep -q "Invalid number of bits per value" $logfile
 
+# Invalid ccsdsBlockSize and ccsdsRsi (libaec does not check these)
+# ------------------------------------------------------------------
+input=${data_dir}/ccsds.grib2
+tempConst=temp.$label.const.grib2
+echo 'set values={1, 2, 3}; write;' > $tempFilt
+${tools_dir}/grib_set -d1 $input $tempConst
+for invalid in ccsdsRsi=0 ccsdsRsi=4097 ccsdsBlockSize=0 ccsdsBlockSize=7; do
+  # Decoding
+  ${tools_dir}/grib_set -s $invalid $input $outfile1
+  set +e
+  ${tools_dir}/grib_get -p max $outfile1 > $logfile 2>&1
+  status=$?
+  set -e
+  [ $status -ne 0 ]
+  grep -q "unpack: Invalid ccsdsBlockSize=.* or ccsdsRsi=" $logfile
+
+  # Encoding: a constant field is decoded without libaec
+  ${tools_dir}/grib_set -s $invalid $tempConst $outfile1
+  grib_check_key_equals $outfile1 const,max '1 1'
+  set +e
+  ${tools_dir}/grib_filter -o $outfile2 $tempFilt $outfile1 > $logfile 2>&1
+  status=$?
+  set -e
+  [ $status -ne 0 ]
+  grep -q "pack_double: Invalid ccsdsBlockSize=.* or ccsdsRsi=" $logfile
+done
+rm -f $outfile1 $outfile2 $tempFilt $tempConst
+
 # ECC-1362
 # ---------
 infile=${data_dir}/ccsds_szip.grib2
@@ -213,6 +241,18 @@ ${tools_dir}/grib_set    -s packingType=grid_ccsds $grib2_sample $outfile1
 ${tools_dir}/grib_set -r -s optimizeScaleFactor=1 $outfile1 $outfile2
 grib_check_key_equals $outfile1 packingType,bitsPerValue,binaryScaleFactor,decimalScaleFactor,referenceValue 'grid_ccsds 16 -9 0 209.535'
 grib_check_key_equals $outfile2 packingType,bitsPerValue,binaryScaleFactor,decimalScaleFactor,referenceValue 'grid_ccsds 16 -59 -15 2.09535e-13'
+
+# Nearest neighbour: grid point beyond the coded values
+# ------------------------------------------------------
+infile=${data_dir}/ccsds.grib2
+numberOfValues=`${tools_dir}/grib_get -p numberOfValues $infile`
+${tools_dir}/grib_set -s numberOfValues=$((numberOfValues - 1)) $infile $outfile1
+set +e
+${tools_dir}/grib_get -l -90,359 $outfile1 > $logfile 2>&1
+status=$?
+set -e
+[ $status -ne 0 ]
+grep -q "Invalid argument" $logfile
 
 # Clean up
 rm -f $outfile1 $outfile2 $logfile

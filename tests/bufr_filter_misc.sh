@@ -710,6 +710,21 @@ diff ${f}.ref ${f}.log
 rm -f ${f}.ref ${f}.log
 rm -f $fLog $fRules
 #-----------------------------------------------------------
+# Test: access subsets by condition when there are no subsets
+#-----------------------------------------------------------
+cat > $fRules <<EOF
+ set unpack=1;
+ print "airTemperature=[/subsetNumber=1/airTemperature]";
+EOF
+
+f="$ECCODES_SAMPLES_PATH/BUFR4.tmpl"
+${tools_dir}/bufr_set -s numberOfSubsets=0 $f $fBufrTmp
+${tools_dir}/codes_bufr_filter -f $fRules $fBufrTmp > ${fBufrTmp}.log
+grep -q "airTemperature=undef" ${fBufrTmp}.log
+
+rm -f $fBufrTmp ${fBufrTmp}.log
+rm -f $fRules
+#-----------------------------------------------------------
 # Test: set key by rank                           
 #-----------------------------------------------------------
 cat > $fRules <<EOF
@@ -1132,6 +1147,37 @@ diff ${f}.log.ref ${f}.log
 rm -f ${f}.log ${f}.log.ref
 
 #-----------------------------------------------------------
+# Test: limit on nested percentConfidence for same element
+#-----------------------------------------------------------
+f="$ECCODES_SAMPLES_PATH/BUFR4.tmpl"
+
+echo "Test: limit on nested percentConfidence for same element" >> $fLog
+echo "file: $f" >> $fLog
+
+# Each replication re-uses the bitmap so adds one more level below airTemperature
+cat > $fRules <<EOF
+ set inputExtendedDelayedDescriptorReplicationFactor = {127};
+ set unexpandedDescriptors = {1001, 12101, 222000, 236000, 101001, 31031, 33007, 103000, 31002, 222000, 237000, 33007};
+ set pack = 1;
+ write;
+EOF
+${tools_dir}/codes_bufr_filter -o $fBufrTmp $fRules $f
+count=$( ${tools_dir}/bufr_dump -ja $fBufrTmp | grep -c '"key" : "percentConfidence"' )
+[ $count -eq 128 ]
+rm -f $fBufrTmp
+
+cat > $fRules <<EOF
+ set inputExtendedDelayedDescriptorReplicationFactor = {128};
+ set unexpandedDescriptors = {1001, 12101, 222000, 236000, 101001, 31031, 33007, 103000, 31002, 222000, 237000, 33007};
+EOF
+set +e
+${tools_dir}/codes_bufr_filter $fRules $f 2> $tempErr
+status=$?
+set -e
+[ $status -ne 0 ]
+grep -q "Too many nested attributes" $tempErr
+
+#-----------------------------------------------------------
 # Test: Data with two bias correction wrong bitmap
 #-----------------------------------------------------------
 cat > $fRules <<EOF
@@ -1278,6 +1324,33 @@ cat >$fRules <<EOF
 EOF
 result=$(${tools_dir}/codes_bufr_filter $fRules $f)
 [ "$result" = '4004 4005' ]
+
+# Many centres without local tables: they must share one entry of the hash_array cache
+awk 'BEGIN { for (c = 1000; c < 3300; c++) printf "set bufrHeaderCentre=%d; write;\n", c }' > $fRules
+${tools_dir}/codes_bufr_filter -o $tempBufr $fRules $f
+${tools_dir}/bufr_dump -p $tempBufr > /dev/null
+rm -f $tempBufr
+
+# Key shared by a string element (001051) and a numeric element (001050)
+# ----------------------------------------------------------------------
+cat > $fRules <<EOF
+  set masterTablesVersionNumber = 31;
+  set numberOfSubsets = 2;
+  set compressedData = 1;
+  set unexpandedDescriptors = { 1051, 1050 };
+  set #1#platformTransmitterIdNumber = { "AAA", "BBB" };
+  set #2#platformTransmitterIdNumber = 1000;
+  set pack = 1;
+  write;
+EOF
+${tools_dir}/codes_bufr_filter -o $tempBufr $fRules $f
+cat > $fRules <<EOF
+  set unpack = 1;
+  print "[platformTransmitterIdNumber]";
+EOF
+result=$(${tools_dir}/codes_bufr_filter $fRules $tempBufr)
+[ "$result" = 'AAA BBB 1000' ]
+rm -f $tempBufr
 
 
 # Clean up

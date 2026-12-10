@@ -137,6 +137,34 @@ status=$?
 set -e
 [ $status -ne 0 ]
 
+# Ni*Nj larger than the number of values
+${tools_dir}/grib_set -s Ni=17 $ECCODES_SAMPLES_PATH/GRIB2.tmpl $tempGribA
+for k in swapScanningX swapScanningY swapScanningAlternativeRows; do
+    set +e
+    ${tools_dir}/grib_set -s $k=1 $tempGribA $tempGribB 2>$tempText
+    status=$?
+    set -e
+    [ $status -ne 0 ]
+    grep -q "Array size mismatch" $tempText
+done
+
+# Data section shorter than numberOfValues
+cat > $tempFilt <<EOF
+  set Ni = 8;
+  set Nj = 2;
+  set packingType = "grid_ieee";
+  set values = { 1, 2, 3, 4, 5, 6, 7, 8, 9 };
+  write;
+EOF
+${tools_dir}/grib_filter -o $tempGribA $tempFilt $ECCODES_SAMPLES_PATH/GRIB2.tmpl
+${tools_dir}/grib_set -s numberOfValues=16 $tempGribA $tempGribB
+set +e
+${tools_dir}/grib_set -s swapScanningAlternativeRows=1 $tempGribB $tempGribA 2>$tempText
+status=$?
+set -e
+[ $status -ne 0 ]
+grep -q "Data section size mismatch" $tempText
+
 # ECC-1492
 grib_check_key_equals "$ECCODES_SAMPLES_PATH/GRIB1.tmpl" iScansNegatively,iScansPositively '0 1'
 grib_check_key_equals "$ECCODES_SAMPLES_PATH/GRIB1.tmpl" jScansNegatively,jScansPositively '1 0'

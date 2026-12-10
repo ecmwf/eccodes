@@ -32,7 +32,7 @@ static void usage(const char* prog)
 
 /* If rdbSubtype can be extracted, return GRIB_SUCCESS otherwise error code. */
 /* If BUFR message does not have an ECMWF local section, set rdbSubtype to -1 */
-static int decode_rdbSubtype(const void* msg, long* rdbSubtype)
+static int decode_rdbSubtype(const void* msg, size_t size, long* rdbSubtype)
 {
     int err = GRIB_SUCCESS;
     long edition = 0;
@@ -54,6 +54,12 @@ static int decode_rdbSubtype(const void* msg, long* rdbSubtype)
 
     ECCODES_ASSERT(message);
     *rdbSubtype = -1; /* default */
+
+    /* The header keys decoded below (up to section1Flags, octet 18 in edition 4) must be inside the message */
+    if (size < 18) {
+        fprintf(stderr, "%s: BUFR message is too short: %zu bytes\n", tool_name, size);
+        return GRIB_DECODING_ERROR;
+    }
 
     edition = (long)grib_decode_unsigned_long(message, &pos_edition, nbits_edition);
     if (edition != 2 && edition != 3 && edition != 4) {
@@ -89,6 +95,12 @@ static int decode_rdbSubtype(const void* msg, long* rdbSubtype)
         long pos_oldSubtype = (section0Length + section1Length + 5) * 8;
         long pos_newSubtype = (section0Length + section1Length + 49) * 8;
 
+        /* section1Length comes from the message: the local section keys must be inside the message too */
+        if ((size_t)(pos_newSubtype + nbits_newSubtype) > size * 8) {
+            fprintf(stderr, "%s: BUFR local section is not inside the message (section1Length=%ld)\n", tool_name, section1Length);
+            return GRIB_DECODING_ERROR;
+        }
+
         oldSubtype = (long)grib_decode_unsigned_long(message, &pos_oldSubtype, nbits_oldSubtype);
         newSubtype = (long)grib_decode_unsigned_long(message, &pos_newSubtype, nbits_newSubtype);
         /*printf(" oldSubtype=%ld newSubtype=%ld\n", oldSubtype, newSubtype);*/
@@ -120,7 +132,7 @@ static int split_file_by_subtype(FILE* in, const char* filename, unsigned long* 
         if (mesg != NULL && err == 0) {
             /* Decode subtype from mesg */
             long rdbSubtype = 0;
-            int status = decode_rdbSubtype(mesg, &rdbSubtype);
+            int status = decode_rdbSubtype(mesg, size, &rdbSubtype);
             if (status != GRIB_SUCCESS) {
                 fprintf(stderr, "%s: Failed to decode rdbSubtype from message %lu\n", tool_name, *count);
                 return status;
@@ -149,6 +161,10 @@ static int split_file_by_subtype(FILE* in, const char* filename, unsigned long* 
             grib_context_free(c, mesg);
             fclose(out);
             (*count)++;
+        }
+        else {
+            /* A failed read can still return an allocated buffer */
+            grib_context_free(c, mesg);
         }
     }
 

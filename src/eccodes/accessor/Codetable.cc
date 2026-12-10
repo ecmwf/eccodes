@@ -276,18 +276,18 @@ grib_codetable* Codetable::load_table()
     if (*masterDir != 0) {
         char name[2048] = { 0 };
         snprintf(name, sizeof(name), "%s/%s", masterDir, tablename_);
-        grib_recompose_name(h, NULL, name, recomposed, 0);
+        grib_recompose_name(h, NULL, name, recomposed, sizeof(recomposed), 0);
         filename = grib_context_full_defs_path(c, recomposed);
     }
     else {
-        grib_recompose_name(h, NULL, tablename_, recomposed, 0);
+        grib_recompose_name(h, NULL, tablename_, recomposed, sizeof(recomposed), 0);
         filename = grib_context_full_defs_path(c, recomposed);
     }
 
     if (*localDir != 0) {
         char localName[2048] = { 0 };
         snprintf(localName, sizeof(localName), "%s/%s", localDir, tablename_);
-        grib_recompose_name(h, NULL, localName, localRecomposed, 0);
+        grib_recompose_name(h, NULL, localName, localRecomposed, sizeof(localRecomposed), 0);
         localFilename = grib_context_full_defs_path(c, localRecomposed);
     }
 
@@ -297,8 +297,24 @@ grib_codetable* Codetable::load_table()
     if (filename == NULL && localFilename == NULL) {
         return NULL;
     }
+
+    if (flags_ & GRIB_ACCESSOR_FLAG_TRANSIENT) {
+        ECCODES_ASSERT(vvalue_ != NULL);
+        size = vvalue_->length * 8;
+    }
+    else {
+        size = byte_count() * 8;
+    }
+
+    size = (1ULL << size); /* 2^size - 64bits */
+
     next = c->codetable;
     while (next) {
+        if (next->size < size) {
+            /* Loaded for a key with fewer bytes: codes beyond its size were skipped */
+            next = next->next;
+            continue;
+        }
         if ((filename && next->filename[0] && grib_inline_strcmp(filename, next->filename[0]) == 0) &&
             ((localFilename == 0 && next->filename[1] == NULL) ||
              ((localFilename != 0 && next->filename[1] != NULL) && grib_inline_strcmp(localFilename, next->filename[1]) == 0))) {
@@ -313,16 +329,6 @@ grib_codetable* Codetable::load_table()
         }
         next = next->next;
     }
-
-    if (flags_ & GRIB_ACCESSOR_FLAG_TRANSIENT) {
-        ECCODES_ASSERT(vvalue_ != NULL);
-        size = vvalue_->length * 8;
-    }
-    else {
-        size = byte_count() * 8;
-    }
-
-    size = (1ULL << size); /* 2^size - 64bits */
 
     t = (grib_codetable*)grib_context_malloc_clear_persistent(c, sizeof(grib_codetable) +
                                                                      (size - 1) * sizeof(code_table_entry));
@@ -414,7 +420,8 @@ static int grib_load_codetable(grib_context* c, const char* filename,
         }
 
         if (code < 0 || code >= size) {
-            grib_context_log(c, GRIB_LOG_FATAL, "%s: invalid code in %s: %d (table size=%zu)", __func__, filename, code, size);
+            // Not fatal: the message chooses the table (e.g., through tablesVersion), so skip the code the key cannot hold
+            grib_context_log(c, GRIB_LOG_ERROR, "%s: invalid code in %s: %d (table size=%zu)", __func__, filename, code, size);
             continue;
         }
 

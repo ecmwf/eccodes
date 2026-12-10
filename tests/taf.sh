@@ -17,6 +17,7 @@ tempTaf=temp.$label.taf
 tempOut=temp.$label.out
 tempTxt=temp.$label.txt
 tempRef=temp.$label.ref
+tempFilt=temp.$label.filt
 
 cat >$tempTaf<<EOF
 TAF 
@@ -31,5 +32,39 @@ ${tools_dir}/grib_dump -TF -O $tempTaf
 id=`${tools_dir}/grib_get -TF -p identifier $tempTaf`
 [ "$id" = "TAF" ]
 
+# A runway state group repeated after an unknown group: its keys occur twice
+cat >$tempTaf<<EOF
+TAF EGLL 241700Z 24010KT CAVOK R24/190060 XXX R25/280070=
+EOF
+cat >$tempFilt<<EOF
+  print "[runwayFrictionCodeValueState1]";
+EOF
+${tools_dir}/grib_filter -TF $tempFilt $tempTaf > $tempOut
+numvals=`wc -w < $tempOut | tr -d ' '`
+[ $numvals -eq 2 ]
+# Directional variation of visibility in a trend group
+cat >$tempTaf<<EOF
+TAF LQMO 022340Z 09003KT CAVOK BECMG 5000 2000 2000N=
+EOF
+${tools_dir}/grib_dump -TF -O $tempTaf
+result=`${tools_dir}/grib_get -TF -p variationOfVisibilityTrend1,variationOfVisibilityDirectionTrend1 $tempTaf`
+[ "$result" = "2000 North" ]
+
+# Decoding must not modify the message: a non-printable character in the
+# undecoded part is replaced with a space in the decoded string only
+printf 'TAF EGLL 291100Z NIL RMK a\351=' > $tempTaf
+${tools_dir}/grib_get -TF -p identifier $tempTaf
+${tools_dir}/grib_copy -TF $tempTaf $tempOut
+cmp $tempTaf $tempOut
+
+# Reading theMessage must not modify the message either
+printf 'TAF EGLL 291100Z NIL RMK a\351=' > $tempTaf
+cat > $tempFilt <<EOF
+  print "[theMessage]";
+  write;
+EOF
+${tools_dir}/grib_filter -TF -o $tempOut $tempFilt $tempTaf
+cmp $tempTaf $tempOut
+
 # Clean up
-rm -f $tempTaf $tempOut $tempRef $tempTxt
+rm -f $tempTaf $tempOut $tempRef $tempTxt $tempFilt

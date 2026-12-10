@@ -16,6 +16,8 @@ eccodes::geo_iterator::Iterator* grib_iterator_latlon_reduced = &_grib_iterator_
 namespace eccodes::geo_iterator
 {
 
+#define ITER "Reduced lat/lon grid Geoiterator"
+
 int LatlonReduced::next(double* lat, double* lon, double* val) const
 {
     if ((long)e_ >= (long)(nv_ - 1))
@@ -75,9 +77,30 @@ int LatlonReduced::init(grib_handle* h, grib_arguments* args)
     if ((ret = grib_get_double_internal(h, jdirec, &jdirinc)))
         return ret;
 
-    plsize = nlats;
+    /* nlats is used as an allocation size: it must agree with the pl array (one entry per row) */
+    if ((ret = grib_get_size(h, plac, &plsize)) != GRIB_SUCCESS)
+        return ret;
+    if (nlats < 1 || (size_t)nlats != plsize) {
+        grib_context_log(h->context, GRIB_LOG_ERROR,
+                         "Reduced lat/lon grid Geoiterator: Invalid grid: %s=%ld but size(%s)=%zu", nlats_name, nlats, plac, plsize);
+        return GRIB_WRONG_GRID;
+    }
     pl = (long*)grib_context_malloc(h->context, plsize * sizeof(long));
-    grib_get_long_array_internal(h, plac, pl, &plsize);
+    if (!pl)
+        return GRIB_OUT_OF_MEMORY;
+    if ((ret = grib_get_long_array_internal(h, plac, pl, &plsize)) != GRIB_SUCCESS) {
+        grib_context_free(h->context, pl);
+        return ret;
+    }
+
+    /* The lats and lons arrays have one entry per data point. The pl array must account for all of them and no more */
+    const size_t sum_pl = sum_of_pl_array(pl, plsize);
+    if (sum_pl != nv_) {
+        grib_context_log(h->context, GRIB_LOG_ERROR, "%s: Sum of pl array (=%zu) must equal the number of data points (=%zu)",
+                         ITER, sum_pl, nv_);
+        grib_context_free(h->context, pl);
+        return GRIB_WRONG_GRID;
+    }
 
     lats_ = (double*)grib_context_malloc(h->context, nv_ * sizeof(double));
     lons_ = (double*)grib_context_malloc(h->context, nv_ * sizeof(double));

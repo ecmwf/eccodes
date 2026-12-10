@@ -12,6 +12,7 @@
 
 label="codes_get_string_test"
 tempGrib=temp.$label.grib
+tempBufr=temp.$label.bufr
 tempText=temp.$label.txt
 
 input=$ECCODES_SAMPLES_PATH/GRIB1.tmpl
@@ -34,14 +35,34 @@ $EXEC ${test_dir}/codes_get_string GRIB "$input" gridName 2> $tempText
 grep -q "Buffer too small" $tempText
 
 
-# shortName = swh
+# shortName = swh, marsParam = 229.140
 input=$data_dir/reduced_latlon_surface.grib1
-$EXEC ${test_dir}/codes_get_string GRIB "$input" shortName 2> $tempText
-grep -q "Buffer too small" $tempText
+for k in shortName marsParam; do
+    $EXEC ${test_dir}/codes_get_string GRIB "$input" $k 2> $tempText
+    grep -q "Buffer too small" $tempText
+done
 
 input=$data_dir/gts/EGRR20150317121020_00493212.DAT
 $EXEC ${test_dir}/codes_get_string GTS "$input" theMessage 2> $tempText
 grep -q "Buffer too small" $tempText
 
+input=$data_dir/metar/metar.txt
+$EXEC ${test_dir}/codes_get_string METAR "$input" theMessage 2> $tempText
+# BUFR data section elements
+# heightOfStation = 3: the value fits the buffer only without its terminating NUL
+input=$data_dir/bufr/syno_1.bufr
+$EXEC ${test_dir}/codes_get_string BUFR "$input" heightOfStation 2> $tempText
+grep -q "Buffer too small" $tempText
+
+# shipOrMobileLandStationIdentifier = WYM9567
+input=$data_dir/bufr/ship_9.bufr
+$EXEC ${test_dir}/codes_get_string BUFR "$input" shipOrMobileLandStationIdentifier 2> $tempText
+grep -q "Buffer too small" $tempText
+
+# A string with a single character also needs room for the terminating NUL
+${tools_dir}/bufr_set -s unpack=1,shipOrMobileLandStationIdentifier=A,pack=1 $input $tempBufr
+$EXEC ${test_dir}/codes_get_string BUFR $tempBufr shipOrMobileLandStationIdentifier 2> $tempText
+grep -q "Buffer too small" $tempText
+
 # Clean up
-rm -f $tempText $tempGrib
+rm -f $tempText $tempGrib $tempBufr

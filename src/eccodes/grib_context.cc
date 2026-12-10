@@ -1035,9 +1035,9 @@ void grib_context_log(const grib_context* c, int level, const char* fmt, ...)
             level = level & ~GRIB_LOG_PERROR;
 
             /* #if HAS_STRERROR */
-            strcat(msg, " (");
-            strcat(msg, strerror(errsv));
-            strcat(msg, ")");
+            /* msg may already be full (vsnprintf truncates), so append within the remaining space */
+            const size_t len = strlen(msg);
+            snprintf(msg + len, sizeof(msg) - len, " (%s)", strerror(errsv));
 
             // if (errsv > 0 && errsv < sys_nerr) {
             //     strcat(msg, " (");

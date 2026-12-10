@@ -88,6 +88,14 @@ set -e
 [ $status -ne 0 ]
 grep -q "Keys dx and dy must be greater than zero" $tempOut
 
+# Lop with raw value 0x7fffffff is decoded as 'missing'. Used to hang
+set +e
+${tools_dir}/grib_get_data -s longitudeOfSubSatellitePoint=2147483647 $tempGrib2 > $tempOut 2>&1
+status=$?
+set -e
+[ $status -ne 0 ]
+grep -q "Key longitudeOfSubSatellitePointInDegrees cannot be 'missing'" $tempOut
+
 rm -f $tempGrib2 $tempOut
 
 # -----------

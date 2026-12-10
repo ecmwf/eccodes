@@ -71,7 +71,10 @@ int DataG1ComplexPacking::pack_double(const double* val, size_t* len)
 
     dirty_ = 1;
 
-    ECCODES_ASSERT((sub_j == sub_k) && (sub_m == sub_j));
+    if (sub_j != sub_k || sub_j != sub_m) {
+        grib_context_log(context_, GRIB_LOG_ERROR, "%s: Invalid pentagonal resolution parameters", accessor_type().c_str());
+        return GRIB_ENCODING_ERROR;
+    }
 
     ret = DataComplexPacking::pack_double(val, len);
 

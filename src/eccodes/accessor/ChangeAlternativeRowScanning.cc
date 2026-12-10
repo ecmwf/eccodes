@@ -33,7 +33,7 @@ int ChangeAlternativeRowScanning::pack_long(const long* val, size_t* /*len*/)
     const grib_context* c = context_;
     grib_handle* h = get_enclosing_handle();
     long i, j, jr, theEnd, Ni, Nj, k, kp, alternativeRowScanning;
-    size_t size = 0;
+    size_t size = 0, numberOfPoints = 0;
     double* values = NULL;
     double tmp = 0.0;
 
@@ -60,11 +60,13 @@ int ChangeAlternativeRowScanning::pack_long(const long* val, size_t* /*len*/)
     if ((err = grib_get_size(h, values_, &size)) != GRIB_SUCCESS)
         return err;
 
-    if (size > (size_t)(Ni * Nj)) {
+    /* The rows are swapped in place so there must be exactly one value per grid point */
+    if (Ni < 0 || Nj < 0 || size != (size_t)Ni * (size_t)Nj) {
         grib_context_log(c, GRIB_LOG_ERROR, "change_alternative_row_scanning: wrong values size!=Ni*Nj (%zu!=%ld*%ld)", size, Ni, Nj);
         return GRIB_WRONG_ARRAY_SIZE;
     }
 
+    numberOfPoints = size;
     values = (double*)grib_context_malloc(c, size * sizeof(double));
     if (!values)
         return GRIB_OUT_OF_MEMORY;
@@ -72,6 +74,12 @@ int ChangeAlternativeRowScanning::pack_long(const long* val, size_t* /*len*/)
     if ((err = grib_get_double_array_internal(h, values_, values, &size)) != GRIB_SUCCESS) {
         grib_context_free(c, values);
         return err;
+    }
+    /* The data section can hold fewer values than announced */
+    if (size != numberOfPoints) {
+        grib_context_log(c, GRIB_LOG_ERROR, "change_alternative_row_scanning: wrong number of decoded values!=Ni*Nj (%zu!=%ld*%ld)", size, Ni, Nj);
+        grib_context_free(c, values);
+        return GRIB_WRONG_ARRAY_SIZE;
     }
 
     theEnd = Ni / 2;

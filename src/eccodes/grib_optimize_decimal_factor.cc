@@ -198,6 +198,9 @@ int grib_optimize_decimal_factor(grib_accessor* a, const char* reference_value,
         if (err == GRIB_UNDERFLOW) {
             *kbin = *kdec = *ref = 0;
         }
+        else if (err == GRIB_OUT_OF_RANGE) {
+            return err;
+        }
     }
 
     return GRIB_SUCCESS;

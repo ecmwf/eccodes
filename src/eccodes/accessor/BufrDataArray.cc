@@ -316,18 +316,26 @@ int BufrDataArray::pack_long(const long* /*val*/, size_t* /*len*/)
 
 int BufrDataArray::pack_double(const double* /*val*/, size_t* /*len*/)
 {
+    if (decode_error_)
+        return decode_error_; /* The decoding failed: there are no values to encode */
     do_decode_ = 1;
     return process_elements(PROCESS_ENCODE, 0, 0, 0);
 }
 
-grib_vsarray* BufrDataArray::accessor_bufr_data_array_get_stringValues()
+grib_vsarray* BufrDataArray::accessor_bufr_data_array_get_stringValues(int* err)
 {
-    process_elements(PROCESS_DECODE, 0, 0, 0);
+    *err = process_elements(PROCESS_DECODE, 0, 0, 0);
+    if (*err)
+        return NULL;
     return stringValues_;
 }
 
 grib_accessors_list* BufrDataArray::accessor_bufr_data_array_get_dataAccessors()
 {
+    /* create_keys() starts the list as one node without an accessor. It stays like that if no key */
+    /* is created e.g., numberOfSubsets=0 or only operator descriptors. Callers expect NULL then */
+    if (dataAccessors_ && !dataAccessors_->accessor)
+        return NULL;
     return dataAccessors_;
 }
 
@@ -944,13 +952,14 @@ int decode_element(grib_context* c, BufrDataArray* self, int /*subsetIndex*/,
     if (self->change_ref_value_operand_ > 0 && self->change_ref_value_operand_ != 255) {
         /* Operator 203YYY: Change Reference Values: Definition phase */
         const int number_of_bits = self->change_ref_value_operand_;
+        err = check_end_data(c, NULL, self, number_of_bits); /*advance bitsToEnd*/
+        if (err) return err;
         long new_ref_val = grib_decode_signed_longb(data, pos, number_of_bits);
         grib_context_log(c, GRIB_LOG_DEBUG, "BUFR data decoding: -**- \tcode=203YYY width=%d pos=%ld -> %ld",
                          number_of_bits, (long)*pos, (long)(*pos - self->offset_ * 8));
         grib_context_log(c, GRIB_LOG_DEBUG, "Operator 203YYY: Store for code %6.6ld => new ref val %ld", bd->code, new_ref_val);
         self->tableB_override_store_ref_val(c, bd->code, new_ref_val);
         self->nokeys_[i] = 1;
-        err = check_end_data(c, NULL, self, number_of_bits); /*advance bitsToEnd*/
         return err;
     }
     grib_context_log(c, GRIB_LOG_DEBUG, "BUFR data decoding: -%d- \tcode=%6.6ld width=%ld scale=%ld ref=%ld type=%d (pos=%ld -> %ld)",
@@ -997,7 +1006,7 @@ int decode_element(grib_context* c, BufrDataArray* self, int /*subsetIndex*/,
             self->refOverrides_[i] = overridden_ref;
         }
 
-        if (bd->width > 64) {
+        if (bd->width < 0 || bd->width > 64) {
             grib_context_log(c, GRIB_LOG_ERROR, "Descriptor %6.6ld has bit width %ld!", bd->code, bd->width);
             return GRIB_DECODING_ERROR;
         }
@@ -1297,8 +1306,11 @@ int encode_element(grib_context* c, BufrDataArray* self, int subsetIndex,
         /* grib_context_log(c, GRIB_LOG_DEBUG,"BUFR data encoding: \t %s = %s",
                  bd->shortName,csval); */
         if (self->compressedData_) {
-            idx = ((int)self->numericValues_->v[elementIndex]->v[0] / 1000 - 1) / self->numberOfSubsets_;
-            if (idx >= self->stringValues_->size) {  // ECC-2024: BUFR: Repeated subset extraction segfaults
+            // The string index was stored by decode_element using the number of subsets at decoding time (the size
+            // of this array). Do not use numberOfSubsets_ here as each subset extraction changes it
+            const int numberOfSubsetsDecoded = grib_darray_used_size(self->numericValues_->v[elementIndex]);
+            idx = numberOfSubsetsDecoded > 0 ? ((int)self->numericValues_->v[elementIndex]->v[0] / 1000 - 1) / numberOfSubsetsDecoded : -1;
+            if (idx < 0 || idx >= self->stringValues_->n) {  // ECC-2024: BUFR: Repeated subset extraction segfaults
                 grib_context_log(c, GRIB_LOG_ERROR, "encode_element '%s': Invalid index %d", bd->shortName, idx);
                 return GRIB_INTERNAL_ERROR;
             }
@@ -1383,6 +1395,7 @@ int BufrDataArray::build_bitmap(unsigned char* data, long* pos,
     int i, localReference, width, bitmapEndElementsDescriptorsIndex;
     long ppos, n;
     bufr_descriptor** descriptors = expanded_->v;
+    const long numberOfDescriptors = grib_bufr_descriptors_array_used_size(expanded_);
     const long* edi = elementsDescriptorsIndex->v;
     /* int iel=grib_iarray_used_size(elementsDescriptorsIndex)-1; */
     int err = 0;
@@ -1416,12 +1429,26 @@ int BufrDataArray::build_bitmap(unsigned char* data, long* pos,
                 }
             }
 
+            /* The bitmap operator can be the last descriptor: do not look past the end */
             i = iBitmapOperator + 1;
-            if (descriptors[i]->code == 101000) {
+            if (i + 1 < numberOfDescriptors && descriptors[i]->code == 101000) {
                 iDelayedReplication = iBitmapOperator + 2;
-                ECCODES_ASSERT(descriptors[iDelayedReplication]->code == 31001 ||
-                               descriptors[iDelayedReplication]->code == 31002);
+                if (descriptors[iDelayedReplication]->code != 31001 &&
+                    descriptors[iDelayedReplication]->code != 31002) {
+                    grib_context_log(context_, GRIB_LOG_ERROR, "build_bitmap: unsupported delayed replication factor %6.6ld",
+                                     descriptors[iDelayedReplication]->code);
+                    return GRIB_DECODING_ERROR;
+                }
                 i = iDelayedReplication;
+                /* The replication factor is only read ahead here (decode_replication consumes it later),
+                 * so check it lies inside the data section without updating bitsToEndData_ */
+                const long factorSize = descriptors[i]->width + (compressedData_ ? 6 : 0);
+                if (factorSize > bitsToEndData_) {
+                    grib_context_log(context_, GRIB_LOG_ERROR,
+                                     "BUFR data decoding: build_bitmap: Number of bits left=%d but delayed replication factor size=%ld",
+                                     bitsToEndData_, factorSize);
+                    return GRIB_DECODING_ERROR;
+                }
                 if (compressedData_) {
                     ppos = *pos;
                     if (err)
@@ -1447,9 +1474,9 @@ int BufrDataArray::build_bitmap(unsigned char* data, long* pos,
                     *pos = ppos;
                 }
             }
-            else if (descriptors[i]->code == 31031) {
+            else if (i < numberOfDescriptors && descriptors[i]->code == 31031) {
                 bitmapSize = 0;
-                while (descriptors[i]->code == 31031) {
+                while (i < numberOfDescriptors && descriptors[i]->code == 31031) {
                     bitmapSize++;
                     i++;
                 }
@@ -1477,24 +1504,35 @@ int BufrDataArray::consume_bitmap(int iBitmapOperator)
     int bitmapSize = 0, iDelayedReplication;
     int i;
     bufr_descriptor** descriptors = expanded_->v;
+    const long numberOfDescriptors = grib_bufr_descriptors_array_used_size(expanded_);
 
     i = iBitmapOperator + 1;
-    if (descriptors[i]->code == 101000) {
+    if (i + 1 < numberOfDescriptors && descriptors[i]->code == 101000) {
         iDelayedReplication = iBitmapOperator + 2;
         switch (descriptors[iDelayedReplication]->code) {
             case 31001:
+                if (!inputReplications_ || iInputReplications_ >= nInputReplications_) {
+                    grib_context_log(context_, GRIB_LOG_ERROR, "consume_bitmap: No inputReplications");
+                    return GRIB_ENCODING_ERROR;
+                }
                 bitmapSize = inputReplications_[iInputReplications_];
                 break;
             case 31002:
+                if (!inputExtendedReplications_ || iInputExtendedReplications_ >= nInputExtendedReplications_) {
+                    grib_context_log(context_, GRIB_LOG_ERROR, "consume_bitmap: No inputExtendedReplications");
+                    return GRIB_ENCODING_ERROR;
+                }
                 bitmapSize = inputExtendedReplications_[iInputExtendedReplications_];
                 break;
             default:
-                ECCODES_ASSERT(0);
+                grib_context_log(context_, GRIB_LOG_ERROR, "consume_bitmap: unsupported delayed replication factor %6.6ld",
+                                 descriptors[iDelayedReplication]->code);
+                return GRIB_ENCODING_ERROR;
         }
     }
-    else if (descriptors[i]->code == 31031) {
+    else if (i < numberOfDescriptors && descriptors[i]->code == 31031) {
         bitmapSize = 0;
-        while (descriptors[i]->code == 31031) {
+        while (i < numberOfDescriptors && descriptors[i]->code == 31031) {
             bitmapSize++;
             i++;
         }
@@ -1509,6 +1547,7 @@ int BufrDataArray::build_bitmap_new_data(int iel, grib_iarray* elementsDescripto
     int i, bitmapEndElementsDescriptorsIndex;
     long n;
     bufr_descriptor** descriptors = expanded_->v;
+    const long numberOfDescriptors = grib_bufr_descriptors_array_used_size(expanded_);
     const long* edi = elementsDescriptorsIndex->v;
 
     switch (descriptors[iBitmapOperator]->code) {
@@ -1540,30 +1579,32 @@ int BufrDataArray::build_bitmap_new_data(int iel, grib_iarray* elementsDescripto
             }
 
             i = iBitmapOperator + 1;
-            if (descriptors[i]->code == 101000) {
+            if (i + 1 < numberOfDescriptors && descriptors[i]->code == 101000) {
                 iDelayedReplication = iBitmapOperator + 2;
                 switch (descriptors[iDelayedReplication]->code) {
                     case 31001:
-                        if (!inputReplications_) {
+                        if (!inputReplications_ || iInputReplications_ >= nInputReplications_) {
                             grib_context_log(context_, GRIB_LOG_ERROR, "build_bitmap_new_data: No inputReplications");
                             return GRIB_ENCODING_ERROR;
                         }
                         bitmapSize = inputReplications_[iInputReplications_];
                         break;
                     case 31002:
-                        if (!inputExtendedReplications_) {
+                        if (!inputExtendedReplications_ || iInputExtendedReplications_ >= nInputExtendedReplications_) {
                             grib_context_log(context_, GRIB_LOG_ERROR, "build_bitmap_new_data: No inputExtendedReplications");
                             return GRIB_ENCODING_ERROR;
                         }
                         bitmapSize = inputExtendedReplications_[iInputExtendedReplications_];
                         break;
                     default:
-                        ECCODES_ASSERT(0);
+                        grib_context_log(context_, GRIB_LOG_ERROR, "build_bitmap_new_data: unsupported delayed replication factor %6.6ld",
+                                         descriptors[iDelayedReplication]->code);
+                        return GRIB_ENCODING_ERROR;
                 }
             }
-            else if (descriptors[i]->code == 31031) {
+            else if (i < numberOfDescriptors && descriptors[i]->code == 31031) {
                 bitmapSize = 0;
-                while (descriptors[i]->code == 31031) {
+                while (i < numberOfDescriptors && descriptors[i]->code == 31031) {
                     bitmapSize++;
                     i++;
                 }
@@ -1586,6 +1627,18 @@ int BufrDataArray::build_bitmap_new_data(int iel, grib_iarray* elementsDescripto
     return GRIB_SUCCESS;
 }
 
+/* Move the given position in elementsDescriptorsIndex forward to the next element i.e., skip the operators.
+ * Returns false if the position is not within the entries stored so far: the bitmap refers to an element we do not have */
+static bool skip_to_next_element(bufr_descriptor** descriptors, const grib_iarray* elementsDescriptorsIndex, int* position)
+{
+    const long n = (long)elementsDescriptorsIndex->n;
+    if (*position < 0)
+        return false;
+    while (*position < n && descriptors[elementsDescriptorsIndex->v[*position]]->code > 100000)
+        (*position)++;
+    return *position < n;
+}
+
 /* ECC-1304: Will return an index if successful. In case of an error, a negative number is returned e.g. GRIB_WRONG_BITMAP_SIZE */
 int BufrDataArray::get_next_bitmap_descriptor_index_new_bitmap(grib_iarray* elementsDescriptorsIndex)
 {
@@ -1598,29 +1651,33 @@ int BufrDataArray::get_next_bitmap_descriptor_index_new_bitmap(grib_iarray* elem
 
     if (compressedData_) {
         DEBUG_ASSERT(i < nInputBitmap_);
-        if (i >= nInputBitmap_)
+        if (i < 0 || i >= nInputBitmap_)
             return GRIB_WRONG_BITMAP_SIZE;
         while (inputBitmap_[i] == 1) {
             bitmapCurrent_++;
             bitmapCurrentElementsDescriptorsIndex_++;
-            while (descriptors[elementsDescriptorsIndex->v[bitmapCurrentElementsDescriptorsIndex_]]->code > 100000)
-                bitmapCurrentElementsDescriptorsIndex_++;
+            if (!skip_to_next_element(descriptors, elementsDescriptorsIndex, &bitmapCurrentElementsDescriptorsIndex_))
+                return GRIB_WRONG_BITMAP_SIZE;
             i++;
+            if (i >= nInputBitmap_)
+                return GRIB_WRONG_BITMAP_SIZE;
         }
     }
     else {
-        if (i >= nInputBitmap_)
+        if (i < 0 || i >= nInputBitmap_)
             return GRIB_WRONG_BITMAP_SIZE;
         while (inputBitmap_[i] == 1) {
             bitmapCurrent_++;
             bitmapCurrentElementsDescriptorsIndex_++;
-            while (descriptors[elementsDescriptorsIndex->v[bitmapCurrentElementsDescriptorsIndex_]]->code > 100000)
-                bitmapCurrentElementsDescriptorsIndex_++;
+            if (!skip_to_next_element(descriptors, elementsDescriptorsIndex, &bitmapCurrentElementsDescriptorsIndex_))
+                return GRIB_WRONG_BITMAP_SIZE;
             i++;
+            if (i >= nInputBitmap_)
+                return GRIB_WRONG_BITMAP_SIZE;
         }
     }
-    while (descriptors[elementsDescriptorsIndex->v[bitmapCurrentElementsDescriptorsIndex_]]->code > 100000)
-        bitmapCurrentElementsDescriptorsIndex_++;
+    if (!skip_to_next_element(descriptors, elementsDescriptorsIndex, &bitmapCurrentElementsDescriptorsIndex_))
+        return GRIB_WRONG_BITMAP_SIZE;
     return elementsDescriptorsIndex->v[bitmapCurrentElementsDescriptorsIndex_];
 }
 
@@ -1630,6 +1687,10 @@ int BufrDataArray::get_next_bitmap_descriptor_index(grib_iarray* elementsDescrip
     int i;
     bufr_descriptor** descriptors = expanded_->v;
 
+    /* Encoding: there is nothing to refer to if the subset was not decoded e.g., the unpack failed */
+    if (!elementsDescriptorsIndex || (!compressedData_ && !numericValues))
+        return GRIB_INVALID_ARGUMENT;
+
     if (compressedData_) {
         if (numericValues_->n == 0)
             return get_next_bitmap_descriptor_index_new_bitmap(elementsDescriptorsIndex);
@@ -1637,13 +1698,17 @@ int BufrDataArray::get_next_bitmap_descriptor_index(grib_iarray* elementsDescrip
         bitmapCurrent_++;
         bitmapCurrentElementsDescriptorsIndex_++;
         i = bitmapCurrent_ + bitmapStart_;
-        DEBUG_ASSERT(i < numericValues_->n);
+        /* The bitmap has to be within the values decoded so far. If no bitmap is defined, bitmapStart_ is -1 */
+        if (i < 0 || (size_t)i >= numericValues_->n || !numericValues_->v[i] || numericValues_->v[i]->n == 0)
+            return GRIB_WRONG_BITMAP_SIZE;
         while (numericValues_->v[i]->v[0] == 1) {
             bitmapCurrent_++;
             bitmapCurrentElementsDescriptorsIndex_++;
-            while (descriptors[elementsDescriptorsIndex->v[bitmapCurrentElementsDescriptorsIndex_]]->code > 100000)
-                bitmapCurrentElementsDescriptorsIndex_++;
+            if (!skip_to_next_element(descriptors, elementsDescriptorsIndex, &bitmapCurrentElementsDescriptorsIndex_))
+                return GRIB_WRONG_BITMAP_SIZE;
             i++;
+            if ((size_t)i >= numericValues_->n || !numericValues_->v[i] || numericValues_->v[i]->n == 0)
+                return GRIB_WRONG_BITMAP_SIZE;
         }
     }
     else {
@@ -1653,17 +1718,21 @@ int BufrDataArray::get_next_bitmap_descriptor_index(grib_iarray* elementsDescrip
         bitmapCurrent_++;
         bitmapCurrentElementsDescriptorsIndex_++;
         i = bitmapCurrent_ + bitmapStart_;
-        DEBUG_ASSERT(i < numericValues->n);
+        /* The bitmap has to be within the values decoded so far. If no bitmap is defined, bitmapStart_ is -1 */
+        if (i < 0 || (size_t)i >= numericValues->n)
+            return GRIB_WRONG_BITMAP_SIZE;
         while (numericValues->v[i] == 1) {
             bitmapCurrent_++;
             bitmapCurrentElementsDescriptorsIndex_++;
-            while (descriptors[elementsDescriptorsIndex->v[bitmapCurrentElementsDescriptorsIndex_]]->code > 100000)
-                bitmapCurrentElementsDescriptorsIndex_++;
+            if (!skip_to_next_element(descriptors, elementsDescriptorsIndex, &bitmapCurrentElementsDescriptorsIndex_))
+                return GRIB_WRONG_BITMAP_SIZE;
             i++;
+            if ((size_t)i >= numericValues->n)
+                return GRIB_WRONG_BITMAP_SIZE;
         }
     }
-    while (descriptors[elementsDescriptorsIndex->v[bitmapCurrentElementsDescriptorsIndex_]]->code > 100000)
-        bitmapCurrentElementsDescriptorsIndex_++;
+    if (!skip_to_next_element(descriptors, elementsDescriptorsIndex, &bitmapCurrentElementsDescriptorsIndex_))
+        return GRIB_WRONG_BITMAP_SIZE;
     return elementsDescriptorsIndex->v[bitmapCurrentElementsDescriptorsIndex_];
 }
 
@@ -2064,11 +2133,13 @@ static void grib_convert_to_attribute(grib_accessor* a)
 }
 
 /* subsetList can be NULL in which case subsetListSize will be 0 */
+/* Returns NULL if a requested subset is not one of the decoded subsets */
 grib_iarray* BufrDataArray::set_subset_list(
     long onlySubset, long startSubset, long endSubset, const long* subsetList, size_t subsetListSize)
 {
     grib_iarray* list = grib_iarray_new(numberOfSubsets_, 10);
     long s = 0;
+    size_t i = 0;
 
 #ifdef DEBUG
     if (subsetList == NULL) {
@@ -2092,6 +2163,19 @@ grib_iarray* BufrDataArray::set_subset_list(
     if (subsetList && subsetList[0] > 0) {
         for (s = 0; s < subsetListSize; s++)
             grib_iarray_push(list, subsetList[s] - 1);
+    }
+
+    /* The requested subsets are used to index the decoded values (if any), so they must be among the decoded subsets.
+     * Do not compare with numberOfSubsets_: an earlier extraction from the same decoded values will have changed it */
+    if (elementsDescriptorsIndex_) {
+        for (i = 0; i < grib_iarray_used_size(list); i++) {
+            if (list->v[i] < 0 || list->v[i] >= numberOfDecodedSubsets_) {
+                grib_context_log(context_, GRIB_LOG_ERROR, "Invalid subset number %ld (number of subsets=%ld)",
+                                 list->v[i] + 1, numberOfDecodedSubsets_);
+                grib_iarray_delete(list);
+                return NULL;
+            }
+        }
     }
 
     if (grib_iarray_used_size(list) == 0) {
@@ -2234,6 +2318,11 @@ static int bitmap_init(grib_context* c, bitmap_s* bitmap,
     return ret;
 }
 
+/* Attributes with the same name are nested e.g., airTemperature->percentConfidence->percentConfidence.
+ * The depth must be limited because attributes are dumped, iterated, cloned and destroyed recursively */
+#define MAX_NESTED_ATTRIBUTES 128
+
+/* Returns NULL if the attributes called 'name' are already nested to the maximum depth */
 static grib_accessor* accessor_or_attribute_with_same_name(grib_accessor* a, const char* name)
 {
     if (a->has_attributes() == 0) {
@@ -2242,7 +2331,10 @@ static grib_accessor* accessor_or_attribute_with_same_name(grib_accessor* a, con
     else {
         grib_accessor* ok = a;
         grib_accessor* next;
+        int depth = 0;
         while ((next = ok->get_attribute(name)) != NULL) {
+            if (++depth >= MAX_NESTED_ATTRIBUTES)
+                return NULL;
             ok = next;
         }
         return ok;
@@ -2264,6 +2356,47 @@ static grib_accessor* accessor_or_attribute_with_same_name(grib_accessor* a, con
 static int grib_data_accessors_trie_push(grib_trie_with_rank* accessorsTrie, grib_accessor* a)
 {
     return grib_trie_with_rank_insert(accessorsTrie, a->name_, a);
+}
+
+/* Delete the keys made by the previous call of create_keys. */
+/* They refer to the names and to the arrays of values of that decoding, so they have to go before these are freed */
+void BufrDataArray::delete_keys()
+{
+    grib_context* c = context_;
+
+    if (dataAccessors_) {
+        grib_accessors_list_delete(c, dataAccessors_);
+        dataAccessors_ = NULL;
+    }
+    if (dataAccessorsTrie_) {
+        /* ECC-989: do not call grib_trie_with_rank_delete */
+        grib_trie_with_rank_delete_container(dataAccessorsTrie_);
+        dataAccessorsTrie_ = NULL;
+    }
+    if (dataKeysGroup_) {
+        grib_handle* hand = get_enclosing_handle();
+        grib_block_of_accessors* block = dataKeys_->block;
+
+        /* Take the group out of section 4 (see ECC-765) and delete it with all the keys below it */
+        if (dataKeysGroup_->previous_)
+            dataKeysGroup_->previous_->next_ = dataKeysGroup_->next_;
+        else
+            block->first = dataKeysGroup_->next_;
+        if (dataKeysGroup_->next_)
+            dataKeysGroup_->next_->previous_ = dataKeysGroup_->previous_;
+        else
+            block->last = dataKeysGroup_->previous_;
+
+        grib_section_delete(c, dataKeysGroup_->sub_section_);
+        dataKeysGroup_->sub_section_ = NULL;
+        dataKeysGroup_->destroy(c);
+        delete dataKeysGroup_;
+        dataKeysGroup_ = NULL;
+
+        /* The handle still has the deleted keys in its cache of names, and keys with the same name are linked */
+        hand->accessor_store.clear();
+        hand->trie_invalid = 1;
+    }
 }
 
 int BufrDataArray::create_keys()
@@ -2313,15 +2446,8 @@ int BufrDataArray::create_keys()
     creatorGroup.flags_ = GRIB_ACCESSOR_FLAG_DUMP;
     creatorGroup.set_ = 0;
 
-    if (dataAccessors_) {
-        grib_accessors_list_delete(c, dataAccessors_);
-    }
+    delete_keys();
     dataAccessors_ = grib_accessors_list_create(c);
-
-    if (dataAccessorsTrie_) {
-        /* ECC-989: do not call grib_trie_with_rank_delete */
-        grib_trie_with_rank_delete_container(dataAccessorsTrie_);
-    }
     dataAccessorsTrie_ = grib_trie_with_rank_new(c);
 
     if (tempStrings_) {
@@ -2347,6 +2473,7 @@ int BufrDataArray::create_keys()
     /* self->dataKeys_->block->first=0; */
     /* dataKeys_->block->last=0;  */
     grib_push_accessor(gaGroup, dataKeys_->block); /* Add group accessors to section 4 */
+    dataKeysGroup_ = gaGroup;
 
     /*indexOfGroupNumber=0;*/
     depth = 0;
@@ -2431,7 +2558,7 @@ int BufrDataArray::create_keys()
                 }
                 bitmapStart[bitmapIndex] = dataAccessors_->last();
                 bitmapSize[bitmapIndex] = 1;
-                if (expanded_->v[idx - 1]->code == 31002 || expanded_->v[idx - 1]->code == 31001)
+                if (idx > 0 && (expanded_->v[idx - 1]->code == 31002 || expanded_->v[idx - 1]->code == 31001))
                     extraElement += 1;
 
                 if (bitmapGroup[bitmapIndex]) {
@@ -2486,8 +2613,15 @@ int BufrDataArray::create_keys()
                 add_dump_flag = 1;
             }
             else if ((descriptor->X == 33 || bufr_descriptor_is_marker(descriptor)) && qualityPresent) {
-                if (!bitmap.referredElement)
+                if (!bitmap.referredElement) {
+                    /* No data present bitmap (031031) was defined, or it has no elements before it */
+                    if (bitmapIndex < 0 || !bitmapStart[bitmapIndex]) {
+                        grib_context_log(c, GRIB_LOG_ERROR, "%s: No data present bitmap defined for descriptor %6.6ld",
+                                         __func__, descriptor->code);
+                        return GRIB_DECODING_ERROR;
+                    }
                     bitmap_init(c, &bitmap, bitmapStart[bitmapIndex], bitmapSize[bitmapIndex]);
+                }
                 elementFromBitmap = get_element_from_bitmap(&bitmap);
                 add_dump_flag = 1;
                 /* } else if ( descriptor->Y==1 && IS_COORDINATE_DESCRIPTOR(self->expanded_ ->v[idx-1]->X)==0) { */
@@ -2542,7 +2676,17 @@ int BufrDataArray::create_keys()
                 }
 
                 // err = grib_accessor_add_attribute(accessor_or_attribute_with_same_name(elementFromBitmap, elementAccessor->name), elementAccessor, 1);
-                err = accessor_or_attribute_with_same_name(elementFromBitmap, elementAccessor->name_)->add_attribute(elementAccessor, 1);
+                /* The element is now owned by the accessor it is attached to, which can outlive 'section' */
+                grib_convert_to_attribute(elementAccessor);
+                grib_accessor* owner = accessor_or_attribute_with_same_name(elementFromBitmap, elementAccessor->name_);
+                if (!owner) {
+                    grib_context_log(c, GRIB_LOG_ERROR, "Too many nested attributes '%s' for element '%s' (max=%d)",
+                                     elementAccessor->name_, elementFromBitmap->name_, MAX_NESTED_ATTRIBUTES);
+                    elementAccessor->destroy(c);
+                    delete elementAccessor;
+                    return GRIB_DECODING_ERROR;
+                }
+                err = owner->add_attribute(elementAccessor, 1);
             }
             else if (elementAccessor) {
                 int add_key = 1;
@@ -2678,6 +2822,19 @@ static int set_to_missing_if_out_of_range(grib_handle* h)
 
 int BufrDataArray::process_elements(int flag, long onlySubset, long startSubset, long endSubset)
 {
+    if (flag != PROCESS_DECODE)
+        return process_elements_helper(flag, onlySubset, startSubset, endSubset);
+
+    /* The data section is decoded only once. If that failed, the arrays of values
+     * are incomplete and must not be used, so keep returning the error */
+    if (do_decode_)
+        decode_error_ = process_elements_helper(flag, onlySubset, startSubset, endSubset);
+
+    return decode_error_;
+}
+
+int BufrDataArray::process_elements_helper(int flag, long onlySubset, long startSubset, long endSubset)
+{
     int err = 0;
     long d;
     long nReps[MAX_NESTED_REPLICATIONS] = { 0 };
@@ -2697,6 +2854,7 @@ int BufrDataArray::process_elements(int flag, long onlySubset, long startSubset,
     long iiss, iss, end, elementIndex, index;
     long numberOfDescriptors;
     long totalSize;
+    size_t numberOfElementsProcessed = 0, maxNumberOfElements = 0;
     bufr_descriptor** descriptors = 0;
     long icount;
     int decoding = 0, do_clean = 1;
@@ -2734,6 +2892,7 @@ int BufrDataArray::process_elements(int flag, long onlySubset, long startSubset,
             decoding = 0;
             do_clean = 1;
             do_decode_ = 1;
+            decode_error_ = 0;
             set_to_missing_if_out_of_range_ = set_to_missing_if_out_of_range(h);
             pos = 0;
             codec_element = &encode_new_element;
@@ -2786,6 +2945,7 @@ int BufrDataArray::process_elements(int flag, long onlySubset, long startSubset,
     }
 
     if (do_clean == 1 && numericValues_) {
+        delete_keys(); /* The data keys point to the arrays deleted here */
         grib_vdarray_delete_content(numericValues_);
         grib_vdarray_delete(numericValues_);
         /*printf("dbg process_elements: clear %p\n", (void*)(stringValues_ ));*/
@@ -2803,6 +2963,7 @@ int BufrDataArray::process_elements(int flag, long onlySubset, long startSubset,
             grib_viarray_delete(elementsDescriptorsIndex_);
         }
         elementsDescriptorsIndex_ = grib_viarray_new(100, 100);
+        numberOfDecodedSubsets_ = numberOfSubsets_;
     }
     if (flag == PROCESS_NEW_DATA) {
         tempDoubleValues_ = grib_vdarray_new(1000, 1000);
@@ -2822,14 +2983,32 @@ int BufrDataArray::process_elements(int flag, long onlySubset, long startSubset,
 
     numberOfDescriptors = grib_bufr_descriptors_array_used_size(expanded_);
 
+    /* Operators and zero-width elements take no bits from the data section so are not limited by check_end_data(). */
+    /* Allow one pass over the descriptors plus one element for each bit of data */
+    maxNumberOfElements = (size_t)numberOfDescriptors + (totalSize > 0 ? (size_t)totalSize : 0);
+
     if (iss_list_) {
         grib_iarray_delete(iss_list_);
         iss_list_ = 0;
+    }
+    if (compressedData_ == 1 && numberOfSubsets_ < 1) {
+        /* Compressed data is processed in one pass, with the array of every element sized by the number of subsets */
+        grib_context_log(c, GRIB_LOG_ERROR, "process_elements: Invalid %s (%ld) for compressed data",
+                         numberOfSubsetsName_, numberOfSubsets_);
+        if (!decoding)
+            grib_buffer_delete(c, buffer);
+        return decoding ? GRIB_DECODING_ERROR : GRIB_ENCODING_ERROR;
     }
     end = compressedData_ == 1 ? 1 : numberOfSubsets_;
 
     if (flag != PROCESS_DECODE) {
         iss_list_ = set_subset_list(onlySubset, startSubset, endSubset, subsetList, subsetListSize);
+        if (!iss_list_) {
+            grib_buffer_delete(c, buffer);
+            if (subsetList)
+                grib_context_free(c, subsetList);
+            return GRIB_INVALID_ARGUMENT;
+        }
         end = compressedData_ == 1 ? 1 : grib_iarray_used_size(iss_list_);
     }
 
@@ -2865,13 +3044,18 @@ int BufrDataArray::process_elements(int flag, long onlySubset, long startSubset,
         depth = 0;
 
         for (i = 0; i < numberOfDescriptors; i++) {
-            bool op203_definition_phase = false;
+            if (decoding && ++numberOfElementsProcessed > maxNumberOfElements && c->bufrdc_mode == 0) {
+                grib_context_log(c, GRIB_LOG_ERROR,
+                                 "BUFR data decoding: Number of elements exceeds %zu, the maximum for a data section of %ld bits",
+                                 maxNumberOfElements, totalSize);
+                return GRIB_DECODING_ERROR;
+            }
+            /* Operator 203YYY: in the definition phase codec_element only handles a new reference value, so there is no data element */
+            const bool op203_definition_phase = (change_ref_value_operand_ > 0 && change_ref_value_operand_ != 255);
             if (c->debug) grib_context_log(c, GRIB_LOG_DEBUG, "BUFR data processing: elementNumber=%ld code=%6.6ld", icount++, descriptors[i]->code);
             switch (descriptors[i]->F) {
                 case 0:
                     /* Table B element */
-                    op203_definition_phase = (change_ref_value_operand_ > 0 && change_ref_value_operand_ != 255);
-
                     if (flag != PROCESS_ENCODE) {
                         if (!op203_definition_phase)
                             grib_iarray_push(elementsDescriptorsIndex, i);
@@ -2888,9 +3072,14 @@ int BufrDataArray::process_elements(int flag, long onlySubset, long startSubset,
                     break;
                 case 1:
                     /* Delayed replication */
+                    if (depth >= MAX_NESTED_REPLICATIONS) {
+                        grib_context_log(c, GRIB_LOG_ERROR,
+                                         "process_elements: Too many nested delayed replications (maximum is %d)",
+                                         MAX_NESTED_REPLICATIONS);
+                        return decoding ? GRIB_DECODING_ERROR : GRIB_ENCODING_ERROR;
+                    }
                     d = depth;
                     depth++;
-                    DEBUG_ASSERT(depth <= MAX_NESTED_REPLICATIONS);
                     numberOfElementsToRepeat[d] = descriptors[i]->X;  // X = number of descriptors in the repeated block
                     i++;
 
@@ -2949,6 +3138,12 @@ int BufrDataArray::process_elements(int flag, long onlySubset, long startSubset,
                             }
                             else {
                                 const int numBits = descriptors[i]->Y;
+                                if (numBits > max_nbits) {
+                                    /* The new reference values are decoded/encoded as signed longs */
+                                    grib_context_log(c, GRIB_LOG_ERROR, "Operator 203YYY: Number of bits %d is not supported (maximum is %d)",
+                                                     numBits, max_nbits);
+                                    return flag == PROCESS_DECODE ? GRIB_DECODING_ERROR : GRIB_ENCODING_ERROR;
+                                }
                                 grib_context_log(c, GRIB_LOG_DEBUG, "Operator 203YYY: Definition phase: Num bits=%d", numBits);
                                 change_ref_value_operand_ = numBits;
                                 tableB_override_clear(c);
@@ -2967,6 +3162,8 @@ int BufrDataArray::process_elements(int flag, long onlySubset, long startSubset,
                             bd_signify.type = BUFR_DESCRIPTOR_TYPE_STRING;
                             err = codec_element(c, this, iss, buffer, data, &pos, i, &bd_signify, elementIndex, dval, sval);
                             if (err) return err;
+                            if (op203_definition_phase)
+                                break;
                             if (flag != PROCESS_ENCODE)
                                 grib_iarray_push(elementsDescriptorsIndex, i);
                             elementIndex++;
@@ -2980,13 +3177,15 @@ int BufrDataArray::process_elements(int flag, long onlySubset, long startSubset,
                                     push_zero_element(dval);
                                 }
                                 else if (flag == PROCESS_ENCODE) {
-                                    if (descriptors[i + 1] && descriptors[i + 1]->code != 236000 && descriptors[i + 1]->code != 237000)
+                                    if (i + 1 < numberOfDescriptors && descriptors[i + 1]->code != 236000 && descriptors[i + 1]->code != 237000)
                                         restart_bitmap();
                                 }
                                 else if (flag == PROCESS_NEW_DATA) {
                                     grib_iarray_push(elementsDescriptorsIndex, i);
-                                    if (descriptors[i + 1] && descriptors[i + 1]->code != 236000 && descriptors[i + 1]->code != 237000)
-                                        consume_bitmap(i);
+                                    if (i + 1 < numberOfDescriptors && descriptors[i + 1]->code != 236000 && descriptors[i + 1]->code != 237000) {
+                                        err = consume_bitmap(i);
+                                        if (err) return err;
+                                    }
                                 }
                                 elementIndex++;
                             }
@@ -3019,6 +3218,8 @@ int BufrDataArray::process_elements(int flag, long onlySubset, long startSubset,
                                 }
                                 err = codec_element(c, this, iss, buffer, data, &pos, index, 0, elementIndex, dval, sval);
                                 if (err) return err;
+                                if (op203_definition_phase)
+                                    break;
                                 /* expanded_ ->v[index] */
                                 if (flag != PROCESS_ENCODE)
                                     grib_iarray_push(elementsDescriptorsIndex, i);
@@ -3042,6 +3243,8 @@ int BufrDataArray::process_elements(int flag, long onlySubset, long startSubset,
                                 }
                                 err = codec_element(c, this, iss, buffer, data, &pos, index, 0, elementIndex, dval, sval);
                                 if (err) return err;
+                                if (op203_definition_phase)
+                                    break;
                                 /* expanded_ ->v[index] */
                                 if (flag != PROCESS_ENCODE)
                                     grib_iarray_push(elementsDescriptorsIndex, i);
@@ -3051,18 +3254,18 @@ int BufrDataArray::process_elements(int flag, long onlySubset, long startSubset,
                                 if (flag == PROCESS_DECODE) {
                                     grib_iarray_push(elementsDescriptorsIndex, i);
                                     push_zero_element(dval);
-                                    if (descriptors[i + 1] && descriptors[i + 1]->code != 236000 && descriptors[i + 1]->code != 237000) {
+                                    if (i + 1 < numberOfDescriptors && descriptors[i + 1]->code != 236000 && descriptors[i + 1]->code != 237000) {
                                         err = build_bitmap(data, &pos, elementIndex, elementsDescriptorsIndex, i);
                                         if (err) return err;
                                     }
                                 }
                                 else if (flag == PROCESS_ENCODE) {
-                                    if (descriptors[i + 1] && descriptors[i + 1]->code != 236000 && descriptors[i + 1]->code != 237000)
+                                    if (i + 1 < numberOfDescriptors && descriptors[i + 1]->code != 236000 && descriptors[i + 1]->code != 237000)
                                         restart_bitmap();
                                 }
                                 else if (flag == PROCESS_NEW_DATA) {
                                     grib_iarray_push(elementsDescriptorsIndex, i);
-                                    if (descriptors[i + 1] && descriptors[i + 1]->code != 236000 && descriptors[i + 1]->code != 237000) {
+                                    if (i + 1 < numberOfDescriptors && descriptors[i + 1]->code != 236000 && descriptors[i + 1]->code != 237000) {
                                         err = build_bitmap_new_data(elementIndex, elementsDescriptorsIndex, i);
                                         if (err) return err;
                                     }
@@ -3084,6 +3287,8 @@ int BufrDataArray::process_elements(int flag, long onlySubset, long startSubset,
                                 err = codec_element(c, this, iss, buffer, data, &pos, index, bd, elementIndex, dval, sval);
                                 grib_bufr_descriptor_delete(bd);
                                 if (err) return err;
+                                if (op203_definition_phase)
+                                    break;
                                 /* expanded_ ->v[index] */
                                 if (flag != PROCESS_ENCODE)
                                     grib_iarray_push(elementsDescriptorsIndex, i);
@@ -3148,6 +3353,8 @@ int BufrDataArray::process_elements(int flag, long onlySubset, long startSubset,
                     if (descriptors[i]->X == 99 && descriptors[i]->Y == 999) {
                         err = codec_element(c, this, iss, buffer, data, &pos, i, 0, elementIndex, dval, sval);
                         if (err) return err;
+                        if (op203_definition_phase)
+                            break;
                         if (flag != PROCESS_ENCODE)
                             grib_iarray_push(elementsDescriptorsIndex, i);
                         elementIndex++;
@@ -3256,8 +3463,7 @@ int BufrDataArray::unpack_double(double* val, size_t* len)
 {
     int err = 0, i, k, ii;
     int proc_flag = PROCESS_DECODE;
-    size_t l = 0, elementsInSubset;
-    long numberOfSubsets = 0;
+    size_t l = 0, rlen = 0, elementsInSubset;
 
     if (unpackMode_ == CODES_BUFR_NEW_DATA)
         proc_flag = PROCESS_NEW_DATA;
@@ -3272,35 +3478,39 @@ int BufrDataArray::unpack_double(double* val, size_t* len)
      * but when client requests a key like 'numericValues', then we end up here
      */
 
+    /* Number of values we are going to write. Same as value_count() */
     l = grib_vdarray_used_size(numericValues_);
-    err = grib_get_long(get_enclosing_handle(), numberOfSubsetsName_, &numberOfSubsets);
-    if (err)
-        return err;
-
     if (compressedData_) {
-        const size_t rlen = l * numberOfSubsets_;
-        ii = 0;
-        if (*len < rlen) {
-            grib_context_log(context_, GRIB_LOG_ERROR,
-                             "wrong size (%ld) for %s, it contains %ld values ", *len, name_, rlen);
-            *len = 0;
-            return GRIB_ARRAY_TOO_SMALL;
-        }
-        for (k = 0; k < numberOfSubsets; k++) {
+        rlen = l * numberOfSubsets_;
+    }
+    else {
+        for (k = 0; k < numberOfSubsets_; k++)
+            rlen += grib_iarray_used_size(elementsDescriptorsIndex_->v[k]);
+    }
+    if (*len < rlen) {
+        grib_context_log(context_, GRIB_LOG_ERROR,
+                         "wrong size (%zu) for %s, it contains %zu values ", *len, name_, rlen);
+        *len = 0;
+        return GRIB_ARRAY_TOO_SMALL;
+    }
+
+    ii = 0;
+    if (compressedData_) {
+        for (k = 0; k < numberOfSubsets_; k++) {
             for (i = 0; i < l; i++) {
                 val[ii++] = numericValues_->v[i]->n > 1 ? numericValues_->v[i]->v[k] : numericValues_->v[i]->v[0];
             }
         }
     }
     else {
-        ii = 0;
-        for (k = 0; k < numberOfSubsets; k++) {
+        for (k = 0; k < numberOfSubsets_; k++) {
             elementsInSubset = grib_iarray_used_size(elementsDescriptorsIndex_->v[k]);
             for (i = 0; i < elementsInSubset; i++) {
                 val[ii++] = numericValues_->v[k]->v[i];
             }
         }
     }
+    *len = rlen;
 
     return GRIB_SUCCESS;
 }

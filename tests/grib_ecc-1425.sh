@@ -18,7 +18,9 @@
 label="grib_ecc-1425_test"
 
 tempGrib=temp.$label.grib
+tempGrib2=temp.$label.2.grib
 tempFilt=temp.${label}.filt
+tempLog=temp.${label}.log
 
 sample_grib1=$ECCODES_SAMPLES_PATH/GRIB1.tmpl
 sample_grib2=$ECCODES_SAMPLES_PATH/GRIB2.tmpl
@@ -42,6 +44,15 @@ EOF
 
 ${tools_dir}/grib_filter -o $tempGrib $tempFilt $sample_grib1
 grib_check_key_equals  $tempGrib "mars.fcmonth" 6
+
+# Coded forecastMonth inconsistent with the dates: must be an error, not an abort
+${tools_dir}/grib_set -s forecastMonth=9 $tempGrib $tempGrib2
+set +e
+${tools_dir}/grib_get -p marsForecastMonth $tempGrib2 > $tempLog 2>&1
+status=$?
+set -e
+[ $status -ne 0 ]
+grep -q "Decoding invalid" $tempLog
 
 # GRIB2
 # ------
@@ -74,4 +85,4 @@ ${tools_dir}/grib_filter -o $tempGrib $tempFilt $sample_grib2
 grib_check_key_equals  $tempGrib "mars.fcmonth" 5
 
 
-rm -f $tempGrib $tempFilt
+rm -f $tempGrib $tempGrib2 $tempFilt $tempLog

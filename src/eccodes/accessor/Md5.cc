@@ -79,8 +79,7 @@ int Md5::compare(grib_accessor* b)
 int Md5::unpack_string(char* v, size_t* len)
 {
     unsigned mess_len;
-    unsigned char* mess;
-    unsigned char* p;
+    unsigned char* mess = NULL;
     long offset = 0, length = 0;
     grib_string_list* blocklist = NULL;
     int ret = GRIB_SUCCESS;
@@ -99,10 +98,24 @@ int Md5::unpack_string(char* v, size_t* len)
         return ret;
     if ((ret = length_key_->evaluate_long(get_enclosing_handle(), &length)) != GRIB_SUCCESS)
         return ret;
-    mess = (unsigned char*)grib_context_malloc(context_, length);
-    memcpy(mess, get_enclosing_handle()->buffer->data + offset, length);
+
+    // The offset and length are decoded from the message: check the range lies within it
+    const grib_buffer* buffer = get_enclosing_handle()->buffer;
+    if (offset < 0 || length < 0 ||
+        (size_t)offset > buffer->ulength || (size_t)length > buffer->ulength - (size_t)offset) {
+        grib_context_log(context_, GRIB_LOG_ERROR,
+                         "%s: Invalid range for %s: offset=%ld length=%ld (message length=%zu)",
+                         accessor_type().c_str(), name_, offset, length, buffer->ulength);
+        return GRIB_DECODING_ERROR;
+    }
+
+    if (length > 0) {
+        mess = (unsigned char*)grib_context_malloc(context_, length);
+        if (!mess)
+            return GRIB_OUT_OF_MEMORY;
+        memcpy(mess, buffer->data + offset, length);
+    }
     mess_len = length;
-    const unsigned char* pEnd = mess + length - 1;
 
     blocklist = context_->blocklist;
     /* passed blocklist overrides context blocklist.
@@ -117,10 +130,11 @@ int Md5::unpack_string(char* v, size_t* len)
             return GRIB_NOT_FOUND;
         }
 
-        p = mess + b->offset_ - offset;
+        // Only the part of the key which is inside the range can be blanked out
         for (i = 0; i < b->length_; i++) {
-            if (p > pEnd) break;
-            *(p++) = 0;
+            const long pos = b->offset_ - offset + i;
+            if (pos >= length) break;
+            if (pos >= 0) mess[pos] = 0;
         }
 
         blocklist = blocklist->next;

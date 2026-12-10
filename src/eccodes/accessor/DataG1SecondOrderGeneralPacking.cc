@@ -63,9 +63,12 @@ int DataG1SecondOrderGeneralPacking::unpack_real(T* values, size_t* len)
     long binary_scale_factor;
     long decimal_scale_factor;
     double s, d;
-    long* secondaryBitmap;
+    long* secondaryBitmap = 0;
     long groupLength, j;
     size_t groupWidthsSize;
+    // The packed data must lie within this accessor, i.e. before the end of section 4
+    const long availableBits = 8 * byte_count();
+    const long maxWidth = sizeof(long) * 8;
 
     buf += byte_offset();
     if ((ret = grib_get_long_internal(get_enclosing_handle(), numberOfGroups_, &numberOfGroups)) != GRIB_SUCCESS)
@@ -95,11 +98,33 @@ int DataG1SecondOrderGeneralPacking::unpack_real(T* values, size_t* len)
     if ((ret = grib_get_long_array_internal(get_enclosing_handle(), groupWidths_, groupWidths, &groupWidthsSize)) != GRIB_SUCCESS)
         return ret;
 
+    // The widths come from the message: check we don't decode more bits than
+    // fit in a long as it is not supported by the algorithm
+    ret = widthOfFirstOrderValues > maxWidth ? GRIB_INVALID_BPV : GRIB_SUCCESS;
+    for (i = 0; i < numberOfGroups && ret == GRIB_SUCCESS; i++) {
+        if (groupWidths[i] > maxWidth)
+            ret = GRIB_INVALID_BPV;
+    }
+    if (ret != GRIB_SUCCESS) {
+        grib_context_log(context_, GRIB_LOG_ERROR, "%s: Invalid width of first order values or group width (max=%ld)",
+                         accessor_type().c_str(), maxWidth);
+        grib_context_free(context_, groupWidths);
+        return ret;
+    }
+
+    if (numberOfSecondOrderPackedValues > availableBits) {
+        ret = GRIB_DECODING_ERROR;
+        goto cleanup;
+    }
     secondaryBitmap = (long*)grib_context_malloc_clear(context_, sizeof(long) * (numberOfSecondOrderPackedValues + 1));
     secondaryBitmap[numberOfSecondOrderPackedValues] = 1;
     grib_decode_long_array(buf, &pos, 1, numberOfSecondOrderPackedValues, secondaryBitmap);
     pos = 8 * ((pos + 7) / 8);
 
+    if (widthOfFirstOrderValues > 0 && numberOfGroups > (availableBits - pos) / widthOfFirstOrderValues) {
+        ret = GRIB_DECODING_ERROR;
+        goto cleanup;
+    }
     firstOrderValues = (long*)grib_context_malloc_clear(context_, sizeof(long) * numberOfGroups);
     grib_decode_long_array(buf, &pos, widthOfFirstOrderValues, numberOfGroups, firstOrderValues);
     pos = 8 * ((pos + 7) / 8);
@@ -119,7 +144,20 @@ int DataG1SecondOrderGeneralPacking::unpack_real(T* values, size_t* len)
             }
             i++;
         }
+        // The secondary bitmap must start a group before the first value and
+        // must not start more groups than there are group widths and first order values
+        if (i < 0 || i >= numberOfGroups) {
+            grib_context_log(context_, GRIB_LOG_ERROR,
+                             "%s: Secondary bitmap is inconsistent with %s=%ld",
+                             accessor_type().c_str(), numberOfGroups_, numberOfGroups);
+            ret = GRIB_DECODING_ERROR;
+            goto cleanup;
+        }
         if (groupWidths[i] > 0) {
+            if (groupLength * groupWidths[i] > availableBits - pos) {
+                ret = GRIB_DECODING_ERROR;
+                goto cleanup;
+            }
             for (j = 0; j < groupLength; j++) {
                 X[n] = grib_decode_unsigned_long(buf, &pos, groupWidths[i]);
                 X[n] = firstOrderValues[i] + X[n];
@@ -141,6 +179,14 @@ int DataG1SecondOrderGeneralPacking::unpack_real(T* values, size_t* len)
     }
 
     *len = numberOfSecondOrderPackedValues;
+
+cleanup:
+    if (ret == GRIB_DECODING_ERROR) {
+        grib_context_log(context_, GRIB_LOG_ERROR,
+                         "%s: Data section size mismatch or invalid secondary bitmap "
+                         "(data length=%ld, numberOfGroups=%ld, numberOfSecondOrderPackedValues=%ld)",
+                         accessor_type().c_str(), availableBits / 8, numberOfGroups, numberOfSecondOrderPackedValues);
+    }
     grib_context_free(context_, secondaryBitmap);
     grib_context_free(context_, firstOrderValues);
     grib_context_free(context_, X);
@@ -159,18 +205,12 @@ int DataG1SecondOrderGeneralPacking::unpack_double(double* values, size_t* len)
     return unpack_real<double>(values, len);
 }
 
-int DataG1SecondOrderGeneralPacking::pack_double(const double* cval, size_t* len)
+int DataG1SecondOrderGeneralPacking::pack_double(const double* /*cval*/, size_t* /*len*/)
 {
-    /* return GRIB_NOT_IMPLEMENTED; */
-    char type[] = "grid_second_order";
-    size_t size = strlen(type);
-    grib_handle* hand = get_enclosing_handle();
-
-    int err = grib_set_string(hand, "packingType", type, &size);
-    if (err)
-        return err;
-
-    return grib_set_double_array(hand, "values", cval, *len);
+    // The conversion to grid_second_order is done before the values are set (see preprocess_values_change).
+    // It cannot be done here: changing the packingType deletes this accessor and the ones calling it
+    grib_context_log(context_, GRIB_LOG_ERROR, "%s: %s: Not implemented", accessor_type().c_str(), __func__);
+    return GRIB_NOT_IMPLEMENTED;
 }
 
 }  // namespace eccodes::accessor

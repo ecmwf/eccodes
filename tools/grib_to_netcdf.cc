@@ -1687,7 +1687,7 @@ static hypercube* new_hypercube(const request* r)
     h->iterator = empty_request(0);
     for (n = 0; n < NUMBER(global_axis); ++n)
         if ((val = get_value(h->r, global_axis[n].name, 0)) != NULL)
-            set_value(h->iterator, global_axis[n].name, val);
+            set_value(h->iterator, global_axis[n].name, "%s", val);
 
     return h;
 }
@@ -1725,7 +1725,7 @@ static void reqcb_1(const request* /*r*/, int count, axis_t* names, char* vals[]
 
     for (i = 0; i < count; i++)
         if (vals[i])
-            set_value(s->r, names[i].name, vals[i]);
+            set_value(s->r, names[i].name, "%s", vals[i]);
 
     set_index(s->c, cube_position(s->c, s->r), 1);
 }
@@ -1761,8 +1761,8 @@ static hypercube* new_hypercube_from_mars_request(const request* r)
     for (i = 0; i < NUMBER(global_axis); i++) {
         int m = count_values(r, global_axis[i].name);
         if (m == 1) {
-            add_value(s.c->cube, "axis", global_axis[i].name);
-            set_value(s.c->cube, global_axis[i].name, get_value(r, global_axis[i].name, 0));
+            add_value(s.c->cube, "axis", "%s", global_axis[i].name);
+            set_value(s.c->cube, global_axis[i].name, "%s", get_value(r, global_axis[i].name, 0));
         }
     }
 
@@ -1865,6 +1865,7 @@ typedef struct ncoptions
     char* history;
     char* unlimited;
     bool checkvalidtime;
+    bool checksparsity;
     request* mars_description;
     bool mmeans;      /* Whether this dataset is Monthly Means */
     bool climatology; /* Whether this dataset is climatology */
@@ -1924,6 +1925,33 @@ static long request_fields(request* r)
         p = p->next;
     }
     return cnt;
+}
+
+/* Each netCDF variable has one entry (a whole grid) for every combination of the axis values found in
+ * the input, whether or not there is a field for it. The size of the output is therefore the product of
+ * the axis lengths and not the number of fields. Refuse input whose fields fill hardly any of it */
+    #define MAX_ENTRIES_PER_FIELD 1000
+static void check_sparsity(const request* r, int nfields, int nvars)
+{
+    double entries = nvars; /* double: the product can exceed any integer type */
+    size_t i = 0;
+
+    if (!setup.checksparsity)
+        return;
+
+    for (i = 0; i < NUMBER(global_axis); ++i) {
+        const int c = count_values(r, global_axis[i].name);
+        if (c > 1)
+            entries *= c;
+    }
+
+    if (entries > (double)nfields * MAX_ENTRIES_PER_FIELD) {
+        grib_context_log(ctx, GRIB_LOG_ERROR, "Input is too sparse: %d fields, but %.0f combinations of the values of their MARS keys", nfields, entries);
+        grib_context_log(ctx, GRIB_LOG_ERROR, "The netCDF variables would be more than %d times larger than the data", MAX_ENTRIES_PER_FIELD);
+        grib_context_log(ctx, GRIB_LOG_ERROR, "Please split input data into different files. Exiting!");
+        grib_context_log(ctx, GRIB_LOG_ERROR, "Hint: Set the environment variable GRIB_TO_NETCDF_CHECKSPARSITY=0 to convert regardless");
+        exit(1);
+    }
 }
 
 /* Transform MARS FCMONTHs into number of months from base date.
@@ -2085,6 +2113,7 @@ static void free_nc_options()
 static void get_nc_options(const request* user_r)
 {
     const char* checkvalidtime_env = NULL;
+    const char* checksparsity_env = NULL;
     const char* validtime = get_value(user_r, "usevalidtime", 0);
     const char* refdate = get_value(user_r, "referencedate", 0);
     const char* shuffle = get_value(user_r, "shuffle", 0);
@@ -2109,6 +2138,12 @@ static void get_nc_options(const request* user_r)
     if (checkvalidtime_env) {
         const long v = atol(checkvalidtime_env);
         if (v == 0) setup.checkvalidtime = false;
+    }
+    setup.checksparsity = true;
+    checksparsity_env = getenv("GRIB_TO_NETCDF_CHECKSPARSITY");
+    if (checksparsity_env) {
+        const long v = atol(checksparsity_env);
+        if (v == 0) setup.checksparsity = false;
     }
     setup.mars_description = empty_request("MARS");
 }
@@ -2868,6 +2903,13 @@ static int put_data(hypercube* h, int ncid, const char* name, dataset_t* subset)
                 exit(1);
             }
 
+            /* The hyperslab written below has Nj*Ni elements, so the field must provide exactly that many */
+            /* (checked by division as the product Ni*Nj could overflow) */
+            if (ni <= 0 || nj <= 0 || len / ni != (size_t)nj || len % ni != 0) {
+                grib_context_log(ctx, GRIB_LOG_ERROR, "GRIB message %d: number of values (%zu) is not Ni*Nj (%ld*%ld)", i + 1, len, ni, nj);
+                exit(1);
+            }
+
             cube_indexes(h, r, times_array, times_array_size, idx, idxsize);
             for (j = 0; j < naxis; ++j)
                 start[naxis - j - 1] = idx[j];
@@ -3038,14 +3080,12 @@ static int define_netcdf_dimensions(hypercube* h, fieldset* fs, int ncid, datase
             const char* date = get_value(data_r, "date", 0);
             char ymd[32] = "";
 
-            if (date) {
-                strncat(ymd, date, 4);
-                strcat(ymd, "-");
-                strncat(ymd, date + 4, 2);
-                strcat(ymd, "-");
+            /* The date is not always YYYYMMDD e.g., climatology data only has the month name */
+            if (is_number(date)) {
+                const long d = atol(date);
                 /* udunits is a bit tricky with month being 30.4 days */
                 /* ncview doesn't display properly */
-                strcat(ymd, "01");
+                snprintf(ymd, sizeof(ymd), "%ld-%02ld-01", d / 10000, (d % 10000) / 100);
             }
             else {
                 snprintf(ymd, sizeof(ymd), "00-00-00");
@@ -4000,7 +4040,7 @@ int grib_tool_init(grib_runtime_options* options)
     printf("\n");
 
     if (grib_options_on("D:")) {
-        set_value(user_r, "accuracy", grib_options_get_option("D:"));
+        set_value(user_r, "accuracy", "%s", grib_options_get_option("D:"));
     }
     else {
         set_value(user_r, "accuracy", "NC_SHORT");
@@ -4011,10 +4051,10 @@ int grib_tool_init(grib_runtime_options* options)
         char* lasts = NULL;
         list = grib_options_get_option("S:");
         p = strtok_r(list, ",", &lasts);
-        set_value(user_r, "split", p);
+        set_value(user_r, "split", "%s", p);
         p = strtok_r(NULL, ",", &lasts);
         while (p != NULL) {
-            add_value(user_r, "split", p);
+            add_value(user_r, "split", "%s", p);
             p = strtok_r(NULL, ",", &lasts);
         }
     }
@@ -4028,10 +4068,10 @@ int grib_tool_init(grib_runtime_options* options)
         char* lasts = NULL;
         list = grib_options_get_option("I:");
         p = strtok_r(list, ",", &lasts);
-        set_value(user_r, "ignore", p);
+        set_value(user_r, "ignore", "%s", p);
         p = strtok_r(NULL, ",", &lasts);
         while (p != NULL) {
-            add_value(user_r, "ignore", p);
+            add_value(user_r, "ignore", "%s", p);
             p = strtok_r(NULL, ",", &lasts);
         }
     }
@@ -4075,7 +4115,7 @@ int grib_tool_init(grib_runtime_options* options)
                 fprintf(stderr, "Invalid deflate option: %s (must be 0 to 9)\n", theArg);
                 usage_and_exit();
             }
-            set_value(user_r, "deflate", theArg);
+            set_value(user_r, "deflate", "%s", theArg);
             deflate_option = 1;
         }
         else {
@@ -4104,7 +4144,7 @@ int grib_tool_init(grib_runtime_options* options)
             fprintf(stderr, "Invalid reference date: %s\n", theArg);
             usage_and_exit();
         }
-        set_value(user_r, "referencedate", theArg);
+        set_value(user_r, "referencedate", "%s", theArg);
     }
     else {
         set_value(user_r, "referencedate", "19000101");
@@ -4116,7 +4156,7 @@ int grib_tool_init(grib_runtime_options* options)
             fprintf(stderr, "Invalid dimension: \"%s\"\n", theDimension);
             exit(1);
         }
-        set_value(user_r, "unlimited", theDimension);
+        set_value(user_r, "unlimited", "%s", theDimension);
     }
 
     get_nc_options(user_r);
@@ -4301,6 +4341,9 @@ int grib_tool_finalise_action(grib_runtime_options* options)
     remove_param(data_r, (void*)user_r, "split");
     print_ignored_keys(stdout, user_r);
 
+    /* Before the hypercube is enumerated and the netCDF file created */
+    check_sparsity(data_r, fs->count, count);
+
     dims = new_simple_hypercube_from_mars_request(data_r);
     if (ctx->debug) {
         grib_context_log(ctx, GRIB_LOG_INFO, "Hypercube");
@@ -4344,9 +4387,7 @@ int grib_tool_finalise_action(grib_runtime_options* options)
     /* Put data values */
     for (i = 0; i < count; ++i) {
         if (subsets[i].fset) {
-            char dataset[100];
-            snprintf(dataset, sizeof(dataset), subsets[i].att.name, i + 1);
-            put_data(dims, ncid, dataset, &subsets[i]);
+            put_data(dims, ncid, subsets[i].att.name, &subsets[i]);
         }
         else {
             grib_context_log(ctx, GRIB_LOG_ERROR, "Fieldset %d is empty!!", i + 1);

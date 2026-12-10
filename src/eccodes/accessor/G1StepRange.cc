@@ -83,6 +83,12 @@ static const int u2s[] = {
     1800     /* (15) 30 minutes  */
 };
 
+/* A unit is used as an index into u2s1 and u2s, which have the same number of entries */
+static bool is_valid_unit(long unit)
+{
+    return unit >= 0 && unit < (long)(sizeof(u2s) / sizeof(*u2s));
+}
+
 int G1StepRange::grib_g1_step_get_steps(long* start, long* theEnd)
 {
     int err = 0;
@@ -146,7 +152,14 @@ int G1StepRange::grib_g1_step_get_steps(long* start, long* theEnd)
         *theEnd = p1;
     }
 
-    if (u2s1[unit] == u2s[step_unit] || (*start == 0 && *theEnd == 0))
+    if (*start == 0 && *theEnd == 0)
+        return 0;
+
+    /* The unit comes from the message and the step unit can be set to any value */
+    if (!is_valid_unit(unit) || !is_valid_unit(step_unit))
+        return GRIB_DECODING_ERROR;
+
+    if (u2s1[unit] == u2s[step_unit])
         return 0;
 
     newstart = (*start) * u2s1[unit];
@@ -203,6 +216,11 @@ int G1StepRange::unpack_string(char* val, size_t* len)
             grib_get_long_internal(hand, unit_, &unit);
             if (unit == 254) {
                 unit = 15; /* See ECC-316 */
+            }
+            if (!is_valid_unit(unit)) {
+                /* No step units can represent this step. Do not copy the invalid unit */
+                grib_context_log(context_, GRIB_LOG_ERROR, "Invalid %s=%ld", unit_, unit);
+                return err;
             }
             grib_set_long_internal(hand, step_unit_, unit);
             grib_context_log(context_, GRIB_LOG_ERROR,
@@ -284,7 +302,7 @@ static int grib_g1_step_apply_units(
     int index = 0;
     int max_index = sizeof(units_index) / sizeof(*units_index);
 
-    while (*unit != units_index[index] && index != max_index)
+    while (index != max_index && *unit != units_index[index])
         index++;
 
     start_sec = *start * u2s[*step_unit];
@@ -379,6 +397,10 @@ int G1StepRange::pack_string(const char* val, size_t* /*len*/)
             return ret;
         ret = grib_set_long_internal(h, p2_, theEnd);
         return ret;
+    }
+    if (!is_valid_unit(step_unit)) {
+        grib_context_log(h->context, GRIB_LOG_ERROR, "Unable to set %s: invalid %s=%ld", name_, step_unit_, step_unit);
+        return GRIB_WRONG_STEP_UNIT;
     }
     end_sec = theEnd * u2s[step_unit];
     start_sec = start * u2s[step_unit];

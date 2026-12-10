@@ -73,42 +73,70 @@ static char* dval_to_string(grib_context* c, double v)
     return sval;
 }
 
+// Print a string value as a Fortran character literal enclosed in the given quote.
+// The value comes from the BUFR message, so the characters which would end or alter the literal are escaped:
+// the quote is doubled; control characters and the backslash (an escape character for some compilers) use achar()
+static void print_string_literal(FILE* out, const char* str, char quote)
+{
+    fputc(quote, out);
+    for (const char* p = str; p && *p; ++p) {
+        const unsigned char ch = *p;
+        if (iscntrl(ch) || ch == '\\') {
+            fprintf(out, "%c//achar(%d)//%c", quote, ch, quote);
+            continue;
+        }
+        if (ch == quote)
+            fputc(quote, out);
+        fputc(ch, out);
+    }
+    fputc(quote, out);
+}
+
 /* Some lines can grow longer than Fortran compilers allow (=132). */
 /* This is mainly due to long key names with attributes. */
 /* The resturn value of this function must be freed by the caller */
 static char* break_line(grib_context* c, const char* input)
 {
     /* Break a long line using Fortran continuation characters */
-    char* a_token = NULL;
-    char* lasts = NULL;
-    int first = 1;
+    const char* arrow = "->";
+    const char* continuation = "&\n    &";
+    const size_t arrow_len = strlen(arrow);
+    const size_t continuation_len = strlen(continuation);
     const size_t len = strlen(input);
-    /* Add a bit more for inserted newlines and continuation characters */
-    char* result = (char*)grib_context_malloc_clear(c, sizeof(char) * len + 100);
+    size_t num_arrows = 0;
+    const char* p = input;
+    const char* next = NULL;
+    char* result = NULL;
+    char* q = NULL;
 
     /* No need to alter input which is already too short or has newlines */
     if (len < 70 || strchr(input, '\n')) {
-        strcpy(result, input);
-        return result;
+        return grib_context_strdup(c, input);
     }
 
     /* A Fortran multi-line string has two ampersands. E.g. */
     /* 'hello &
      * &world'  is the same as 'hello world'
      */
-    a_token = strtok_r((char*)input, "->", &lasts);
-    while (a_token) {
-        if (first) {
-            first = 0;
-            strcat(result, a_token);
-        }
-        else {
-            char tmp[256] = { 0 };
-            snprintf(tmp, sizeof(tmp), "->&\n    &%s", a_token);
-            strcat(result, tmp);
-        }
-        a_token = strtok_r(NULL, "->", &lasts);
+    while ((next = strstr(p, arrow)) != NULL) {
+        num_arrows++;
+        p = next + arrow_len;
     }
+    /* Add room for the newline and continuation characters inserted after each arrow */
+    result = (char*)grib_context_malloc_clear(c, len + num_arrows * continuation_len + 1);
+
+    /* Note: the input must not be modified. The caller still needs it */
+    p = input;
+    q = result;
+    while ((next = strstr(p, arrow)) != NULL) {
+        next += arrow_len;
+        memcpy(q, p, next - p);
+        q += next - p;
+        memcpy(q, continuation, continuation_len);
+        q += continuation_len;
+        p = next;
+    }
+    strcpy(q, p);
 
     return result;
 }
@@ -139,7 +167,11 @@ void BufrEncodeFortran::dump_values(grib_accessor* a)
     else {
         err = a->unpack_double(&value, &size2);
     }
-    ECCODES_ASSERT(size2 == size);
+    // An invalid message can give fewer values than counted: the others are missing
+    if (size > 1) {
+        for (size_t k = size2; k < size; ++k)
+            values[k] = GRIB_MISSING_DOUBLE;
+    }
 
     empty_ = 0;
 
@@ -232,7 +264,11 @@ void BufrEncodeFortran::dump_values_attribute(grib_accessor* a, const char* pref
     else {
         err = a->unpack_double(&value, &size2);
     }
-    ECCODES_ASSERT(size2 == size);
+    // An invalid message can give fewer values than counted: the others are missing
+    if (size > 1) {
+        for (size_t k = size2; k < size; ++k)
+            values[k] = GRIB_MISSING_DOUBLE;
+    }
 
     empty_ = 0;
 
@@ -346,7 +382,11 @@ void BufrEncodeFortran::dump_long(grib_accessor* a, const char* /*comment*/)
     else {
         err = a->unpack_long(&value, &size2);
     }
-    ECCODES_ASSERT(size2 == size);
+    // An invalid message can give fewer values than counted: the others are missing
+    if (size > 1) {
+        for (size_t k = size2; k < size; ++k)
+            values[k] = GRIB_MISSING_LONG;
+    }
 
     empty_ = 0;
 
@@ -451,7 +491,11 @@ void BufrEncodeFortran::dump_long_attribute(grib_accessor* a, const char* prefix
     else {
         err = a->unpack_long(&value, &size2);
     }
-    ECCODES_ASSERT(size2 == size);
+    // An invalid message can give fewer values than counted: the others are missing
+    if (size > 1) {
+        for (size_t k = size2; k < size; ++k)
+            values[k] = GRIB_MISSING_LONG;
+    }
 
     empty_ = 0;
 
@@ -591,9 +635,13 @@ void BufrEncodeFortran::dump_string_array(grib_accessor* a, const char* comment)
     err = a->unpack_string_array(values, &size);
 
     for (i = 0; i < size - 1; i++) {
-        fprintf(out_, "    \"%s\", &\n", values[i]);
+        fprintf(out_, "    ");
+        print_string_literal(out_, values[i], '"');
+        fprintf(out_, ", &\n");
     }
-    fprintf(out_, "    \"%s\" /)\n", values[size - 1]);
+    fprintf(out_, "    ");
+    print_string_literal(out_, values[size - 1], '"');
+    fprintf(out_, " /)\n");
 
     if (isLeaf_ == 0) {
         char* prefix;
@@ -669,7 +717,8 @@ void BufrEncodeFortran::dump_string(grib_accessor* a, const char* /*comment*/)
         else
             fprintf(out_, "  call codes_set(ibufr,'%s',", acc_name);
     }
-    fprintf(out_, "\'%s\')\n", value);
+    print_string_literal(out_, value, '\'');
+    fprintf(out_, ")\n");
 
 
     if (isLeaf_ == 0) {

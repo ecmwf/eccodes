@@ -155,6 +155,19 @@ set -e
 grep -q "Indexes contained in the input files have different keys" $tempOut
 rm -f $tempIndex1 $tempIndex2 $tempOut
 
+# Corrupted index: field tree deeper than the list of keys, then a leaf without a field
+${tools_dir}/grib_index_build -k edition:l -N -o $tempIndex1 $sample1
+for tree in '\377\000\0011\377\000\001x\000\000\000' '\377\000\0011\000\000'; do
+    printf "\007GRBIDX1\377\000\377\007edition\001\377\0011\000\000$tree" > $tempIndex2
+    set +e
+    ${tools_dir}/grib_compare $tempIndex1 $tempIndex2 > $tempOut 2>&1
+    status=$?
+    set -e
+    [ $status -eq 1 ]
+    grep -q "NOT FOUND in $tempIndex2" $tempOut
+done
+rm -f $tempIndex1 $tempIndex2 $tempOut
+
 # Indexing with directory traversal
 # ----------------------------------
 temp_dir_A=tempdir.$label
@@ -224,6 +237,47 @@ set -e
 [ $status -ne 0 ]
 grep -q "End of resource reached" $tempOut
 
+# Index file with a negative file id
+printf '\007GRBIDX1\377\377\011/dev/null\377\377\000\377\011shortName\003\377\001z\000\000\000' > $tempIndex1
+set +e
+${tools_dir}/grib_dump $tempIndex1 > $tempOut 2>&1
+status=$?
+set -e
+[ $status -ne 0 ]
+grep -q "Index is corrupted" $tempOut
+
+# Index file with a field whose file id is not in the list of files
+printf '\007GRBIDX1\377\377\011/dev/null\000\000\000\377\011shortName\003\377\001z\000\000\377\377\377\177' > $tempIndex1
+printf '\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000' >> $tempIndex1
+set +e
+${tools_dir}/grib_dump $tempIndex1 > $tempOut 2>&1
+status=$?
+set -e
+[ $status -ne 0 ]
+grep -q "Index is corrupted" $tempOut
+
+# Index file with a null marker after the identifier
+printf '\007GRBIDX1\000\000' > $tempIndex1
+set +e
+${tools_dir}/grib_dump $tempIndex1 > $tempOut 2>&1
+status=$?
+set -e
+[ $status -eq 1 ]
+grep -q "Index is corrupted" $tempOut
+
+
+# Index with a very long list of values (the lists must not be read by recursion: stack overflow)
+# -----------------------------------------------------------------------------------------------
+# Layout: identifier, no files, one key "k" (string) with the value "A" 300000 times, no fields
+printf '\007GRBIDX1\377\000\377\001k\003' > $tempIndex
+printf '\377\001A%.0s' $(seq 300000) >> $tempIndex
+printf '\000\000\000' >> $tempIndex
+set +e
+(ulimit -s 1024; ${tools_dir}/grib_dump $tempIndex > $tempOut 2>&1)
+status=$?
+set -e
+[ $status -eq 0 ]
+grep -q "key name = k" $tempOut
 
 # Clean up
 rm -f $temp $tempOut $tempRef

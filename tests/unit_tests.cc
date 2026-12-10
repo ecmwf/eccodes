@@ -15,6 +15,7 @@
 
 #include <cfloat>
 #include <iostream>
+#include <string>
 #include <vector>
 
 #define NUMBER(x) (sizeof(x) / sizeof(x[0]))
@@ -108,6 +109,27 @@ static void test_grib_nearest_smaller_ieeefloat()
     check_float_representation(7.85, 7.8499999046325, IEEE_FLOAT);
 }
 
+static void test_grib_long_to_ieee()
+{
+    printf("Running %s ...\n", __func__);
+
+    ECCODES_ASSERT(grib_long_to_ieee(0x3f800000) == 1.0);
+    ECCODES_ASSERT(grib_long_to_ieee(0xbf800000) == -1.0);
+    ECCODES_ASSERT(grib_long_to_ieee(0x7f7fffff) == FLT_MAX);
+
+    /* Exponent 255 (infinity or NaN) is not in the IEEE table: decoded as the largest value */
+    ECCODES_ASSERT(grib_long_to_ieee(0x7f800000) == FLT_MAX);
+    ECCODES_ASSERT(grib_long_to_ieee(0x7fffffff) == FLT_MAX);
+    ECCODES_ASSERT(grib_long_to_ieee(0xff800000) == -FLT_MAX);
+    ECCODES_ASSERT(grib_long_to_ieee(0xffffffff) == -FLT_MAX);
+    {
+        double e1 = 0, e2 = 0;
+        ECCODES_ASSERT(grib_ieeefloat_error(grib_long_to_ieee(0x7f800000), &e1) == GRIB_SUCCESS);
+        ECCODES_ASSERT(grib_ieeefloat_error(FLT_MAX, &e2) == GRIB_SUCCESS);
+        ECCODES_ASSERT(e1 == e2);
+    }
+}
+
 static void test_gaussian_latitudes(int order)
 {
     printf("Running %s ...\n", __func__);
@@ -143,6 +165,24 @@ static void test_grib_get_reduced_row_legacy()
     grib_get_reduced_row_legacy(200, 0.0, 359.0, &npoints, &ilon_first, &ilon_last);
 }
 
+static void test_normalise_longitude_in_degrees()
+{
+    printf("Running %s ...\n", __func__);
+
+    ECCODES_ASSERT(normalise_longitude_in_degrees(0) == 0);
+    ECCODES_ASSERT(normalise_longitude_in_degrees(360) == 360);
+    ECCODES_ASSERT(normalise_longitude_in_degrees(-10) == 350);
+    ECCODES_ASSERT(normalise_longitude_in_degrees(-360) == 0);
+    ECCODES_ASSERT(normalise_longitude_in_degrees(370.5) == 10.5);
+    ECCODES_ASSERT(normalise_longitude_in_degrees(720) == 360);
+    ECCODES_ASSERT(normalise_longitude_in_degrees(-725.25) == 354.75);
+
+    // Huge values e.g., GRIB2 angles scaled by a large basic angle. Must not loop forever
+    double lon = normalise_longitude_in_degrees(5.15396e18);
+    ECCODES_ASSERT(lon >= 0 && lon <= 360);
+    lon = normalise_longitude_in_degrees(-5.15396e18);
+    ECCODES_ASSERT(lon >= 0 && lon <= 360);
+}
 
 static void test_gaussian_latitude_640()
 {
@@ -476,6 +516,30 @@ static void test_gts_header_mode()
     ECCODES_ASSERT(c->gts_header_on == 0);
 }
 
+static void test_metar_without_end_mark()
+{
+    // A METAR report passed in memory without its final '=': decoding must not go beyond the message
+    printf("Running %s ...\n", __func__);
+
+    const char* report = "METAR LQMO 021350Z 35003KT 9999 FEW030 12/10 Q1013 RMK SLP134";
+    const size_t len = strlen(report);
+    std::vector<unsigned char> buf(2 * len + 2, 0xFF);
+    memcpy(buf.data(), report, len);
+
+    grib_handle* h = grib_handle_new_from_message(NULL, buf.data(), len);
+    ECCODES_ASSERT(h);
+    for (size_t i = len; i < buf.size(); i++) {
+        ECCODES_ASSERT(buf[i] == 0xFF);
+    }
+
+    char remark[32] = { 0 };
+    size_t slen = sizeof(remark);
+    ECCODES_ASSERT(CODES_SUCCESS == codes_get_string(h, "remark", remark, &slen));
+    ECCODES_ASSERT(STR_EQUAL(remark, "SLP134"));
+
+    codes_handle_delete(h);
+}
+
 static void test_data_quality_checks()
 {
     grib_context* c = grib_context_get_default();
@@ -524,6 +588,35 @@ static void test_edition_change_missing_value()
 
         codes_handle_delete(h);
     }
+}
+
+static void test_get_message_wrong_total_length()
+{
+    // A totalLength larger than the buffer the handle was created from must not be returned as the message size
+    printf("Running %s ...\n", __func__);
+
+    grib_handle* h = grib_handle_new_from_samples(NULL, "GRIB2");
+    ECCODES_ASSERT(h);
+
+    size_t len = 0;
+    ECCODES_ASSERT(CODES_SUCCESS == codes_get_message_size(h, &len));
+    std::vector<unsigned char> message(len);
+    ECCODES_ASSERT(CODES_SUCCESS == codes_get_message_copy(h, message.data(), &len));
+    codes_handle_delete(h);
+
+    message[14] += 0x10;  // GRIB2 octets 9-16: totalLength is now 4096 bytes more than we have
+
+    h = codes_handle_new_from_message_copy(NULL, message.data(), len);
+    ECCODES_ASSERT(h);
+
+    const void* buffer = NULL;
+    size_t size = 0;
+    ECCODES_ASSERT(CODES_SUCCESS == codes_get_message(h, &buffer, &size));
+    ECCODES_ASSERT(size == len);
+    ECCODES_ASSERT(CODES_SUCCESS == codes_get_message_size(h, &size));
+    ECCODES_ASSERT(size == len);
+
+    codes_handle_delete(h);
 }
 
 static void test_bufr_multi_element_constant_arrays()
@@ -1086,6 +1179,45 @@ static void test_stl_exceptions()
     ECCODES_ASSERT(e == GRIB_RUNTIME_ERROR);
 }
 
+static void test_accessor_store()
+{
+    printf("Running %s ...\n", __func__);
+
+    // More names than the embedded table of the store has slots
+    const size_t count = 5 * eccodes::AccessorStore::CAPACITY;
+    std::vector<char> dummies(count);  // their addresses stand in for accessors
+    auto accessor = [&](size_t i) { return reinterpret_cast<grib_accessor*>(&dummies[i]); };
+    auto name = [](size_t i) { return "key" + std::to_string(i); };
+
+    eccodes::AccessorStore store{};
+    for (size_t i = 0; i < count; ++i) {
+        ECCODES_ASSERT(store.exchange(name(i).c_str(), accessor(i)) == nullptr);
+    }
+    ECCODES_ASSERT(store.size() == count);
+    ECCODES_ASSERT(store.get("absent") == nullptr);
+    for (size_t i = 0; i < count; ++i) {
+        ECCODES_ASSERT(store.get(name(i).c_str()) == accessor(i));
+    }
+    ECCODES_ASSERT(store.exchange(name(0).c_str(), accessor(1)) == accessor(0));
+    ECCODES_ASSERT(store.size() == count);
+
+    for (size_t i = 0; i < count; i += 2) {
+        store.remove(name(i).c_str());
+    }
+    ECCODES_ASSERT(store.size() == count / 2);
+    for (size_t i = 0; i < count; ++i) {
+        ECCODES_ASSERT(store.get(name(i).c_str()) == (i % 2 ? accessor(i) : nullptr));
+    }
+    size_t visited = 0;
+    store.for_each([&](grib_accessor*) { ++visited; });
+    ECCODES_ASSERT(visited == count / 2);
+
+    store.clear();
+    ECCODES_ASSERT(store.size() == 0);
+    ECCODES_ASSERT(store.get(name(1).c_str()) == nullptr);
+    store.release();
+}
+
 void test_grib_is_all_bits_one()
 {
     printf("Running %s ...\n", __func__);
@@ -1208,6 +1340,27 @@ void test_grib_is_all_bits_one()
     ECCODES_ASSERT(!grib_is_all_bits_one(0x1FFFFFFFFFFFFE, 53));
 }
 
+static void test_grib_multi_handle_append()
+{
+    printf("Running %s ...\n", __func__);
+    grib_context* c = grib_context_get_default();
+
+    // The GRIB2 sample has sections 1,3,4,5,6,7 but no local section (section 2)
+    grib_handle* h = grib_handle_new_from_samples(c, "GRIB2");
+    ECCODES_ASSERT(h);
+    grib_multi_handle* mh = grib_multi_handle_new(c);
+    ECCODES_ASSERT(mh);
+
+    ECCODES_ASSERT(grib_multi_handle_append(h, 4, mh) == GRIB_SUCCESS);
+    ECCODES_ASSERT(grib_multi_handle_append(h, 4, mh) == GRIB_SUCCESS);
+    ECCODES_ASSERT(grib_multi_handle_append(h, 2, mh) == GRIB_INVALID_SECTION_NUMBER);
+    ECCODES_ASSERT(grib_multi_handle_append(h, -1, mh) == GRIB_INVALID_SECTION_NUMBER);
+    ECCODES_ASSERT(grib_multi_handle_append(h, 9, mh) == GRIB_INVALID_SECTION_NUMBER);
+
+    grib_multi_handle_delete(mh);
+    grib_handle_delete(h);
+}
+
 int main(int /*argc*/, char** argv)
 {
     printf("Doing unit tests. ecCodes version = %ld\n", grib_get_api_version());
@@ -1217,6 +1370,7 @@ int main(int /*argc*/, char** argv)
 
     test_step_units();
     test_grib_get_reduced_row_legacy();
+    test_normalise_longitude_in_degrees();
 
     test_codes_context_set_debug();
     test_codes_get_error_message();
@@ -1244,9 +1398,11 @@ int main(int /*argc*/, char** argv)
     test_get_build_date();
     test_gribex_mode();
     test_gts_header_mode();
+    test_metar_without_end_mark();
     test_bufr_multi_element_constant_arrays();
     test_data_quality_checks();
     test_edition_change_missing_value();
+    test_get_message_wrong_total_length();
 
     test_concept_condition_strings();
 
@@ -1271,6 +1427,7 @@ int main(int /*argc*/, char** argv)
 
     test_grib_nearest_smaller_ibmfloat();
     test_grib_nearest_smaller_ieeefloat();
+    test_grib_long_to_ieee();
 
     test_string_splitting();
     test_string_ends_with();
@@ -1287,8 +1444,10 @@ int main(int /*argc*/, char** argv)
     test_filepool();
     test_expressions();
     test_grib_is_all_bits_one();
+    test_grib_multi_handle_append();
 
     test_stl_exceptions();
+    test_accessor_store();
 
     printf("\n\nProgram %s finished\n", argv[0]);
     return 0;

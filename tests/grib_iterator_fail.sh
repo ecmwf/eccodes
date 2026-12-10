@@ -34,6 +34,63 @@ status=$?
 set -e
 [ $status -ne 0 ]
 grep -q "pl array" $tempText
+
+# A parallel with a single point
+cat > $tempFilt <<EOF
+    meta pl1 element(pl, 1);
+    set pl1 = 1;
+    write;
+EOF
+${tools_dir}/grib_filter -o $tempGrib $tempFilt $input
+set +e
+${tools_dir}/grib_get_data $tempGrib > $tempText 2>&1
+status=$?
+set -e
+[ $status -ne 0 ]
+grep -q "Invalid pl array: entry at index=1" $tempText
+rm -f $tempFilt
+
+# Reduced Gaussian with an empty pl array
+# ---------------------------------------
+${tools_dir}/grib_set -s Nj=0 $samp_dir/reduced_gg_pl_32_grib2.tmpl $tempGrib
+set +e
+${tools_dir}/grib_get_data $tempGrib > $tempText 2>&1
+status=$?
+set -e
+[ $status -ne 0 ]
+grep -q "pl array cannot be empty" $tempText
+
+
+# Reduced Gaussian: more rows in the pl array than Gaussian latitudes (2N)
+# ------------------------------------------------------------------------
+for sets in "N=8" "N=8,latitudeOfFirstGridPointInDegrees=0"; do
+    ${tools_dir}/grib_set -s $sets $samp_dir/reduced_gg_pl_32_grib2.tmpl $tempGrib
+    set +e
+    ${tools_dir}/grib_get_data $tempGrib > $tempText 2>&1
+    status=$?
+    set -e
+    [ $status -ne 0 ]
+    grep -q "Invalid pl array" $tempText
+done
+
+
+# Badly encoded reduced lat/lon grid
+# -----------------------------------
+# The pl array has more points than numberOfDataPoints
+tempFilt=temp.${label}.filt
+cat > $tempFilt <<EOF
+    meta pl0 element(pl, 0);
+    set pl0 = 1000;
+    write;
+EOF
+input=$samp_dir/reduced_ll_sfc_grib2.tmpl
+${tools_dir}/grib_filter -o $tempGrib $tempFilt $input
+set +e
+${tools_dir}/grib_get_data $tempGrib > $tempText 2>&1
+status=$?
+set -e
+[ $status -ne 0 ]
+grep -q "Sum of pl array" $tempText
 rm -f $tempFilt
 
 
@@ -56,6 +113,45 @@ set -e
 [ $status -ne 0 ]
 grep -q "Grid description is wrong or inconsistent" $tempText
 
+# Reduced lat/lon grid without a pl array
+${tools_dir}/grib_set -s numberOfOctectsForNumberOfPoints=4 $samp_dir/reduced_ll_sfc_grib2.tmpl $tempGrib
+set +e
+${tools_dir}/grib_get_data $tempGrib > $tempText 2>&1
+status=$?
+set -e
+[ $status -ne 0 ]
+grep -q "Error instantiating iterator latlon_reduced" $tempText
+
+
+# Regular Gaussian grid: N too large (2*N does not fit in 32 bits)
+${tools_dir}/grib_set -s N=2147483652 $samp_dir/regular_gg_sfc_grib2.tmpl $tempGrib
+set +e
+${tools_dir}/grib_get_data $tempGrib > $tempText 2>&1
+status=$?
+set -e
+[ $status -ne 0 ]
+grep -q "Invalid grid: N=2147483652" $tempText
+grep -q "Grid description is wrong or inconsistent" $tempText
+
+
+# Regular Gaussian: first latitude north of all the Gaussian latitudes
+${tools_dir}/grib_set -s latitudeOfFirstGridPointInDegrees=90 $samp_dir/regular_gg_sfc_grib2.tmpl $tempGrib
+set +e
+${tools_dir}/grib_get_data $tempGrib > $tempText 2>&1
+status=$?
+set -e
+[ $status -ne 0 ]
+grep -q "Failed to find index for latitude" $tempText
+
+# Regular Gaussian: first latitude south of all the Gaussian latitudes
+${tools_dir}/grib_set -s latitudeOfFirstGridPointInDegrees=-90 $samp_dir/regular_gg_sfc_grib2.tmpl $tempGrib
+set +e
+${tools_dir}/grib_get_data $tempGrib > $tempText 2>&1
+status=$?
+set -e
+[ $status -ne 0 ]
+grep -q "Failed to find index for latitude" $tempText
+
 
 set +e
 ${tools_dir}/grib_ls -s Ni=missing  -j -p latLonValues $data_dir/sample.grib2 > $tempText 2>&1
@@ -64,6 +160,20 @@ set -e
 [ $status -ne 0 ]
 cat $tempText
 grep -q "latlonvalues: Unable to create iterator" $tempText
+
+# Negative number of points (Nj is a signed key in GRIB1 regular Gaussian grids)
+# ------------------------------------------------------------------------------
+${tools_dir}/grib_set -s packingType=grid_ieee,Nj=-64 $samp_dir/regular_gg_pl_grib1.tmpl $tempGrib
+set +e
+${tools_dir}/grib_get_data $tempGrib > $tempText 2>&1
+status=$?
+set -e
+[ $status -ne 0 ]
+grep -q "Problem with calculation of geographic attributes" $tempText
+# Iterator without decoding the values
+grib_check_key_equals $tempGrib isMessageValid 0
+${tools_dir}/grib_get -p isMessageValid $tempGrib 2>$tempText
+grep -q "Error instantiating iterator gaussian (Problem with calculation of geographic attributes)" $tempText
 
 # ------------------------
 # non-existing key

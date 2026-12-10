@@ -90,7 +90,8 @@ int Mercator::init_mercator(grib_handle* h,
                             double latFirstInRadians, double lonFirstInRadians,
                             double LaDInRadians, double orientationInRadians)
 {
-    int i, j, err = 0;
+    long i, j;
+    int err = 0;
     double x0, y0, x, y, latRad, lonRad, latDeg, lonDeg, sinphi, ts;
     double false_easting;  /* x offset in meters */
     double false_northing; /* y offset in meters */
@@ -134,7 +135,7 @@ int Mercator::init_mercator(grib_handle* h,
     for (j = 0; j < ny; j++) {
         y = j * DjInMetres;
         for (i = 0; i < nx; i++) {
-            const int index = i + j * nx;
+            const long index = i + j * nx;
             double _x, _y;
             x = i * DiInMetres;
             /* Inverse projection to convert from x,y to lat,lon */
@@ -144,9 +145,7 @@ int Mercator::init_mercator(grib_handle* h,
             latRad = compute_phi(e, ts, &err);
             if (err) {
                 grib_context_log(h->context, GRIB_LOG_ERROR, "%s: Failed to compute the latitude angle, phi2, for the inverse", ITER);
-                grib_context_free(h->context, lats_);
-                grib_context_free(h->context, lons_);
-                return err;
+                return err; /* lats_ and lons_ are freed in destroy() */
             }
             lonRad = adjust_lon_radians(orientationInRadians + _x / (earthMajorAxisInMetres * m1));
             if (i == 0 && j == 0) {
@@ -202,7 +201,7 @@ int Mercator::init(grib_handle* h, grib_arguments* args)
         earthMinorAxisInMetres = earthMajorAxisInMetres = radius;
     }
 
-    if (nv_ != (size_t)(ni * nj)) {
+    if (ni <= 0 || nj <= 0 || nv_ != (size_t)(ni * nj)) {
         grib_context_log(h->context, GRIB_LOG_ERROR, "%s: Wrong number of points (%zu!=%ldx%ld)", ITER, nv_, ni, nj);
         return GRIB_WRONG_GRID;
     }

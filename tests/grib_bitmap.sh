@@ -129,6 +129,20 @@ set -e
 grep -q "missing bitmap" $tempOut
 
 
+# Bitmap too small for the number of data points
+${tools_dir}/grib_set -s bitmapPresent=1 $grib2_sample $tempData1
+${tools_dir}/grib_set -s numberOfDataPoints=100000 $tempData1 $tempData2
+set +e
+${tools_dir}/grib_get_data $tempData2 > $tempOut 2>&1
+status=$?
+set -e
+[ $status -ne 0 ]
+if [ "${HAVE_ECKIT_GEO:-0}" -ne 1 ] || [ "${ECCODES_ECKIT_GEO:-0}" -eq 0 ]; then
+    # ecCodes native geoiterator (eckit::geo reports the error with its own message)
+    grep -q "Size of bitmap is incorrect" $tempOut
+fi
+
+
 # bitmap as string
 cat > $tempRules<<EOF
   print "[bitmap:s]";
@@ -136,6 +150,19 @@ EOF
 ${tools_dir}/grib_filter $tempRules $data_dir/boustrophedonic.grib1 > $REDIRECT
 ${tools_dir}/grib_filter $tempRules $data_dir/missing_field.grib1 > $REDIRECT
 ${tools_dir}/grib_filter $tempRules $data_dir/reduced_latlon_surface.grib2 > $REDIRECT
+
+# Decoding the values of a GRIB1 missing field (data_dummy_field) should not change the message
+cat > $tempRules<<EOF
+  print "[values]";
+  write;
+EOF
+${tools_dir}/grib_filter -o $tempData1 $tempRules $data_dir/missing_field.grib1 > $REDIRECT
+cmp $data_dir/missing_field.grib1 $tempData1
+# All the points of a missing field are missing
+if [ $HAVE_GEOGRAPHY -eq 1 ]; then
+    [ `${tools_dir}/grib_get_data $data_dir/missing_field.grib1 | wc -l` -eq 1 ]
+    [ `${tools_dir}/grib_get_data -m XX $data_dir/missing_field.grib1 | grep -c XX` -eq 29040 ]
+fi
 
 # ECC-1858: grid_complex_spatial_differencing
 # Optimize binary_scale_factor, decimal_scale_factor by default
@@ -226,6 +253,48 @@ rm -f $in_with_bitmap $in_no_bitmap
 rm -f $tempSimple
 
 # ----------------------------------------------------------
+
+echo "Test: Invalid message with a bitmap section length of zero..."
+# -------------------------------------------------------------------
+# Decoding must not abort. Overwrite section3Length (3 octets) and section6Length (4 octets)
+${tools_dir}/grib_set -s bitmapPresent=1 $ECCODES_SAMPLES_PATH/GRIB1.tmpl $temp1
+${tools_dir}/grib_set -s bitmapPresent=1 $ECCODES_SAMPLES_PATH/GRIB2.tmpl $temp2
+offset1=`${tools_dir}/grib_get -p offsetSection3 $temp1`
+offset2=`${tools_dir}/grib_get -p offsetSection6 $temp2`
+
+head -c $offset1 $temp1 > $tempData1
+printf '\0\0\0' >> $tempData1
+tail -c +`expr $offset1 + 4` $temp1 >> $tempData1
+
+head -c $offset2 $temp2 > $tempData2
+printf '\0\0\0\0' >> $tempData2
+tail -c +`expr $offset2 + 5` $temp2 >> $tempData2
+
+${tools_dir}/grib_get -M -p bitmapPresent $tempData1 > $tempOut 2>&1
+grep -q "Invalid size 0 found for section_3" $tempOut
+${tools_dir}/grib_get -M -p bitmapPresent $tempData2 > $tempOut 2>&1
+grep -q "Invalid size 0 found for section_6" $tempOut
+# Bitmap smaller than the number of points (field without a geoiterator)
+# ----------------------------------------------------------
+if [ $HAVE_GEOGRAPHY -eq 1 ]; then
+  ${tools_dir}/grib_set -s bitmapPresent=1 $ECCODES_SAMPLES_PATH/sh_ml_grib1.tmpl $temp1
+  set +e
+  ${tools_dir}/grib_get_data $temp1 > $tempOut 2>&1
+  status=$?
+  set -e
+  [ $status -ne 0 ]
+  grep -q "Wrong bitmap size" $tempOut
+fi
+
+# GRIB1 second-order field whose bitmap has more bits set (24) than there are coded values (22)
+printf '\107\122\111\102\000\000\156\001\000\000\034\003\142\000\377\300\202\001\000\000\002\001\001\000\000\000\000\000\000\000\000\000\025\000\000\000\000\000\040\000\377\000\000\010\000\003\000\000\000\000\000\000\200\000\000' > $tempData1
+printf '\000\000\000\000\003\350\003\350\000\000\000\000\000\000\000\012\010\000\000\377\377\377\000\000\000\034\120\000\000\101\020\000\000\010\000\000\034\000\000\000\001\000\000\000\010\010\000\000\000\026\007\067\067\067\067' >> $tempData1
+set +e
+${tools_dir}/grib_get -p max $tempData1 > $tempOut 2>&1
+status=$?
+set -e
+[ $status -ne 0 ]
+grep -q "number of coded values does not match bitmap 22 24" $tempOut
 
 # Clean up
 rm -f  $tempData1 $tempData2 $temp1 $temp2 $tempRules $tempOut

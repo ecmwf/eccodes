@@ -1295,8 +1295,7 @@ void GribToSpec::pl_expand_to_global(std::vector<long>& pl) const
 
     auto approx = [=](double a, double b) { return increasing ? a + eps < b : a - eps > b; };
     const auto j = std::distance(lats.begin(), std::lower_bound(lats.begin(), lats.end(), lat1, approx));
-    const auto lat2_expected = lats[j + pl.size() - 1];
-    if (j + pl.size() > 2 * N || !eckit::types::is_approximately_equal<double>(lat2, lat2_expected, eps)) {
+    if (j + pl.size() > lats.size() || !eckit::types::is_approximately_equal<double>(lat2, lats[j + pl.size() - 1], eps)) {
         wrongly_encoded_grib_error("GribToSpec: cropped 'pl' doesn't align to global latitudes: start=" + std::to_string(j) + " + #pl=" + std::to_string(pl.size()) + " <= #lats=" + std::to_string(lats.size()));
     }
 

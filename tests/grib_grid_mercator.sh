@@ -17,6 +17,7 @@ fi
 label="grib_mercator_test"
 tempOut="temp.${label}.out"
 tempFilt="temp.${label}.filt"
+tempGrib="temp.${label}.grib"
 
 input=${data_dir}/mercator.grib2
 grib_check_key_equals $input "gridType" "mercator"
@@ -56,6 +57,27 @@ set -e
 [ $status -ne 0 ]
 grep -q "Wrong number of points" $tempOut
 
+# Inverse projection fails: minor axis greater than major axis
+input=${data_dir}/mercator.grib2
+${tools_dir}/grib_set -s shapeOfTheEarth=7,scaleFactorOfEarthMajorAxis=0,scaledValueOfEarthMajorAxis=6356752,scaleFactorOfEarthMinorAxis=0,scaledValueOfEarthMinorAxis=6378137 $input $tempGrib
+set +e
+${tools_dir}/grib_get_data $tempGrib > $tempOut 2>&1
+status=$?
+set -e
+[ $status -ne 0 ]
+grep -q "Failed to compute the latitude angle" $tempOut
+# The failed iterator must be released cleanly (no double free)
+grib_check_key_equals $tempGrib isMessageValid 0
+# GRIB1: Ni and Nj are signed. Two negative dimensions have a positive product
+input=${data_dir}/mercator.grib2
+${tools_dir}/grib_set -s edition=1 $input $tempGrib
+set +e
+${tools_dir}/grib_get_data -s Ni=-56,Nj=-44 $tempGrib > $tempOut 2>&1
+status=$?
+set -e
+[ $status -ne 0 ]
+grep -q "Keys Ni and Nj cannot be negative" $tempOut
+
 
 # Clean up
-rm -f $tempFilt $tempOut
+rm -f $tempFilt $tempOut $tempGrib

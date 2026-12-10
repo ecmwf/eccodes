@@ -152,6 +152,19 @@ status=$?
 set -e
 [ $status -ne 0 ]
 
+# Repacking with bitsPerValue too large for the JPEG 2000 encoder (>31)
+tempLog=temp.$label.log
+tempOut=temp.$label.out.grib
+${tools_dir}/grib_set -s bitsPerValue=32 $data_dir/jpeg.grib2 $tempGrib
+grib_check_key_equals $tempGrib packingType,bitsPerValue 'grid_jpeg 32'
+set +e
+${tools_dir}/grib_copy -r $tempGrib $tempOut > $tempLog 2>&1
+status=$?
+set -e
+[ $status -ne 0 ]
+grep -q "Invalid number of bits per value" $tempLog
+rm -f $tempOut $tempLog
+
 tempDump=temp.$label.jpg
 ECCODES_GRIB_DUMP_JPG_FILE=$tempDump  ${tools_dir}/grib_copy -r $data_dir/jpeg.grib2 $tempGrib
 [ -f $tempDump ]
@@ -173,6 +186,41 @@ if [ $HAVE_LIBJASPER -eq 0 ]; then
     set -e
     [ $status -ne 0 ]
     grep -q "JasPer JPEG support not enabled" $tempDump
+fi
+
+# JPEG image larger than numberOfValues (OpenJPEG decoder)
+if [ $HAVE_LIBOPENJPEG -eq 1 ]; then
+    ${tools_dir}/grib_set -s numberOfValues=100 $data_dir/jpeg.grib2 $tempGrib
+    set +e
+    ECCODES_GRIB_JPEG=openjpeg ${tools_dir}/grib_get -p max $tempGrib > $tempDump 2>&1
+    status=$?
+    set -e
+    [ $status -ne 0 ]
+    grep -q "does not match the number of values" $tempDump
+fi
+
+# Nearest point on a grid with more points than coded values:
+# the index of a grid point can be equal to the number of values
+if [ $HAVE_GEOGRAPHY -eq 1 ]; then
+    cat > $tempFilt <<EOF
+    set Ni = 3; set Nj = 3;
+    set latitudeOfFirstGridPointInDegrees = 2; set longitudeOfFirstGridPointInDegrees = 0;
+    set latitudeOfLastGridPointInDegrees  = 0; set longitudeOfLastGridPointInDegrees  = 2;
+    set iDirectionIncrementInDegrees = 1; set jDirectionIncrementInDegrees = 1;
+    set packingType = "grid_jpeg";
+    set values = { 1, 2, 3, 4, 5, 6, 7, 8, 9 };
+    write;
+EOF
+    ${tools_dir}/grib_filter -o $tempGrib $tempFilt $ECCODES_SAMPLES_PATH/GRIB2.tmpl
+    res=`${tools_dir}/grib_get -F%.0f -l 1.5,0.5 $tempGrib`
+    [ "$res" = "5 4 2 1 " ]
+    ${tools_dir}/grib_set -s numberOfValues=4 $tempGrib $tempDump
+    set +e
+    ${tools_dir}/grib_get -l 1.5,0.5 $tempDump > $tempFilt 2>&1
+    status=$?
+    set -e
+    [ $status -ne 0 ]
+    grep -q "Invalid argument" $tempFilt
 fi
 
 # Clean up

@@ -22,12 +22,12 @@
 #include <array>
 
 // ECC-2252
-// LUT: A lookup table of 64 values, where the nth value has the n least significant bits set to 1 and the rest set to 0. For example:
+// LUT: A lookup table of 65 values (nbits can be 0 to 64), where the nth value has the n least significant bits set to 1 and the rest set to 0. For example:
 // v[0]  = 0b00000000'00000000'00000000'00000000'00000000'00000000'00000000'00000000;
 // v[1]  = 0b00000000'00000000'00000000'00000000'00000000'00000000'00000000'00000001;
 // v[2]  = 0b00000000'00000000'00000000'00000000'00000000'00000000'00000000'00000011;
 // ...
-// v[63] = 0b11111111'11111111'11111111'11111111'11111111'11111111'11111111'11111111;
+// v[64] = 0b11111111'11111111'11111111'11111111'11111111'11111111'11111111'11111111;
 
 // Benchmark results (GCC 15.2.1, -O2, Intel i7-3770 @ 3.40GHz, 50M calls):
 //   mutex + runtime LUT:  9.37 ns/call  (11.3x slower)
@@ -80,8 +80,8 @@
 // }
 
 constexpr auto bits_all_one_array = []() constexpr {
-    std::array<int64_t, 64> v{};
-    for (int i = 1; i < 64; ++i) {
+    std::array<int64_t, 65> v{};
+    for (int i = 1; i <= 64; ++i) {
         v[i] = 0xFFFF'FFFF'FFFF'FFFF >> (64 - i);
     }
     v[0] = 0;

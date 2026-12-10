@@ -18,6 +18,8 @@ static int first = 1;
 #define JASPER_LIB   1
 #define OPENJPEG_LIB 2
 
+#define MAX_BITS_PER_VALUE 31
+
 void DataJpeg2000Packing::init(const long v, grib_arguments* args)
 {
     DataSimplePacking::init(v, args);
@@ -271,6 +273,13 @@ int DataJpeg2000Packing::pack_double(const double* cval, size_t* len)
         GRIB_SUCCESS)
         return ret;
 
+    /* OpenJPEG holds each sample in a signed 32-bit integer (see grib_openjpeg_encode) */
+    if (bits_per_value > MAX_BITS_PER_VALUE) {
+        grib_context_log(context_, GRIB_LOG_ERROR, "%s %s: packing %s, bitsPerValue=%ld (max %d)",
+                         accessor_type().c_str(), __func__, name_, bits_per_value, MAX_BITS_PER_VALUE);
+        return GRIB_INVALID_BPV;
+    }
+
     if ((ret = grib_get_long_internal(get_enclosing_handle(), decimal_scale_factor_, &decimal_scale_factor)) != GRIB_SUCCESS)
         return ret;
 
@@ -320,7 +329,7 @@ int DataJpeg2000Packing::pack_double(const double* cval, size_t* len)
         height = 1;
     }
 
-    if (width * height != *len) {
+    if ((size_t)width * height != *len) {
         grib_context_log(context_, GRIB_LOG_ERROR,
                          "%s %s: width=%ld height=%ld len=%zu. width*height should equal len!",
                          accessor_type().c_str(), __func__, width, height, *len);
@@ -472,7 +481,7 @@ int DataJpeg2000Packing::unpack_double_element(size_t idx, double* val)
     err = grib_get_size(hand, "codedValues", &size);
     if (err)
         return err;
-    if (idx > size)
+    if (idx >= size)
         return GRIB_INVALID_ARGUMENT;
 
     values = (double*)grib_context_malloc_clear(context_, size * sizeof(double));
@@ -512,7 +521,7 @@ int DataJpeg2000Packing::unpack_double_element_set(const size_t* index_array, si
     if (err) return err;
 
     for (i = 0; i < len; i++) {
-        if (index_array[i] > size) return GRIB_INVALID_ARGUMENT;
+        if (index_array[i] >= size) return GRIB_INVALID_ARGUMENT;
     }
 
     values = (double*)grib_context_malloc_clear(context_, size * sizeof(double));

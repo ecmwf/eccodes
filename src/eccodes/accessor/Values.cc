@@ -55,7 +55,10 @@ void Values::init(const long v, grib_arguments* params)
     values_dirty_ = 1;
 
     length_ = init_length();
-    /* ECCODES_ASSERT(length_ >=0); */
+    if (length_ < 0) {
+        /* Section length smaller than the section header, or an error code from init_length */
+        length_ = 0;
+    }
 }
 
 long Values::get_native_type()

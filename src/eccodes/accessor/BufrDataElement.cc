@@ -102,11 +102,39 @@ int BufrDataElement::unpack_string_array(char** val, size_t* len)
     size_t count = 0, i = 0;
     grib_context* c = context_;
 
+    if (type_ != BUFR_DESCRIPTOR_TYPE_STRING) {
+        /* Not a string element so no entry in stringValues_. Convert the numeric values (See unpack_string) */
+        char sval[32] = { 0 };
+        long lcount = 0;
+        double* dvals = NULL;
+
+        value_count(&lcount);
+        count = lcount;
+        if (*len < count)
+            return GRIB_ARRAY_TOO_SMALL;
+        dvals = (double*)grib_context_malloc_clear(c, sizeof(double) * count);
+        if (!dvals)
+            return GRIB_OUT_OF_MEMORY;
+        ret = unpack_double(dvals, &count);
+        if (ret == GRIB_SUCCESS) {
+            for (i = 0; i < count; i++) {
+                snprintf(sval, sizeof(sval), "%g", dvals[i]);
+                val[i] = grib_context_strdup(c, sval);
+            }
+            *len = count;
+        }
+        grib_context_free(c, dvals);
+        return ret;
+    }
+
     if (compressedData_) {
         DEBUG_ASSERT(index_ < numericValues_->n);
         idx = ((int)numericValues_->v[index_]->v[0] / 1000 - 1) / numberOfSubsets_;
-        DEBUG_ASSERT(idx < stringValues_->n);
+        if (idx < 0 || (size_t)idx >= stringValues_->n)
+            return GRIB_INTERNAL_ERROR;
         count = grib_sarray_used_size(stringValues_->v[idx]);
+        if (*len < count)
+            return GRIB_ARRAY_TOO_SMALL;
         for (i = 0; i < count; i++) {
             val[i] = grib_context_strdup(c, stringValues_->v[idx]->v[i]);
         }
@@ -116,6 +144,10 @@ int BufrDataElement::unpack_string_array(char** val, size_t* len)
         DEBUG_ASSERT(subsetNumber_ < numericValues_->n);
         DEBUG_ASSERT(index_ < numericValues_->v[subsetNumber_]->n);
         idx = (int)numericValues_->v[subsetNumber_]->v[index_] / 1000 - 1;
+        if (idx < 0 || (size_t)idx >= stringValues_->n)
+            return GRIB_INTERNAL_ERROR;
+        if (*len < 1)
+            return GRIB_ARRAY_TOO_SMALL;
         val[0] = grib_context_strdup(c, stringValues_->v[idx]->v[0]);
         *len = 1;
     }
@@ -130,8 +162,13 @@ int BufrDataElement::pack_string_array(const char** v, size_t* len)
     char* s = NULL;
     grib_context* c = context_;
 
+    if (type_ != BUFR_DESCRIPTOR_TYPE_STRING)
+        return GRIB_WRONG_TYPE;
+
     if (compressedData_) {
         idx = ((int)numericValues_->v[index_]->v[0] / 1000 - 1) / numberOfSubsets_;
+        if (idx < 0 || (size_t)idx >= stringValues_->n)
+            return GRIB_INTERNAL_ERROR;
         if (*len != 1 && *len != (size_t)numberOfSubsets_) {
             grib_context_log(c, GRIB_LOG_ERROR, "Number of values mismatch for '%s': %ld strings provided but expected %ld (=number of subsets)",
                              descriptors_->v[elementsDescriptorsIndex_->v[0]->v[idx]]->shortName, *len, numberOfSubsets_);
@@ -153,8 +190,19 @@ int BufrDataElement::pack_string_array(const char** v, size_t* len)
                              name_, *len, numberOfSubsets_);
             return GRIB_WRONG_ARRAY_SIZE;
         }
+        // Check all subsets before modifying any: each must have this element at the same position
         for (i = 0; i < *len; i++) {
-            // idx = (int)numericValues->v[subsetNumber]->v[index_ ] / 1000 - 1;
+            if (i >= numericValues_->n || (size_t)index_ >= numericValues_->v[i]->n ||
+                i >= elementsDescriptorsIndex_->n || (size_t)index_ >= elementsDescriptorsIndex_->v[i]->n ||
+                elementsDescriptorsIndex_->v[i]->v[index_] != elementsDescriptorsIndex_->v[subsetNumber_]->v[index_]) {
+                grib_context_log(c, GRIB_LOG_ERROR, "Cannot set '%s' for all subsets: subset %zu has a different layout", name_, i + 1);
+                return GRIB_NOT_IMPLEMENTED;
+            }
+            idx = (int)numericValues_->v[i]->v[index_] / 1000 - 1;
+            if (idx < 0 || (size_t)idx >= stringValues_->n)
+                return GRIB_INTERNAL_ERROR;
+        }
+        for (i = 0; i < *len; i++) {
             idx = (int)numericValues_->v[i]->v[index_] / 1000 - 1;
             stringValues_->v[idx]->v[0] = strdup(v[i]);
         }
@@ -179,9 +227,14 @@ int BufrDataElement::unpack_string(char* val, size_t* len)
         err = unpack_double(&dval, &dlen);
         if (err) return err;
         snprintf(sval, sizeof(sval), "%g", dval);
-        slen = strlen(sval);
-        if (*len < slen)
+        slen = strlen(sval) + 1; /* include the terminating NUL */
+        if (*len < slen) {
+            grib_context_log(c, GRIB_LOG_ERROR,
+                             "%s: Buffer too small for %s. It is %zu bytes long (len=%zu)",
+                             accessor_type().c_str(), name_, slen, *len);
+            *len = slen;
             return GRIB_BUFFER_TOO_SMALL;
+        }
         strcpy(val, sval);
         return GRIB_SUCCESS;
     }
@@ -189,14 +242,14 @@ int BufrDataElement::unpack_string(char* val, size_t* len)
     if (compressedData_) {
         DEBUG_ASSERT(index_ < numericValues_->n);
         idx = ((int)numericValues_->v[index_]->v[0] / 1000 - 1) / numberOfSubsets_;
-        if (idx < 0)
+        if (idx < 0 || (size_t)idx >= stringValues_->n)
             return GRIB_INTERNAL_ERROR;
         str = grib_context_strdup(c, stringValues_->v[idx]->v[0]);
     }
     else {
         DEBUG_ASSERT(subsetNumber_ < numericValues_->n);
         idx = (int)numericValues_->v[subsetNumber_]->v[index_] / 1000 - 1;
-        if (idx < 0)
+        if (idx < 0 || (size_t)idx >= stringValues_->n)
             return GRIB_INTERNAL_ERROR;
         DEBUG_ASSERT(idx < stringValues_->n);
         str = grib_context_strdup(c, stringValues_->v[idx]->v[0]);
@@ -204,6 +257,10 @@ int BufrDataElement::unpack_string(char* val, size_t* len)
 
     if (str == NULL || strlen(str) == 0) {
         grib_context_free(c, str);
+        if (*len < 1) {
+            *len = 1;
+            return GRIB_BUFFER_TOO_SMALL;
+        }
         *len = 0;
         *val = 0;
         return GRIB_SUCCESS;
@@ -222,8 +279,14 @@ int BufrDataElement::unpack_string(char* val, size_t* len)
         p--;
     }
     slen = strlen(str);
-    if (slen > *len)
-        return GRIB_ARRAY_TOO_SMALL;
+    if (*len < slen + 1) { /* include the terminating NUL */
+        grib_context_log(c, GRIB_LOG_ERROR,
+                         "%s: Buffer too small for %s. It is %zu bytes long (len=%zu)",
+                         accessor_type().c_str(), name_, slen + 1, *len);
+        grib_context_free(c, str);
+        *len = slen + 1;
+        return GRIB_BUFFER_TOO_SMALL;
+    }
 
     strcpy(val, str);
     grib_context_free(c, str);
@@ -238,12 +301,17 @@ int BufrDataElement::pack_string(const char* val, size_t* /*len*/)
     char* s = NULL;
     grib_context* c = context_;
 
+    if (type_ != BUFR_DESCRIPTOR_TYPE_STRING)
+        return GRIB_WRONG_TYPE;
+
     if (compressedData_) {
         idx = ((int)numericValues_->v[index_]->v[0] / 1000 - 1) / numberOfSubsets_;
     }
     else {
         idx = (int)numericValues_->v[subsetNumber_]->v[index_] / 1000 - 1;
     }
+    if (idx < 0 || (size_t)idx >= stringValues_->n)
+        return GRIB_INTERNAL_ERROR;
     grib_sarray_delete_content(stringValues_->v[idx]); /* ECC-1172 */
     grib_sarray_delete(stringValues_->v[idx]);
     stringValues_->v[idx] = grib_sarray_new(1, 1);
@@ -381,6 +449,10 @@ int BufrDataElement::value_count(long* count)
     if (ntype == GRIB_TYPE_STRING) {
         DEBUG_ASSERT(index_ < numericValues_->n);
         idx = ((int)numericValues_->v[index_]->v[0] / 1000 - 1) / numberOfSubsets_;
+        if (idx < 0 || (size_t)idx >= stringValues_->n) {
+            *count = 0;
+            return GRIB_INTERNAL_ERROR;
+        }
         size = grib_sarray_used_size(stringValues_->v[idx]);
     }
     else {

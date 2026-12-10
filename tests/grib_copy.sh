@@ -102,6 +102,15 @@ set -e
 [ $status -ne 0 ]
 grep -w "unreadable message" $fLog
 
+# Expanded output file name too long
+longName=`awk 'BEGIN { for (i = 0; i < 200; i++) printf "[typeOfLevel]_" }'`
+set +e
+${tools_dir}/grib_copy $ECCODES_SAMPLES_PATH/GRIB2.tmpl "$longName" > $fLog 2>&1
+status=$?
+set -e
+[ $status -ne 0 ]
+grep -q "unable to compose output file name" $fLog
+
 
 #-------------------------------------------------------------------
 echo "Test: dummy field ..."

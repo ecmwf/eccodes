@@ -9,6 +9,7 @@
  */
 
 #include "DataComplexPacking.h"
+#include "grib_ibmfloat.h"
 
 namespace eccodes::accessor
 {
@@ -230,6 +231,7 @@ int DataComplexPacking::pack_double(const double* val, size_t* len)
     double current_val = 0;
     short mixmax_unset = 0;
     int bytes;
+    double max_float = 0;  // Largest value the 32-bit format of the unpacked subset can hold
 
     encode_float_proc encode_float = NULL;
 
@@ -276,10 +278,12 @@ int DataComplexPacking::pack_double(const double* val, size_t* len)
     switch (ieee_floats) {
         case 0:
             encode_float = grib_ibm_to_long;
+            max_float = IbmTable::vmax;
             bytes = 4;
             break;
         case 1:
             encode_float = grib_ieee_to_long;
+            max_float = IeeeTable<double>::vmax;
             bytes = 4;
             break;
         case 2:
@@ -292,6 +296,12 @@ int DataComplexPacking::pack_double(const double* val, size_t* len)
 
     if (sub_j != sub_k || sub_j != sub_m || pen_j != pen_k || pen_j != pen_m) {
         grib_context_log(context_, GRIB_LOG_ERROR, "%s: Invalid pentagonal resolution parameters", accessor_type().c_str());
+        return GRIB_ENCODING_ERROR;
+    }
+    // The unpacked subset (JS) must lie within the field truncation (J)
+    if (sub_j > pen_j) {
+        grib_context_log(context_, GRIB_LOG_ERROR, "%s: Invalid subset truncation: JS=%ld is greater than J=%ld",
+                         accessor_type().c_str(), sub_j, pen_j);
         return GRIB_ENCODING_ERROR;
     }
 
@@ -370,11 +380,11 @@ int DataComplexPacking::pack_double(const double* val, size_t* len)
     }
 
     hsize = bytes * (sub_k + 1) * (sub_k + 2);
-    lsize = ((n_vals - ((sub_k + 1) * (sub_k + 2))) * bits_per_value) / 8;
+    lsize = ((n_vals - ((sub_k + 1) * (sub_k + 2))) * bits_per_value + 7) / 8;
 
     buflen = hsize + lsize;
 
-    buf = (unsigned char*)grib_context_malloc(context_, buflen);
+    buf = (unsigned char*)grib_context_malloc_clear(context_, buflen);
     hres = buf;
     lres = buf + hsize;
 
@@ -479,17 +489,30 @@ int DataComplexPacking::pack_double(const double* val, size_t* len)
 
         if (sub_k >= 0) {
             for (hcount = 0; hcount < sub_k + 1; hcount++) {
+                double hval[2];
                 if (GRIBEX_sh_bug_present && hcount == sub_k) {
                     /* _test(val[i]*d*scals[lup],1); */
-                    grib_encode_unsigned_long(hres, encode_float((val[i++] * d) * scals[lup]), &hpos, 8 * bytes);
+                    hval[0] = (val[i++] * d) * scals[lup];
                     /* _test(val[i]*d*scals[lup],1); */
-                    grib_encode_unsigned_long(hres, encode_float((val[i++] * d) * scals[lup]), &hpos, 8 * bytes);
+                    hval[1] = (val[i++] * d) * scals[lup];
                 }
                 else {
                     /* _test(val[i]*d,0); */
-                    grib_encode_unsigned_long(hres, encode_float(val[i++]), &hpos, 8 * bytes);
+                    hval[0] = val[i++];
                     /* _test(val[i]*d,0); */
-                    grib_encode_unsigned_long(hres, encode_float(val[i++]), &hpos, 8 * bytes);
+                    hval[1] = val[i++];
+                }
+                for (const double hv : hval) {
+                    // The 32-bit encoders assert on overflow. Written this way so NaN is rejected too
+                    if (bytes == 4 && !(hv <= max_float && hv >= -max_float)) {
+                        grib_context_log(context_, GRIB_LOG_ERROR,
+                                         "%s: value out of range for the unpacked subset: %g (max=%g)",
+                                         accessor_type().c_str(), hv, max_float);
+                        grib_context_free(context_, buf);
+                        grib_context_free(context_, scals);
+                        return GRIB_ENCODING_ERROR;
+                    }
+                    grib_encode_unsigned_long(hres, encode_float(hv), &hpos, 8 * bytes);
                 }
                 lup++;
             }
@@ -539,7 +562,7 @@ int DataComplexPacking::pack_double(const double* val, size_t* len)
         mmax++;
     }
 
-    if (((hpos / 8) != hsize) && ((lpos / 8) != lsize)) {
+    if (((hpos / 8) != hsize) && (((lpos + 7) / 8) != lsize)) {
         grib_context_log(context_, GRIB_LOG_ERROR,
                          "%s: Mismatch in packing between high resolution and low resolution part", accessor_type().c_str());
         grib_context_free(context_, buf);
@@ -547,7 +570,7 @@ int DataComplexPacking::pack_double(const double* val, size_t* len)
         return GRIB_INTERNAL_ERROR;
     }
 
-    buflen = ((hpos + lpos) / 8);
+    buflen = ((hpos + lpos + 7) / 8);
 
     if ((ret = grib_set_double_internal(gh, reference_value_, reference_value)) != GRIB_SUCCESS)
         return ret;
@@ -637,6 +660,15 @@ int DataComplexPacking::unpack_real(T* val, size_t* len)
         return ret;
     if ((ret = grib_get_long_internal(gh, bits_per_value_, &bits_per_value)) != GRIB_SUCCESS)
         return ret;
+
+    /*
+     * check we don't decode bpv > max(ulong) as it is
+     * not currently supported by the algorithm
+     */
+    if (bits_per_value > (sizeof(long) * 8)) {
+        return GRIB_INVALID_BPV;
+    }
+
     if ((ret = grib_get_double_internal(gh, reference_value_, &tmp)) != GRIB_SUCCESS)
         return ret;
     reference_value = tmp;
@@ -694,6 +726,44 @@ int DataComplexPacking::unpack_real(T* val, size_t* len)
         return GRIB_DECODING_ERROR;
     }
 
+    // J has 2 octets in GRIB1. In GRIB2 the 4-octet numberOfValues limits it to 16 bits too
+    if (sub_j < 0 || sub_j > pen_j || pen_j > 0xFFFF) {
+        grib_context_log(context_, GRIB_LOG_ERROR, "%s: Invalid pentagonal resolution parameters (J=%ld, JS=%ld)",
+                         accessor_type().c_str(), pen_j, sub_j);
+        return GRIB_DECODING_ERROR;
+    }
+
+    // We decode (J+1)*(J+2) values whatever value_count() returned above
+    // (e.g. numberOfValues in GRIB2, or 0 for an empty data section in GRIB1),
+    // so check the size of the array before storing anything in it.
+    // Note: Same as *len < (pen_j + 1) * (pen_j + 2) but that product can overflow
+    if (*len / (pen_j + 2) < (size_t)(pen_j + 1)) {
+        grib_context_log(context_, GRIB_LOG_ERROR, "%s::%s: Invalid values *len=%zu, J=%ld needs (J+1)*(J+2).",
+                         accessor_type().c_str(), __func__, *len, pen_j);
+        grib_context_log(context_, GRIB_LOG_ERROR, "Make sure your array is large enough.");
+        return GRIB_ARRAY_TOO_SMALL;
+    }
+    n_vals = (pen_j + 1) * (pen_j + 2);
+
+    // Check the data section holds all the coefficients implied by the truncation:
+    // (JS+1)*(JS+2) unpacked ones, the rest packed with bits_per_value bits each
+    {
+        const size_t n_sub = (size_t)(sub_j + 1) * (sub_j + 2);
+        const size_t hsize = bytes * n_sub;
+        const size_t lbits = ((size_t)(pen_j + 1) * (pen_j + 2) - n_sub) * bits_per_value;
+        const long dataSize = byte_count();
+        // The encoder drops the last incomplete octet of the packed part (see lsize in pack_double),
+        // so accept that one after the data section but never read beyond the message
+        if (dataSize < 0 || hsize + lbits / 8 > (size_t)dataSize ||
+            byte_offset() + hsize + (lbits + 7) / 8 > gh->buffer->ulength) {
+            grib_context_log(context_, GRIB_LOG_ERROR,
+                             "%s: Data section size mismatch: "
+                             "size of data=%ld, size required=%zu (J=%ld, JS=%ld, bits per value=%ld)",
+                             accessor_type().c_str(), dataSize, hsize + (lbits + 7) / 8, pen_j, sub_j, bits_per_value);
+            return GRIB_DECODING_ERROR;
+        }
+    }
+
     buf = gh->buffer->data;
 
     maxv = pen_j + 1;
@@ -703,7 +773,6 @@ int DataComplexPacking::unpack_real(T* val, size_t* len)
     lres = buf;
 
     if (pen_j == sub_j) {
-        n_vals = (pen_j + 1) * (pen_j + 2);
         d = codes_power<T>(-decimal_scale_factor, 10);
 
         grib_ieee_decode_array<T>(context_, buf, n_vals, bytes, val);
@@ -711,6 +780,7 @@ int DataComplexPacking::unpack_real(T* val, size_t* len)
             for (i = 0; i < n_vals; i++)
                 val[i] *= d;
         }
+        *len = n_vals;
         return 0;
     }
 
@@ -786,16 +856,7 @@ int DataComplexPacking::unpack_real(T* val, size_t* len)
         mmax++;
     }
 
-    // ECCODES_ASSERT(*len >= i);
-    if (*len < i) {
-        grib_context_log(context_, GRIB_LOG_ERROR, "%s::%s: Invalid values *len=%zu and i=%zu.",
-                         accessor_type().c_str(), __func__, *len, i);
-        grib_context_log(context_, GRIB_LOG_ERROR, "Make sure your array is large enough.");
-        ret = GRIB_ARRAY_TOO_SMALL;
-    }
-    else {
-        *len = i;
-    }
+    *len = i;
 
     grib_context_free(context_, scals);
 
@@ -824,11 +885,22 @@ int DataComplexPacking::unpack_float(float* val, size_t* len)
         return err;
     }
 
-    for (size_t i = 0; i < size; i++)
+    for (size_t i = 0; i < *len; i++)
         val[i] = val8[i];
     grib_context_free(context_, val8);
 
     return GRIB_SUCCESS;
+}
+
+// The versions in the parent class decode simple packing, not the spectral coefficients
+int DataComplexPacking::unpack_double_element(size_t idx, double* val)
+{
+    return unpack_double_element_set(&idx, 1, val);
+}
+
+int DataComplexPacking::unpack_double_element_set(const size_t* index_array, size_t len, double* val_array)
+{
+    return unpack_double_element_set_from_array(index_array, len, val_array);
 }
 
 }  // namespace eccodes::accessor

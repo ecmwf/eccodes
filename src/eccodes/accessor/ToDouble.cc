@@ -31,12 +31,8 @@ void ToDouble::init(const long len, grib_arguments* arg)
 
 int ToDouble::value_count(long* count)
 {
-    size_t size = 0;
-
-    int err = grib_get_size(get_enclosing_handle(), key_, &size);
-    *count = size;
-
-    return err;
+    *count = 1;
+    return 0;
 }
 
 size_t ToDouble::string_length()
@@ -46,7 +42,7 @@ size_t ToDouble::string_length()
     if (str_length_)
         return str_length_;
 
-    grib_get_string_length_acc(this, &size);
+    grib_get_string_length(get_enclosing_handle(), key_, &size);
     return size;
 }
 
@@ -83,15 +79,27 @@ int ToDouble::unpack_string(char* val, size_t* len)
         length = size;
     }
 
-    memcpy(val, buff + start_, length);
+    // The substring begins at start_, so only size - start_ characters can be copied
+    const size_t start = (size_t)start_;
+    if (start >= size)
+        length = 0;
+    else if (length > size - start)
+        length = size - start;
+
+    memcpy(val, buff + start, length);
 
     val[length] = 0;
     *len = length;
     return err;
 }
 
-int ToDouble::unpack_long(long* v, size_t* /*len*/)
+int ToDouble::unpack_long(long* v, size_t* len)
 {
+    if (*len < 1) {
+        grib_context_log(context_, GRIB_LOG_ERROR, "Wrong size for %s, it contains %d values", name_, 1);
+        *len = 0;
+        return GRIB_ARRAY_TOO_SMALL;
+    }
     char val[1024] = { 0 };
     size_t l = sizeof(val);
     char* last = NULL;
@@ -100,6 +108,7 @@ int ToDouble::unpack_long(long* v, size_t* /*len*/)
         return err;
 
     *v = strtol(val, &last, 10);
+    *len = 1;
     if (*last) {
         err = GRIB_WRONG_CONVERSION;
     }
@@ -108,8 +117,13 @@ int ToDouble::unpack_long(long* v, size_t* /*len*/)
     return err;
 }
 
-int ToDouble::unpack_double(double* v, size_t* /*len*/)
+int ToDouble::unpack_double(double* v, size_t* len)
 {
+    if (*len < 1) {
+        grib_context_log(context_, GRIB_LOG_ERROR, "Wrong size for %s, it contains %d values", name_, 1);
+        *len = 0;
+        return GRIB_ARRAY_TOO_SMALL;
+    }
     char val[1024] = { 0 };
     size_t l = sizeof(val);
     char* last = NULL;
@@ -118,6 +132,7 @@ int ToDouble::unpack_double(double* v, size_t* /*len*/)
         return err;
 
     *v = strtod(val, &last);
+    *len = 1;
     if (*last) {
         err = GRIB_WRONG_CONVERSION;
     }

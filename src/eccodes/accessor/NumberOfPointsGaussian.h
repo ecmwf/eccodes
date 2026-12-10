@@ -35,6 +35,7 @@ private:
     const char* lat_last_ = nullptr;
     const char* lon_last_ = nullptr;
     const char* support_legacy_ = nullptr;
+    bool in_legacy_check_ = false;
 
     int unpack_long_new(long* val);
     int unpack_long_with_legacy_support(long* val);

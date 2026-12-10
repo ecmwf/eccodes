@@ -64,6 +64,11 @@ int DataG1SecondOrderRowByRowPacking::value_count(long* count)
     else {
         numberOfRows = Nj;
     }
+    // Ni and Nj are used as counts and allocation sizes, but they can be negative (signed in some grids) or missing
+    if (Ni < 0 || Nj < 0 || numberOfRows == GRIB_MISSING_LONG) {
+        grib_context_log(c, GRIB_LOG_ERROR, "%s: Invalid %s=%ld, %s=%ld", accessor_type().c_str(), Ni_, Ni, Nj_, Nj);
+        return GRIB_DECODING_ERROR;
+    }
 
     plSize = 0;
     ret = grib_get_size(gh, pl_, &plSize);
@@ -73,6 +78,20 @@ int DataG1SecondOrderRowByRowPacking::value_count(long* count)
             return ret;
     }
     ret = 0;
+
+    if (plSize && pl && (size_t)numberOfRows > plSize) {
+        grib_context_log(context_, GRIB_LOG_ERROR, "%s: Number of rows (%ld) is greater than the size of pl (%zu)",
+                         accessor_type().c_str(), numberOfRows, plSize);
+        grib_context_free(c, pl);
+        return GRIB_DECODING_ERROR;
+    }
+    // Ni is missing in reduced grids, but without pl the number of points is Ni*Nj
+    if (!plSize && (Ni == GRIB_MISSING_LONG || Nj == GRIB_MISSING_LONG)) {
+        grib_context_log(c, GRIB_LOG_ERROR, "%s: %s and %s cannot be missing without %s",
+                         accessor_type().c_str(), Ni_, Nj_, pl_);
+        grib_context_free(c, pl);
+        return GRIB_DECODING_ERROR;
+    }
 
     n = 0;
     if (bitmapPresent) {
@@ -88,7 +107,11 @@ int DataG1SecondOrderRowByRowPacking::value_count(long* count)
         }
         long* bitmap = (long*)grib_context_malloc_clear(context_, sizeof(long) * numberOfPoints);
         long* pbitmap = bitmap;
-        grib_get_long_array(gh, bitmap_, bitmap, &numberOfPoints);
+        // Fails if the bitmap has more entries than the grid has points (numberOfPoints is then its size)
+        if ((ret = grib_get_long_array(gh, bitmap_, bitmap, &numberOfPoints)) != GRIB_SUCCESS) {
+            grib_context_free(context_, pbitmap);
+            return ret;
+        }
         for (size_t ii = 0; ii < numberOfPoints; ii++)
             n += *(bitmap++);
 
@@ -134,6 +157,7 @@ int DataG1SecondOrderRowByRowPacking::unpack_real(T* values, size_t* len)
     int bitmapPresent = 0;
     size_t plSize = 0;
     long* pl = 0;
+    const long maxWidth = sizeof(long) * 8;
 
     buf += byte_offset();
     if ((ret = grib_get_long_internal(gh, numberOfGroups_, &numberOfGroups)) != GRIB_SUCCESS)
@@ -141,15 +165,6 @@ int DataG1SecondOrderRowByRowPacking::unpack_real(T* values, size_t* len)
 
     if ((ret = grib_get_long_internal(gh, jPointsAreConsecutive_, &jPointsAreConsecutive)) != GRIB_SUCCESS)
         return ret;
-
-    if (bitmap_)
-        bitmapPresent = 1;
-    ret = grib_get_size(gh, pl_, &plSize);
-    if (ret == GRIB_SUCCESS) {
-        pl = (long*)grib_context_malloc_clear(context_, sizeof(long) * plSize);
-        if ((ret = grib_get_long_array(gh, pl_, pl, &plSize)) != GRIB_SUCCESS)
-            return ret;
-    }
 
     if ((ret = grib_get_long_internal(gh, Ni_, &Ni)) != GRIB_SUCCESS)
         return ret;
@@ -162,6 +177,42 @@ int DataG1SecondOrderRowByRowPacking::unpack_real(T* values, size_t* len)
     else {
         numberOfRows = Nj;
         numberOfColumns = Ni;
+    }
+    // Ni and Nj are used as counts and allocation sizes, but they can be negative (signed in some grids) or missing
+    if (Ni < 0 || Nj < 0 || numberOfRows == GRIB_MISSING_LONG) {
+        grib_context_log(context_, GRIB_LOG_ERROR, "%s: Invalid %s=%ld, %s=%ld", accessor_type().c_str(), Ni_, Ni, Nj_, Nj);
+        return GRIB_DECODING_ERROR;
+    }
+
+    if (bitmap_)
+        bitmapPresent = 1;
+    ret = grib_get_size(gh, pl_, &plSize);
+    if (ret == GRIB_SUCCESS) {
+        pl = (long*)grib_context_malloc_clear(context_, sizeof(long) * plSize);
+        if ((ret = grib_get_long_array(gh, pl_, pl, &plSize)) != GRIB_SUCCESS)
+            return ret;
+    }
+
+    // Ni is missing in reduced grids, but without pl the number of points is Ni*Nj
+    if (!plSize && (Ni == GRIB_MISSING_LONG || Nj == GRIB_MISSING_LONG)) {
+        grib_context_log(context_, GRIB_LOG_ERROR, "%s: %s and %s cannot be missing without %s",
+                         accessor_type().c_str(), Ni_, Nj_, pl_);
+        grib_context_free(context_, pl);
+        return GRIB_DECODING_ERROR;
+    }
+
+    // Row by row packing has exactly one group per row: numbersPerRow is indexed by group below
+    if (numberOfGroups != numberOfRows) {
+        grib_context_log(context_, GRIB_LOG_ERROR, "%s: numberOfGroups (%ld) is not equal to the number of rows (%ld)",
+                         accessor_type().c_str(), numberOfGroups, numberOfRows);
+        grib_context_free(context_, pl);
+        return GRIB_DECODING_ERROR;
+    }
+    if (plSize && pl && (size_t)numberOfRows > plSize) {
+        grib_context_log(context_, GRIB_LOG_ERROR, "%s: Number of rows (%ld) is greater than the size of pl (%zu)",
+                         accessor_type().c_str(), numberOfRows, plSize);
+        grib_context_free(context_, pl);
+        return GRIB_DECODING_ERROR;
     }
 
     numbersPerRow = (long*)grib_context_malloc_clear(context_, sizeof(long) * numberOfRows);
@@ -177,7 +228,12 @@ int DataG1SecondOrderRowByRowPacking::unpack_real(T* values, size_t* len)
         }
         long* bitmap = (long*)grib_context_malloc_clear(context_, sizeof(long) * numberOfPoints);
         long* pbitmap = bitmap;
-        grib_get_long_array(gh, bitmap_, bitmap, &numberOfPoints);
+        if ((ret = grib_get_long_array(gh, bitmap_, bitmap, &numberOfPoints)) != GRIB_SUCCESS) {
+            grib_context_free(context_, pbitmap);
+            grib_context_free(context_, pl);
+            grib_context_free(context_, numbersPerRow);
+            return ret;
+        }
         if (plSize && pl) {
             for (i = 0; i < numberOfRows; i++) {
                 for (j = 0; j < pl[i]; j++) {
@@ -188,7 +244,7 @@ int DataG1SecondOrderRowByRowPacking::unpack_real(T* values, size_t* len)
         else {
             for (i = 0; i < numberOfRows; i++) {
                 numbersPerRow[i] = 0;
-                for (j = 0; j < Ni; j++) {
+                for (j = 0; j < numberOfColumns; j++) {
                     numbersPerRow[i] += *(bitmap++);
                 }
             }
@@ -227,6 +283,50 @@ int DataG1SecondOrderRowByRowPacking::unpack_real(T* values, size_t* len)
     groupWidthsSize = numberOfGroups;
     if ((ret = grib_get_long_array_internal(gh, groupWidths_, groupWidths, &groupWidthsSize)) != GRIB_SUCCESS)
         return ret;
+
+    // The widths come from the message: check we don't decode more bits than
+    // fit in a long as it is not supported by the algorithm
+    ret = widthOfFirstOrderValues > maxWidth ? GRIB_INVALID_BPV : GRIB_SUCCESS;
+    for (i = 0; i < numberOfGroups && ret == GRIB_SUCCESS; i++) {
+        if (groupWidths[i] > maxWidth)
+            ret = GRIB_INVALID_BPV;
+    }
+    if (ret != GRIB_SUCCESS) {
+        grib_context_log(context_, GRIB_LOG_ERROR, "%s: Invalid width of first order values or group width (max=%ld)",
+                         accessor_type().c_str(), maxWidth);
+        grib_context_free(context_, groupWidths);
+        if (plSize)
+            grib_context_free(context_, pl);
+        grib_context_free(context_, numbersPerRow);
+        return ret;
+    }
+    // Each group is a row. The first-order values and the second-order values of
+    // all the rows must fit in the data section, otherwise we read beyond the message
+    if (numberOfGroups > numberOfRows) {
+        grib_context_log(context_, GRIB_LOG_ERROR,
+                         "%s: numberOfGroups=%ld is greater than the number of rows=%ld",
+                         accessor_type().c_str(), numberOfGroups, numberOfRows);
+        ret = GRIB_DECODING_ERROR;
+    }
+    else {
+        const long availableBits = 8 * byte_count();
+        long neededBits = 8 * ((numberOfGroups * widthOfFirstOrderValues + 7) / 8);
+        for (i = 0; i < numberOfGroups && neededBits <= availableBits; i++)
+            neededBits += numbersPerRow[i] * groupWidths[i];
+        if (neededBits > availableBits) {
+            grib_context_log(context_, GRIB_LOG_ERROR,
+                             "%s: Data section size mismatch: "
+                             "%ld bits available but more are needed (num groups=%ld, width of first order values=%ld)",
+                             accessor_type().c_str(), availableBits, numberOfGroups, widthOfFirstOrderValues);
+            ret = GRIB_DECODING_ERROR;
+        }
+    }
+    if (ret != GRIB_SUCCESS) {
+        grib_context_free(context_, groupWidths);
+        grib_context_free(context_, numbersPerRow);
+        grib_context_free(context_, pl);
+        return ret;
+    }
 
     firstOrderValues = (long*)grib_context_malloc_clear(context_, sizeof(long) * numberOfGroups);
     grib_decode_long_array(buf, &pos, widthOfFirstOrderValues, numberOfGroups, firstOrderValues);
@@ -285,18 +385,12 @@ int DataG1SecondOrderRowByRowPacking::unpack_double(double* values, size_t* len)
     return unpack_real<double>(values, len);
 }
 
-int DataG1SecondOrderRowByRowPacking::pack_double(const double* cval, size_t* len)
+int DataG1SecondOrderRowByRowPacking::pack_double(const double* /*cval*/, size_t* /*len*/)
 {
-    int err = 0;
-    grib_handle* gh = get_enclosing_handle();
-    char type[] = "grid_second_order";
-    size_t size = strlen(type);
-
-    err = grib_set_string(gh, "packingType", type, &size);
-    if (err)
-        return err;
-
-    return grib_set_double_array(gh, "values", cval, *len);
+    // The conversion to grid_second_order is done before the values are set (see preprocess_values_change).
+    // It cannot be done here: changing the packingType deletes this accessor and the ones calling it
+    grib_context_log(context_, GRIB_LOG_ERROR, "%s: %s: Not implemented", accessor_type().c_str(), __func__);
+    return GRIB_NOT_IMPLEMENTED;
 }
 
 }  // namespace eccodes::accessor

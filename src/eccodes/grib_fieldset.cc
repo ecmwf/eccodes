@@ -14,13 +14,10 @@
 #include "grib_api_internal.h"
 #include "ExceptionHandler.h"
 
+#include <algorithm>
+
 #define GRIB_START_ARRAY_SIZE 5000
 #define GRIB_ARRAY_INCREMENT  1000
-
-#define SWAP(a, b) \
-    temp = (a);    \
-    (a) = (b);     \
-    (b) = temp;
 
 #define GRIB_ORDER_BY_ASC  1
 #define GRIB_ORDER_BY_DESC -1
@@ -447,22 +444,14 @@ int grib_fieldset_apply_order_by(grib_fieldset* set, const char* order_by_string
     return eccodes::getErrorCode(result);
 }
 
-static int grib_fieldset_compare(grib_fieldset* set, const int* i, const int* j)
+// Compare the fields with numbers a and b (values of the order array) by the keys of order_by
+static int grib_fieldset_compare(const grib_fieldset* set, int a, int b)
 {
     int ret = 0;
-    double d = 0;
     int idkey = 0;
-    grib_order_by* ob = NULL;
-    int ii = 0, jj = 0;
-    int* order = NULL;
-
-    if (!set || !set->order_by)
-        return GRIB_INVALID_ARGUMENT;
-    ob = set->order_by;
-    order = set->order->el;
-
-    ii = *(set->filter->el + *(order + *i));
-    jj = *(set->filter->el + *(order + *j));
+    const grib_order_by* ob = set->order_by;
+    const int ii = set->filter->el[a];
+    const int jj = set->filter->el[b];
 
     while (ob) {
         idkey = ob->idkey;
@@ -472,26 +461,25 @@ static int grib_fieldset_compare(grib_fieldset* set, const int* i, const int* j)
                              set->columns[idkey].string_values[jj]);
                 break;
 
-            case GRIB_TYPE_DOUBLE:
-                d = set->columns[idkey].double_values[ii] -
-                    set->columns[idkey].double_values[jj];
-                if (d > 0)
-                    ret = 1;
-                else if (d == 0)
-                    ret = 0;
-                else
-                    ret = -1;
+            case GRIB_TYPE_DOUBLE: {
+                const double x = set->columns[idkey].double_values[ii];
+                const double y = set->columns[idkey].double_values[jj];
+                ret = (x > y) - (x < y);
                 break;
+            }
 
-            case GRIB_TYPE_LONG:
-                ret = set->columns[idkey].long_values[ii] -
-                      set->columns[idkey].long_values[jj];
+            case GRIB_TYPE_LONG: {
+                // The values come from the messages: their difference can overflow
+                const long x = set->columns[idkey].long_values[ii];
+                const long y = set->columns[idkey].long_values[jj];
+                ret = (x > y) - (x < y);
                 break;
+            }
             default:
-                return GRIB_INVALID_TYPE;
+                return 0;
         }
         if (ret != 0) {
-            ret *= ob->mode;
+            ret = ret > 0 ? ob->mode : -ob->mode;
             break;
         }
         ob = ob->next;
@@ -500,37 +488,16 @@ static int grib_fieldset_compare(grib_fieldset* set, const int* i, const int* j)
     return ret;
 }
 
+// Sort the fields by the keys of order_by. Fields with equal keys keep their order.
+// A merge sort takes O(n log n) time and no recursion whatever the keys are: a quicksort
+// with equal keys (e.g. a file of messages for the same step) took quadratic time and deep recursion
 static void grib_fieldset_sort(grib_fieldset* set, int theStart, int theEnd)
 {
-    double temp;
-    int l = 0, r = 0;
-    if (theEnd > theStart) {
-        l = theStart + 1;
-        r = theEnd;
-        while (l < r) {
-            if (grib_fieldset_compare(set, &l, &theStart) <= 0) {
-                l++;
-            }
-            else if (grib_fieldset_compare(set, &r, &theStart) >= 0) {
-                r--;
-            }
-            else {
-                SWAP(set->order->el[l], set->order->el[r])
-            }
-        }
-
-        if (grib_fieldset_compare(set, &l, &theStart) < 0) {
-            SWAP(set->order->el[l], set->order->el[theStart])
-            l--;
-        }
-        else {
-            l--;
-            SWAP(set->order->el[l], set->order->el[theStart])
-        }
-
-        grib_fieldset_sort(set, theStart, l);
-        grib_fieldset_sort(set, r, theEnd);
-    }
+    if (!set || !set->order_by || theEnd <= theStart)
+        return;
+    int* first = set->order->el + theStart;
+    int* last = set->order->el + theEnd + 1;
+    std::stable_sort(first, last, [set](int a, int b) { return grib_fieldset_compare(set, a, b) < 0; });
 }
 
 void grib_fieldset_delete_order_by_(grib_context* c, grib_order_by* order_by)
@@ -699,6 +666,18 @@ static int grib_fieldset_add_(grib_fieldset* set, const char* filename)
             set->filter->el[set->size] = set->size;
             set->order->el[set->size] = set->size;
             set->size = set->columns[0].size;
+        }
+        else {
+            /* The message is not added to the fieldset: discard the values just
+             * appended to the columns so they stay aligned with the fields */
+            for (i = 0; i < set->columns_size; i++) {
+                grib_column* column = &set->columns[i];
+                if (column->size > set->size) {
+                    column->size--;
+                    if (column->type == GRIB_TYPE_STRING)
+                        grib_context_free(c, column->string_values[column->size]);
+                }
+            }
         }
         grib_handle_delete(h);
     }
