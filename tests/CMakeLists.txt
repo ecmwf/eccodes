@@ -278,6 +278,7 @@ if( HAVE_BUILD_TOOLS )
         grib_reference_value_not_finite
         grib_bitmap_truncated
         grib2_section_length_corrupt
+        grib2_section_number_invalid
         grib_paramtypeConcept
         grib_element
         grib_change_packing
