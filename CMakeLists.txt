@@ -180,8 +180,8 @@ ecbuild_add_option( FEATURE AEC
     DEFAULT ON
     CONDITION libaec_FOUND )
 
-# CCSDS: SpAec (packages/spaec) is always built. Without AEC it is the only implementation;
-# with AEC libaec is the default and ECCODES_USE_SPAEC=1 selects SpAec at runtime.
+# CCSDS: ecpack_ccsds (packages/ecpack_ccsds) is always built. Without AEC it is the only implementation;
+# with AEC libaec is the default and ECCODES_USE_ECPACK_CCSDS=1 selects ecpack_ccsds at runtime.
 # Simple packing: the legacy code and the ecpack_simple library (packages/ecpack_simple) are
 # both built. The legacy code is the default; ECCODES_USE_ECPACK_SIMPLE=1 selects the library.
 # Spectral complex packing: the legacy code and the spectral_complex library
@@ -488,9 +488,9 @@ include_directories(
 add_subdirectory( definitions ) # must be before memfs
 add_subdirectory( memfs )
 # Standalone libraries, also buildable and installable on their own (see packages/*/CMakeLists.txt)
-set( SPAEC_BUILD_TESTS ${ENABLE_TESTS} )
-set( SPAEC_INSTALL OFF )
-add_subdirectory( packages/spaec )
+set( ECPACK_CCSDS_BUILD_TESTS ${ENABLE_TESTS} )
+set( ECPACK_CCSDS_INSTALL OFF )
+add_subdirectory( packages/ecpack_ccsds )
 set( ECPACK_SIMPLE_BUILD_TESTS ${ENABLE_TESTS} )
 set( ECPACK_SIMPLE_INSTALL OFF )
 add_subdirectory( packages/ecpack_simple )

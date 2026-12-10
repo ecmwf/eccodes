@@ -49,7 +49,7 @@ private:
 
     // The implementations (DataCcsdsPacking.cc selects one):
     // - DataCcsdsPackingLegacy.cc: packing parameters as in legacy ecCodes, coding with libaec
-    // - DataCcsdsPackingNew.cc: packing parameters with the ecpack_simple library, coding with SpAec
+    // - DataCcsdsPackingNew.cc: packing parameters with the ecpack_simple library, coding with ecpack_ccsds
     int pack_double_legacy(const double* val, size_t* len);
     template <typename T>
     int pack_new(const T* val, size_t* len);  // floats: not converted (the codes of the converted doubles)

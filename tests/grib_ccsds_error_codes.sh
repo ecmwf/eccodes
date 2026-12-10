@@ -10,7 +10,7 @@
 
 . ./include.ctest.sh
 
-# CCSDS packing that fails reports the error of the legacy code also with ECCODES_USE_SPAEC=1 (and
+# CCSDS packing that fails reports the error of the legacy code also with ECCODES_USE_ECPACK_CCSDS=1 (and
 # without libaec): too many bits per value, and a range too small for any binary scale factor
 
 label="grib_ccsds_error_codes_test"
@@ -22,9 +22,9 @@ tempErr=temp.$label.err
 check_error()
 {
     expected=$1
-    for spaec in 0 1; do
+    for ecpack_ccsds in 0 1; do
         set +e
-        ECCODES_USE_SPAEC=$spaec ${tools_dir}/grib_filter -o $temp $tempFilter $sample 2> $tempErr
+        ECCODES_USE_ECPACK_CCSDS=$ecpack_ccsds ${tools_dir}/grib_filter -o $temp $tempFilter $sample 2> $tempErr
         status=$?
         set -e
         [ $status -ne 0 ]

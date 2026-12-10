@@ -11,6 +11,6 @@
 . ./include.ctest.sh
 
 # Packing values whose reference value does not fit into an IEEE float must fail, not abort.
-# Run with the default implementations and with SpAec / the new simple packing.
+# Run with the default implementations and with ecpack_ccsds / the new simple packing.
 ${test_dir}/grib_pack_extreme_values
-ECCODES_USE_SPAEC=1 ECCODES_USE_ECPACK_SIMPLE=1 ${test_dir}/grib_pack_extreme_values
+ECCODES_USE_ECPACK_CCSDS=1 ECCODES_USE_ECPACK_SIMPLE=1 ${test_dir}/grib_pack_extreme_values

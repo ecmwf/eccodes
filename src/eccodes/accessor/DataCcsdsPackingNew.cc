@@ -9,17 +9,17 @@
  */
 
 // The new implementation of the CCSDS packing: the packing parameters are computed with the
-// ecpack_simple library (packages/ecpack_simple) and the data are coded with SpAec
-// (packages/spaec). The parameters and the coded data are the same as those of the legacy
+// ecpack_simple library (packages/ecpack_simple) and the data are coded with ecpack_ccsds
+// (packages/ecpack_ccsds). The parameters and the coded data are the same as those of the legacy
 // implementation (DataCcsdsPackingLegacy.cc), with one intended exception: with 31 or more bits
 // per value and optimizeScaleFactor=1, legacy grib_optimize_decimal_factor stores the largest
 // coded value in an int, which overflows (from 32 bits on always), so legacy falls back to the
 // parameters of optimizeScaleFactor=0; BinDecOptimizer uses long and optimises (see
 // BinDecOptimizer.h).
-// The selection: ECCODES_USE_SPAEC=1 (see DataCcsdsPacking.cc); ECCODES_USE_ECPACK_SIMPLE is not needed.
-// ECCODES_SPAEC_SELECTOR: the split-sample selector of the encoder. search (the default, also when
+// The selection: ECCODES_USE_ECPACK_CCSDS=1 (see DataCcsdsPacking.cc); ECCODES_USE_ECPACK_SIMPLE is not needed.
+// ECCODES_ECPACK_CCSDS_SELECTOR: the split-sample selector of the encoder. search (the default, also when
 // unset or empty): the k of minimum size, the data of libaec; estimate: k from the sum of the block
-// (faster, a few bytes more; spaec::SplitSelector). Another value: encoding fails
+// (faster, a few bytes more; ecpack::ccsds::SplitSelector). Another value: encoding fails
 // (GRIB_INVALID_ARGUMENT), decoding is not affected. Read once per process.
 
 #include "DataCcsdsPacking.h"
@@ -30,7 +30,7 @@
 #include <string>
 
 #include "ecpack/simple.h"
-#include "spaec/spaec.h"
+#include "ecpack/ccsds.h"
 
 namespace eccodes::accessor
 {
@@ -43,43 +43,43 @@ constexpr long maxBitsPerValue = 32;
 // Values of AEC_DATA_PREPROCESS and AEC_RESTRICTED in libaec.h
 constexpr long aecPreprocessFlag = 8, aecRestrictedFlag = 16;
 
-// The options of SpAec for the CCSDS keys. The code options are applied like libaec does: the
+// The options of ecpack_ccsds for the CCSDS keys. The code options are applied like libaec does: the
 // restricted set for 1 to 4 bits per value, an error for 5 to 8 bits, the basic set for more bits.
 // Without AEC_DATA_PREPROCESS the samples are coded without preprocessor.
-spaec::Options spaec_options(long flags, long bits_per_value, long block_size, long rsi)
+ecpack::ccsds::Options ecpack_ccsds_options(long flags, long bits_per_value, long block_size, long rsi)
 {
-    spaec::Options options;
+    ecpack::ccsds::Options options;
     options.bitsPerSample = static_cast<unsigned>(bits_per_value);
     options.blockSize = static_cast<unsigned>(block_size);
     options.referenceInterval = static_cast<unsigned>(rsi);
-    options.codeOptions = (flags & aecRestrictedFlag) ? spaec::CodeOptions::Restricted : spaec::CodeOptions::Basic;
-    options.preprocessor = (flags & aecPreprocessFlag) ? spaec::Preprocessor::UnitDelay : spaec::Preprocessor::None;
+    options.codeOptions = (flags & aecRestrictedFlag) ? ecpack::ccsds::CodeOptions::Restricted : ecpack::ccsds::CodeOptions::Basic;
+    options.preprocessor = (flags & aecPreprocessFlag) ? ecpack::ccsds::Preprocessor::UnitDelay : ecpack::ccsds::Preprocessor::None;
     return options;
 }
 
-// ECCODES_SPAEC_SELECTOR (see above): valid = false for an unknown value
+// ECCODES_ECPACK_CCSDS_SELECTOR (see above): valid = false for an unknown value
 struct SelectorSetting
 {
     bool valid;
-    spaec::SplitSelector selector;
+    ecpack::ccsds::SplitSelector selector;
     std::string value;
 };
 
 const SelectorSetting& selector_setting()
 {
     static const SelectorSetting setting = [] {
-        const char* env = getenv("ECCODES_SPAEC_SELECTOR");
+        const char* env = getenv("ECCODES_ECPACK_CCSDS_SELECTOR");
         const std::string value = env ? env : "";
         if (value.empty() || value == "search")
-            return SelectorSetting{ true, spaec::SplitSelector::Search, value };
+            return SelectorSetting{ true, ecpack::ccsds::SplitSelector::Search, value };
         if (value == "estimate")
-            return SelectorSetting{ true, spaec::SplitSelector::Estimate, value };
-        return SelectorSetting{ false, spaec::SplitSelector::Search, value };
+            return SelectorSetting{ true, ecpack::ccsds::SplitSelector::Estimate, value };
+        return SelectorSetting{ false, ecpack::ccsds::SplitSelector::Search, value };
     }();
     return setting;
 }
 
-void print_spaec_info(const char* func, long flags, long bits_per_value, long block_size, long rsi)
+void print_ecpack_ccsds_info(const char* func, long flags, long bits_per_value, long block_size, long rsi)
 {
     fprintf(stderr, "ECCODES DEBUG CCSDS %s aec_stream.flags=%ld\n", func, flags);
     fprintf(stderr, "ECCODES DEBUG CCSDS %s aec_stream.bits_per_sample=%ld\n", func, bits_per_value);
@@ -106,7 +106,7 @@ int DataCcsdsPacking::pack_new(const T* val, size_t* len)
 
     const SelectorSetting& selector = selector_setting();
     if (!selector.valid) {
-        grib_context_log(context_, GRIB_LOG_ERROR, "%s %s: invalid value '%s' of ECCODES_SPAEC_SELECTOR (search or estimate)",
+        grib_context_log(context_, GRIB_LOG_ERROR, "%s %s: invalid value '%s' of ECCODES_ECPACK_CCSDS_SELECTOR (search or estimate)",
                          accessor_type().c_str(), __func__, selector.value.c_str());
         return GRIB_INVALID_ARGUMENT;
     }
@@ -221,27 +221,27 @@ int DataCcsdsPacking::pack_new(const T* val, size_t* len)
         return GRIB_INVALID_BPV;
     }
 
-    grib_context_log(context_, GRIB_LOG_DEBUG, "%s pack_double: packing %s, %zu values (SpAec)", accessor_type().c_str(), name_, n_vals);
+    grib_context_log(context_, GRIB_LOG_DEBUG, "%s pack_double: packing %s, %zu values (ecpack_ccsds)", accessor_type().c_str(), name_, n_vals);
     if (hand->context->debug)
-        print_spaec_info("pack_double", ccsds_flags, bits_per_value, ccsds_block_size, ccsds_rsi);
+        print_ecpack_ccsds_info("pack_double", ccsds_flags, bits_per_value, ccsds_block_size, ccsds_rsi);
 
     unsigned char* buf = nullptr;
     size_t buflen = 0;
     try {
-        spaec::Options options = spaec_options(ccsds_flags, bits_per_value, ccsds_block_size, ccsds_rsi);
+        ecpack::ccsds::Options options = ecpack_ccsds_options(ccsds_flags, bits_per_value, ccsds_block_size, ccsds_rsi);
         options.splitSelector = selector.selector;
-        const spaec::Scaling sampleScaling{ reference_value, static_cast<int>(binary_scale_factor), static_cast<int>(decimal_scale_factor) };
+        const ecpack::ccsds::Scaling sampleScaling{ reference_value, static_cast<int>(binary_scale_factor), static_cast<int>(decimal_scale_factor) };
 
         // Worst-case output buffer
-        buflen = spaec::maxCompressedSize(n_vals, options);
+        buflen = ecpack::ccsds::maxCompressedSize(n_vals, options);
         buf = (unsigned char*)grib_context_buffer_malloc(context_, buflen);
         if (!buf) {
             return GRIB_OUT_OF_MEMORY;
         }
-        buflen = spaec::compress(val, n_vals, sampleScaling, options, buf, buflen);
+        buflen = ecpack::ccsds::compress(val, n_vals, sampleScaling, options, buf, buflen);
     }
     catch (const std::exception& e) {
-        grib_context_log(context_, GRIB_LOG_ERROR, "%s %s: SpAec encode error: %s",
+        grib_context_log(context_, GRIB_LOG_ERROR, "%s %s: ecpack_ccsds encode error: %s",
                          accessor_type().c_str(), __func__, e.what());
         grib_context_buffer_free(context_, buf);
         return GRIB_ENCODING_ERROR;
@@ -326,17 +326,17 @@ int DataCcsdsPacking::unpack_new(T* val, size_t* len)
         return GRIB_SUCCESS;
     }
 
-    grib_context_log(context_, GRIB_LOG_DEBUG, "%s unpack: unpacking %s, %zu values (SpAec)", accessor_type().c_str(), name_, n_vals);
+    grib_context_log(context_, GRIB_LOG_DEBUG, "%s unpack: unpacking %s, %zu values (ecpack_ccsds)", accessor_type().c_str(), name_, n_vals);
     if (hand->context->debug)
-        print_spaec_info("unpack_*", ccsds_flags, bits_per_value, ccsds_block_size, ccsds_rsi);
+        print_ecpack_ccsds_info("unpack_*", ccsds_flags, bits_per_value, ccsds_block_size, ccsds_rsi);
 
     try {
-        const spaec::Options options = spaec_options(ccsds_flags, bits_per_value, ccsds_block_size, ccsds_rsi);
-        const spaec::Scaling sampleScaling{ reference_value, static_cast<int>(binary_scale_factor), static_cast<int>(decimal_scale_factor) };
-        spaec::decompress(buf, buflen, sampleScaling, options, val, n_vals);
+        const ecpack::ccsds::Options options = ecpack_ccsds_options(ccsds_flags, bits_per_value, ccsds_block_size, ccsds_rsi);
+        const ecpack::ccsds::Scaling sampleScaling{ reference_value, static_cast<int>(binary_scale_factor), static_cast<int>(decimal_scale_factor) };
+        ecpack::ccsds::decompress(buf, buflen, sampleScaling, options, val, n_vals);
     }
     catch (const std::exception& e) {
-        grib_context_log(context_, GRIB_LOG_ERROR, "%s %s: SpAec decode error: %s",
+        grib_context_log(context_, GRIB_LOG_ERROR, "%s %s: ecpack_ccsds decode error: %s",
                          accessor_type().c_str(), __func__, e.what());
         return GRIB_DECODING_ERROR;
     }

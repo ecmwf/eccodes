@@ -10,7 +10,7 @@
 
 . ./include.ctest.sh
 
-# CCSDS data with options SpAec does not implement (here: no preprocessing) must be decoded
+# CCSDS data with options ecpack_ccsds does not implement (here: no preprocessing) must be decoded
 # like libaec does, not silently decoded with the wrong options
 
 label="grib_ccsds_flags_test"
@@ -22,8 +22,8 @@ ${tools_dir}/grib_set -r -s ccsdsFlags=6 $infile $tempGrib
 [ $(${tools_dir}/grib_get -p ccsdsFlags $tempGrib) = 6 ]
 
 expected=$(${tools_dir}/grib_get -F%.6g -p max,min,avg $tempGrib)
-result=$(ECCODES_USE_SPAEC=1 ${tools_dir}/grib_get -F%.6g -p max,min,avg $tempGrib)
-echo "libaec: $expected, SpAec selected: $result"
+result=$(ECCODES_USE_ECPACK_CCSDS=1 ${tools_dir}/grib_get -F%.6g -p max,min,avg $tempGrib)
+echo "libaec: $expected, ecpack_ccsds selected: $result"
 [ "$result" = "$expected" ]
 
 rm -f $tempGrib

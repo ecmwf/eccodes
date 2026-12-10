@@ -489,18 +489,18 @@ ecbuild_add_library(
         $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/src>
 )
 
-# SpAec, ecpack_simple and spectral_complex headers: only their include directories, not the usage requirements of
+# ecpack_ccsds, ecpack_simple and spectral_complex headers: only their include directories, not the usage requirements of
 # the targets (-ffp-contract=off would apply to the whole library); the accessors that use them get
 # the project flags below
 target_include_directories(eccodes PRIVATE
-    $<TARGET_PROPERTY:spaec,INTERFACE_INCLUDE_DIRECTORIES>
+    $<TARGET_PROPERTY:ecpack_ccsds,INTERFACE_INCLUDE_DIRECTORIES>
     $<TARGET_PROPERTY:ecpack_simple_headers,INTERFACE_INCLUDE_DIRECTORIES>
     $<TARGET_PROPERTY:spectral_complex_headers,INTERFACE_INCLUDE_DIRECTORIES>)
 
-# CCSDS: optimise the new implementation, which instantiates the header-only SpAec coder and
+# CCSDS: optimise the new implementation, which instantiates the header-only ecpack_ccsds coder and
 # ecpack_simple optimisers
 set_source_files_properties(accessor/DataCcsdsPackingNew.cc PROPERTIES
-    COMPILE_OPTIONS "${SPAEC_OPT_FLAGS}"
+    COMPILE_OPTIONS "${ECPACK_CCSDS_OPT_FLAGS}"
     COMPILE_DEFINITIONS "NDEBUG")
 
 # Simple packing: embed the compiled sources of packages/ecpack_simple (works for static and
@@ -516,14 +516,14 @@ set_source_files_properties(accessor/DataComplexPackingNew.cc PROPERTIES COMPILE
 
 # The legacy CCSDS decoder must decode the same bits as the new one, but it does the scaling
 # arithmetic of the decoder itself. It gets the floating-point options that this compiler needs for
-# correct results (SPAEC_FP_SAFETY_FLAGS, packages/spaec/cmake/spaecFloatingPoint.cmake: e.g.
+# correct results (ECPACK_CCSDS_FP_SAFETY_FLAGS, packages/ecpack_ccsds/cmake/ecpack_ccsdsFloatingPoint.cmake: e.g.
 # -fno-fast-math for icx/icpx, whose default floating-point model changes the decoded values), not
 # the optimisation flags of the new implementation
-if( SPAEC_FP_SAFETY_FLAGS )
+if( ECPACK_CCSDS_FP_SAFETY_FLAGS )
     get_source_file_property( ECCODES_LEGACY_CCSDS_OPTIONS accessor/DataCcsdsPackingLegacy.cc COMPILE_OPTIONS )
     if( ECCODES_LEGACY_CCSDS_OPTIONS STREQUAL "NOTFOUND" )
         set( ECCODES_LEGACY_CCSDS_OPTIONS "" )
     endif()
     set_source_files_properties(accessor/DataCcsdsPackingLegacy.cc PROPERTIES
-        COMPILE_OPTIONS "${ECCODES_LEGACY_CCSDS_OPTIONS};${SPAEC_FP_SAFETY_FLAGS}")
+        COMPILE_OPTIONS "${ECCODES_LEGACY_CCSDS_OPTIONS};${ECPACK_CCSDS_FP_SAFETY_FLAGS}")
 endif()

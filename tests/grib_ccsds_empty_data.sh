@@ -14,7 +14,7 @@ label="grib_ccsds_empty_data_test"
 tempText=temp.$label.txt
 
 # A CCSDS message with an empty data section (bitsPerValue > 0, section 7 has no data) decodes
-# as a constant field of the reference value with libaec: SpAec must decode it the same way
+# as a constant field of the reference value with libaec: ecpack_ccsds must decode it the same way
 input=${data_dir}/lcgcr/regular_ll_sttd.grib2
 [ "$( ${tools_dir}/grib_get -p section7Length $input )" -eq 5 ]
 
@@ -22,7 +22,7 @@ ${tools_dir}/grib_get -p min,max,average $input > $tempText
 grep -q "^273 273 273$" $tempText
 
 if [ $HAVE_AEC -eq 1 ]; then
-    ECCODES_USE_SPAEC=1 ${tools_dir}/grib_get -p min,max,average $input > $tempText
+    ECCODES_USE_ECPACK_CCSDS=1 ${tools_dir}/grib_get -p min,max,average $input > $tempText
     grep -q "^273 273 273$" $tempText
 fi
 

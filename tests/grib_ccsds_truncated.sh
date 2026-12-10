@@ -10,9 +10,9 @@
 
 . ./include.ctest.sh
 
-# Decoding a truncated CCSDS data section must fail, with libaec and with SpAec
-# (without AEC the default is SpAec)
+# Decoding a truncated CCSDS data section must fail, with libaec and with ecpack_ccsds
+# (without AEC the default is ecpack_ccsds)
 ${test_dir}/grib_ccsds_truncated
 if [ $HAVE_AEC -eq 1 ]; then
-    ECCODES_USE_SPAEC=1 ${test_dir}/grib_ccsds_truncated
+    ECCODES_USE_ECPACK_CCSDS=1 ${test_dir}/grib_ccsds_truncated
 fi
