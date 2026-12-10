@@ -40,7 +40,10 @@ endif()
 option(SPECTRAL_COMPLEX_BUILD_TESTS "Build the spectral_complex tests" ${SPECTRAL_COMPLEX_DEFAULT_TESTS})
 option(SPECTRAL_COMPLEX_BUILD_BENCHMARKS "Build the spectral_complex benchmarks (benchmarks/)" OFF)
 option(SPECTRAL_COMPLEX_INSTALL "Install the spectral_complex library, headers and CMake package" ${SPECTRAL_COMPLEX_TOP_LEVEL})
-option(SPECTRAL_COMPLEX_NATIVE_ARCH "Optimise for the host CPU (-march=native): faster, but not portable" ON)
+# Off by default: the code then runs on every CPU of the architecture. With -march=native the
+# binaries run only on CPUs like the build machine: not for packages, nor with a compiler cache
+# shared between machines (sccache, ccache), which returns the objects of another CPU
+option(SPECTRAL_COMPLEX_NATIVE_ARCH "Optimise for the host CPU (-march=native): faster, but the binaries run only on CPUs like the build machine" OFF)
 
 # libFuzzer + ASan + UBSan instrumentation for the fuzzers and the library code they exercise
 if(SPECTRAL_COMPLEX_BUILD_FUZZERS)

@@ -12,7 +12,7 @@ floats (8 or 4 bytes per value). "legacy copy" is the frozen copy of the legacy 
 [`tests/legacy_reference.h`](../tests/legacy_reference.h) (one run; it codes bit by bit like legacy ecCodes).
 
 - Hardware: AMD Ryzen Threadripper PRO 5995WX (Zen 3, AVX2), pinned to one core.
-- Compiler: GCC 16.2.1, Release build with the project flags (`-O3 -march=native`, `-ffp-contract=off`).
+- Compiler: GCC 16.2.1, Release build with `SPECTRAL_COMPLEX_NATIVE_ARCH=ON` (`-O3 -march=native`, `-ffp-contract=off`).
 
 | Operation | Truncation | Bits per value | MiB/s | Mvalues/s |
 |:---|:---|---:|---:|---:|
