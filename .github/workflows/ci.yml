@@ -88,11 +88,14 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       pull-requests: read
+      statuses: write
     outputs:
       run: ${{ steps.gate.outputs.run }}
     steps:
       - id: gate
         uses: ecmwf/ci-infrastructure/actions/hpc-gate@main
+        with:
+          enabled: ${{ vars.HPC_CI_ENABLED }}
 
   download-test-data:
     needs: ci-approval
