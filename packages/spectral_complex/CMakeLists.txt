@@ -3,7 +3,7 @@
 
 # spectral_complex: GRIB spectral complex packing (spherical harmonics coefficients: an unpacked
 # sub-truncation and simple packing of the other coefficients, scaled with a laplacian operator).
-# It uses simple_packing (packages/simple_packing) for the simple packing of the scaled coefficients.
+# It uses ecpack_simple (packages/ecpack_simple) for the simple packing of the scaled coefficients.
 #
 # Can be built and installed standalone:
 #   cmake -S packages/spectral_complex -B build && cmake --build build && (cd build && ctest)
@@ -66,22 +66,22 @@ endif()
 
 include(GNUInstallDirs)
 
-# --- simple_packing: the simple packing of the scaled coefficients ---
-# In ecCodes the target already exists (packages/simple_packing is added first). Standalone: an
-# installed simple_packing, else the copy next to this project (installed with this project if
+# --- ecpack_simple: the simple packing of the scaled coefficients ---
+# In ecCodes the target already exists (packages/ecpack_simple is added first). Standalone: an
+# installed ecpack_simple, else the copy next to this project (installed with this project if
 # SPECTRAL_COMPLEX_INSTALL is on).
-set(SPECTRAL_COMPLEX_BUNDLED_SIMPLE_PACKING OFF)
-if(NOT TARGET simple_packing::simple_packing)
-  find_package(simple_packing 0.0 QUIET)
-  if(NOT simple_packing_FOUND)
-    if(NOT EXISTS ${PROJECT_SOURCE_DIR}/../simple_packing/CMakeLists.txt)
-      message(FATAL_ERROR "spectral_complex needs simple_packing: install it or build next to packages/simple_packing")
+set(SPECTRAL_COMPLEX_BUNDLED_ECPACK_SIMPLE OFF)
+if(NOT TARGET ecpack::simple)
+  find_package(ecpack_simple 0.0 QUIET)
+  if(NOT ecpack_simple_FOUND)
+    if(NOT EXISTS ${PROJECT_SOURCE_DIR}/../ecpack_simple/CMakeLists.txt)
+      message(FATAL_ERROR "spectral_complex needs ecpack_simple: install it or build next to packages/ecpack_simple")
     endif()
-    set(SIMPLE_PACKING_BUILD_TESTS OFF)
-    set(SIMPLE_PACKING_INSTALL ${SPECTRAL_COMPLEX_INSTALL})
-    set(SIMPLE_PACKING_NATIVE_ARCH ${SPECTRAL_COMPLEX_NATIVE_ARCH})
-    add_subdirectory(${PROJECT_SOURCE_DIR}/../simple_packing ${PROJECT_BINARY_DIR}/simple_packing)
-    set(SPECTRAL_COMPLEX_BUNDLED_SIMPLE_PACKING ON)
+    set(ECPACK_SIMPLE_BUILD_TESTS OFF)
+    set(ECPACK_SIMPLE_INSTALL ${SPECTRAL_COMPLEX_INSTALL})
+    set(ECPACK_SIMPLE_NATIVE_ARCH ${SPECTRAL_COMPLEX_NATIVE_ARCH})
+    add_subdirectory(${PROJECT_SOURCE_DIR}/../ecpack_simple ${PROJECT_BINARY_DIR}/ecpack_simple)
+    set(SPECTRAL_COMPLEX_BUNDLED_ECPACK_SIMPLE ON)
   endif()
 endif()
 
@@ -120,7 +120,7 @@ target_include_directories(spectral_complex_headers INTERFACE
   $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/include>
   $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>)
 target_compile_features(spectral_complex_headers INTERFACE cxx_std_17)
-target_link_libraries(spectral_complex_headers INTERFACE simple_packing::headers)
+target_link_libraries(spectral_complex_headers INTERFACE ecpack::simple_headers)
 # Users get the results of the project's own builds: the floating-point options that this compiler
 # needs for correct results (SPECTRAL_COMPLEX_FP_SAFETY_FLAGS; the header code is compiled with the
 # user's flags). Not -fno-trapping-math, which only affects the speed.
@@ -150,7 +150,7 @@ endif()
 
 add_library(spectral_complex STATIC $<TARGET_OBJECTS:spectral_complex_objects>)
 add_library(spectral_complex::spectral_complex ALIAS spectral_complex)
-target_link_libraries(spectral_complex PUBLIC spectral_complex_headers simple_packing::simple_packing)
+target_link_libraries(spectral_complex PUBLIC spectral_complex_headers ecpack::simple)
 
 # --- The frozen copy of legacy ecCodes (tests/legacy_reference.cc), the reference of the tests, fuzzers
 # and benchmarks: compiled with fixed floating-point options, independent of the SPECTRAL_COMPLEX_* options
@@ -166,7 +166,7 @@ if(SPECTRAL_COMPLEX_BUILD_TESTS OR SPECTRAL_COMPLEX_BUILD_FUZZERS OR SPECTRAL_CO
     endif()
   endforeach()
   add_library(spectral_complex_legacy_reference OBJECT tests/legacy_reference.cc)
-  target_link_libraries(spectral_complex_legacy_reference PUBLIC simple_packing::headers)
+  target_link_libraries(spectral_complex_legacy_reference PUBLIC ecpack::simple_headers)
   target_include_directories(spectral_complex_legacy_reference PUBLIC ${PROJECT_SOURCE_DIR}/tests)
   target_compile_options(spectral_complex_legacy_reference PRIVATE -O2 ${SPECTRAL_COMPLEX_REFERENCE_FLAGS})
   if(SPECTRAL_COMPLEX_BUILD_FUZZERS)

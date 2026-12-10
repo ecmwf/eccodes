@@ -12,4 +12,4 @@
 
 # Simple packing: all values and single values decode alike, with the legacy and the new simple packing
 ${test_dir}/grib_simple_element
-ECCODES_USE_SP=1 ${test_dir}/grib_simple_element
+ECCODES_USE_ECPACK_SIMPLE=1 ${test_dir}/grib_simple_element

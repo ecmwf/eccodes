@@ -10,7 +10,7 @@
 
 /*
  * Description: simple packing, decoding of all values and of single values must agree, also with the
- *              new simple packing (ECCODES_USE_SP=1):
+ *              new simple packing (ECCODES_USE_ECPACK_SIMPLE=1):
  *              - for every bitsPerValue 1..63 the values must be decoded within one quantisation step
  *                of the packed values (59, 61, 62 and 63 bits lost the high bits of the values), and
  *                codes_get_double_element(s) must give exactly the values of codes_get_double_array

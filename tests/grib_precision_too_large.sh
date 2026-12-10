@@ -13,4 +13,4 @@
 # A precision that cannot be coded must not silently become a constant field.
 # Run with the legacy and the new simple packing.
 ${test_dir}/grib_precision_too_large
-ECCODES_USE_SP=1 ${test_dir}/grib_precision_too_large
+ECCODES_USE_ECPACK_SIMPLE=1 ${test_dir}/grib_precision_too_large

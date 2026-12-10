@@ -11,7 +11,7 @@
 /*
  * Description: setting the values of the first field of a multi-field GRIB2 message (opened
  *              without multi-field support) succeeds and repacks the values, with the legacy and
- *              the new simple packing (ECCODES_USE_SP=1). The new simple packing returned the
+ *              the new simple packing (ECCODES_USE_ECPACK_SIMPLE=1). The new simple packing returned the
  *              error of updating the message (GRIB_DECODING_ERROR), which the legacy code ignores.
  */
 #include <math.h>

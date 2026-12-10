@@ -12,4 +12,4 @@
 
 # A repack that fails leaves the message unchanged, with the legacy and the new simple packing
 ${test_dir}/grib_repack_failure
-ECCODES_USE_SP=1 ${test_dir}/grib_repack_failure
+ECCODES_USE_ECPACK_SIMPLE=1 ${test_dir}/grib_repack_failure

@@ -12,10 +12,10 @@ Runs tests/benchmarks/packing_api (built in <build>/tests) with the implementati
 
   CCSDS:          legacy (ECCODES_USE_SPAEC=0, libaec), new with ECCODES_SPAEC_SELECTOR=search
                   and with =estimate (ECCODES_USE_SPAEC=1)
-  simple packing: legacy (ECCODES_USE_SP=0), new (ECCODES_USE_SP=1)
+  simple packing: legacy (ECCODES_USE_ECPACK_SIMPLE=0), new (ECCODES_USE_ECPACK_SIMPLE=1)
   spectral complex packing: legacy (ECCODES_USE_SC=0), new (ECCODES_USE_SC=1)
 
-and prints the tables of the READMEs of packages/spaec, packages/simple_packing and
+and prints the tables of the READMEs of packages/spaec, packages/ecpack_simple and
 packages/spectral_complex (MiB/s of the array passed to ecCodes, millions of values per second,
 speed-up against legacy). It also checks that legacy and new write byte-identical messages (search
 for CCSDS).
@@ -119,10 +119,10 @@ def main():
             if not args.simple
             else {
                 "legacy": run(
-                    args.program, args.simple, out("sp_legacy"), {"ECCODES_USE_SP": "0"}
+                    args.program, args.simple, out("sp_legacy"), {"ECCODES_USE_ECPACK_SIMPLE": "0"}
                 ),
                 "new": run(
-                    args.program, args.simple, out("sp_new"), {"ECCODES_USE_SP": "1"}
+                    args.program, args.simple, out("sp_new"), {"ECCODES_USE_ECPACK_SIMPLE": "1"}
                 ),
             }
         )

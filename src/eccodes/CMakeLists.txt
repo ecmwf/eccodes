@@ -489,25 +489,25 @@ ecbuild_add_library(
         $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/src>
 )
 
-# SpAec, simple_packing and spectral_complex headers: only their include directories, not the usage requirements of
+# SpAec, ecpack_simple and spectral_complex headers: only their include directories, not the usage requirements of
 # the targets (-ffp-contract=off would apply to the whole library); the accessors that use them get
 # the project flags below
 target_include_directories(eccodes PRIVATE
     $<TARGET_PROPERTY:spaec,INTERFACE_INCLUDE_DIRECTORIES>
-    $<TARGET_PROPERTY:simple_packing_headers,INTERFACE_INCLUDE_DIRECTORIES>
+    $<TARGET_PROPERTY:ecpack_simple_headers,INTERFACE_INCLUDE_DIRECTORIES>
     $<TARGET_PROPERTY:spectral_complex_headers,INTERFACE_INCLUDE_DIRECTORIES>)
 
 # CCSDS: optimise the new implementation, which instantiates the header-only SpAec coder and
-# simple_packing optimisers
+# ecpack_simple optimisers
 set_source_files_properties(accessor/DataCcsdsPackingNew.cc PROPERTIES
     COMPILE_OPTIONS "${SPAEC_OPT_FLAGS}"
     COMPILE_DEFINITIONS "NDEBUG")
 
-# Simple packing: embed the compiled sources of packages/simple_packing (works for static and
+# Simple packing: embed the compiled sources of packages/ecpack_simple (works for static and
 # shared libraries) and optimise the accessors that use its packing loops
-target_sources(eccodes PRIVATE $<TARGET_OBJECTS:simple_packing_objects>)
+target_sources(eccodes PRIVATE $<TARGET_OBJECTS:ecpack_simple_objects>)
 set_source_files_properties(accessor/DataSimplePacking.cc accessor/DataG1SimplePacking.cc accessor/DataG2SimplePacking.cc
-    PROPERTIES COMPILE_OPTIONS "${SIMPLE_PACKING_OPT_FLAGS}")
+    PROPERTIES COMPILE_OPTIONS "${ECPACK_SIMPLE_OPT_FLAGS}")
 
 # Spectral complex packing: embed the compiled sources of packages/spectral_complex and optimise
 # the accessor code that uses the library (the legacy code in DataComplexPacking.cc is unchanged)

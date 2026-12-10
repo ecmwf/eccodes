@@ -13,4 +13,4 @@
 # Setting the values of a field of a multi-field message succeeds, with the legacy and the new
 # simple packing
 ${test_dir}/grib_simple_packing_multi_field ${data_dir}/multi_created.grib2
-ECCODES_USE_SP=1 ${test_dir}/grib_simple_packing_multi_field ${data_dir}/multi_created.grib2
+ECCODES_USE_ECPACK_SIMPLE=1 ${test_dir}/grib_simple_packing_multi_field ${data_dir}/multi_created.grib2

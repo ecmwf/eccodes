@@ -11,7 +11,7 @@
 #include "DataG2SimplePacking.h"
 #include "grib_scaling.h"
 
-#include "simple_packing/simple_packing.h"
+#include "ecpack/simple.h"
 
 #include <type_traits>
 #include <vector>
@@ -119,7 +119,7 @@ int DataG2SimplePacking::pack(const T* cval, size_t* len)
     }
 }
 
-// The new simple packing (sp::scaling and sp::pack); packed = false for a constant field, which is
+// The new simple packing (ecpack::simple::scaling and ecpack::simple::pack); packed = false for a constant field, which is
 // left to the legacy code
 template <typename T>
 int DataG2SimplePacking::pack_new(const T* val, size_t n_vals, bool& packed)
@@ -129,7 +129,7 @@ int DataG2SimplePacking::pack_new(const T* val, size_t n_vals, bool& packed)
     unsigned char* buf = NULL;
     grib_context* c = context_;
     packed = false;
-    const sp::Range<T> range = sp::range(val, n_vals);
+    const ecpack::simple::Range<T> range = ecpack::simple::range(val, n_vals);
     const double min_val = range.min, max_val = range.max;
 
     if (min_val != max_val) {
@@ -166,14 +166,14 @@ int DataG2SimplePacking::pack_new(const T* val, size_t n_vals, bool& packed)
 
             // What is given: the decimal scale factor, or the bits per value (optimizeScaleFactor:
             // with the decimal scale factor that uses them best)
-            sp::Method method = (bpv_l == 0 || (bsf_l == 0 && dsf_get != 0)) ? sp::Method::decimals(static_cast<int>(dsf_get))
-                              : osf_l                                        ? sp::Method::bestPrecision(static_cast<int>(bpv_l))
-                                                                             : sp::Method::bits(static_cast<int>(bpv_l));
+            ecpack::simple::Method method = (bpv_l == 0 || (bsf_l == 0 && dsf_get != 0)) ? ecpack::simple::Method::decimals(static_cast<int>(dsf_get))
+                                          : osf_l                                        ? ecpack::simple::Method::bestPrecision(static_cast<int>(bpv_l))
+                                                                                         : ecpack::simple::Method::bits(static_cast<int>(bpv_l));
             // The reference value is stored as IBM float in GRIB edition 1, as IEEE float in edition 2
-            method = method.referenceFormat(sp::ReferenceFormat::IEEE32).gribex(c->gribex_mode_on && edition_ == 1);
+            method = method.referenceFormat(ecpack::simple::ReferenceFormat::IEEE32).gribex(c->gribex_mode_on && edition_ == 1);
 
             // min_val/max_val have already been computed above; do not rescan.
-            sp::Scaling scaling = sp::scaling(min_val, max_val, method);
+            ecpack::simple::Scaling scaling = ecpack::simple::scaling(min_val, max_val, method);
 
             if ((ret = grib_set_double_internal(gh, reference_value_, scaling.referenceValue)) != GRIB_SUCCESS) return ret;
             // Pack against the reference value as it is coded in the message (like the legacy code)
@@ -197,7 +197,7 @@ int DataG2SimplePacking::pack_new(const T* val, size_t n_vals, bool& packed)
             buf = (unsigned char*)grib_context_buffer_malloc_clear(context_, buflen);
             if (!buf) return GRIB_OUT_OF_MEMORY;
 
-            sp::pack(val, n_vals, scaling, buf, buflen);
+            ecpack::simple::pack(val, n_vals, scaling, buf, buflen);
 
             grib_buffer_replace(this, buf, buflen, 1, 1);
             grib_context_buffer_free(context_, buf);

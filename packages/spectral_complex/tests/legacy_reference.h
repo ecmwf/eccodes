@@ -6,8 +6,8 @@
 // (src/eccodes/accessor/DataComplexPacking.cc, including GRIB-172, ECC-2381 and ECC-2393), grib_ieee_to_long,
 // grib_long_to_ieee (src/eccodes/grib_ieeefloat.cc), grib_ibm_to_long, grib_long_to_ibm
 // (src/eccodes/grib_ibmfloat.cc) and the bit coding of grib_encode_unsigned_long(b).
-// The nearest smaller reference value and the binary scale factor come from simple_packing, whose
-// tests compare them with frozen copies of ecCodes (tests/unit/utils_reference.cc of simple_packing).
+// The nearest smaller reference value and the binary scale factor come from ecpack_simple, whose
+// tests compare them with frozen copies of ecCodes (tests/unit/utils_reference.cc of ecpack_simple).
 // Do not "improve" this code: it must stay what legacy ecCodes does (except where legacy has
 // undefined behaviour: NaN and codes out of range are errors here, see legacy_reference.cc).
 // The definitions are in legacy_reference.cc, compiled with fixed floating-point options.

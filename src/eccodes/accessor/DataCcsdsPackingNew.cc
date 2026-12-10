@@ -9,14 +9,14 @@
  */
 
 // The new implementation of the CCSDS packing: the packing parameters are computed with the
-// simple_packing library (packages/simple_packing) and the data are coded with SpAec
+// ecpack_simple library (packages/ecpack_simple) and the data are coded with SpAec
 // (packages/spaec). The parameters and the coded data are the same as those of the legacy
 // implementation (DataCcsdsPackingLegacy.cc), with one intended exception: with 31 or more bits
 // per value and optimizeScaleFactor=1, legacy grib_optimize_decimal_factor stores the largest
 // coded value in an int, which overflows (from 32 bits on always), so legacy falls back to the
 // parameters of optimizeScaleFactor=0; BinDecOptimizer uses long and optimises (see
 // BinDecOptimizer.h).
-// The selection: ECCODES_USE_SPAEC=1 (see DataCcsdsPacking.cc); ECCODES_USE_SP is not needed.
+// The selection: ECCODES_USE_SPAEC=1 (see DataCcsdsPacking.cc); ECCODES_USE_ECPACK_SIMPLE is not needed.
 // ECCODES_SPAEC_SELECTOR: the split-sample selector of the encoder. search (the default, also when
 // unset or empty): the k of minimum size, the data of libaec; estimate: k from the sum of the block
 // (faster, a few bytes more; spaec::SplitSelector). Another value: encoding fails
@@ -29,7 +29,7 @@
 #include <stdexcept>
 #include <string>
 
-#include "simple_packing/simple_packing.h"
+#include "ecpack/simple.h"
 #include "spaec/spaec.h"
 
 namespace eccodes::accessor
@@ -134,7 +134,7 @@ int DataCcsdsPacking::pack_new(const T* val, size_t* len)
         return GRIB_SUCCESS;
     }
 
-    const sp::Range<T> range = sp::range(val, n_vals);
+    const ecpack::simple::Range<T> range = ecpack::simple::range(val, n_vals);
     const double min = range.min, max = range.max;
     if ((err = grib_check_data_values_minmax(hand, min, max)) != GRIB_SUCCESS) {
         return err;
@@ -145,7 +145,7 @@ int DataCcsdsPacking::pack_new(const T* val, size_t* len)
         // The scaling of a constant field: its reference value is the nearest float not above the value
         double reference = 0;
         try {
-            reference = sp::scaling(min, max, sp::Method::bits(16)).referenceValue;
+            reference = ecpack::simple::scaling(min, max, ecpack::simple::Method::bits(16)).referenceValue;
         }
         catch (const std::exception&) {
             grib_context_log(context_, GRIB_LOG_ERROR,
@@ -172,15 +172,15 @@ int DataCcsdsPacking::pack_new(const T* val, size_t* len)
     }
 
     // The packing parameters (the reference value is stored as IEEE float in GRIB edition 2)
-    sp::Scaling scaling;
+    ecpack::simple::Scaling scaling;
     try {
         const int bits = static_cast<int>(bits_per_value);
         // Given: the decimal scale factor and the bits per value, or the bits per value alone
         // (optimizeScaleFactor: with the decimal scale factor that uses them best)
-        const sp::Method method = (binary_scale_factor == 0 && decimal_scale_factor != 0) ? sp::Method::bitsAndDecimals(bits, static_cast<int>(decimal_scale_factor))
-                                : optimize_scaling_factor                                 ? sp::Method::bestPrecision(bits)
-                                                                                          : sp::Method::bits(bits);
-        scaling = sp::scaling(min, max, method);
+        const ecpack::simple::Method method = (binary_scale_factor == 0 && decimal_scale_factor != 0) ? ecpack::simple::Method::bitsAndDecimals(bits, static_cast<int>(decimal_scale_factor))
+                                            : optimize_scaling_factor                                 ? ecpack::simple::Method::bestPrecision(bits)
+                                                                                                      : ecpack::simple::Method::bits(bits);
+        scaling = ecpack::simple::scaling(min, max, method);
     }
     // The error codes of the legacy code (grib_get_binary_scale_fact)
     catch (const std::underflow_error& e) {

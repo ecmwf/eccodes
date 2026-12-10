@@ -11,7 +11,7 @@
 . ./include.ctest.sh
 
 # codes_set_float_array must give the message of codes_set_double_array with d[i]=(double)v[i],
-# for every packing: simple packing with and without the new implementation (ECCODES_USE_SP) and
+# for every packing: simple packing with and without the new implementation (ECCODES_USE_ECPACK_SIMPLE) and
 # CCSDS with and without SpAec (ECCODES_USE_SPAEC). The environment variables are read once per
 # process: one program run per mode.
 # GRIB2 grid_simple (test_file.grib2), grid_ccsds (ccsds_szip.grib2), both with a bitmap
@@ -27,7 +27,7 @@ files="${data_dir}/test_file.grib2 ${data_dir}/ccsds_szip.grib2 ${data_dir}/redu
 
 for spaec in 0 1; do
     for sp in 0 1; do
-        ECCODES_USE_SPAEC=$spaec ECCODES_USE_SP=$sp ${test_dir}/grib_set_float_array $files
+        ECCODES_USE_SPAEC=$spaec ECCODES_USE_ECPACK_SIMPLE=$sp ${test_dir}/grib_set_float_array $files
     done
 done
 

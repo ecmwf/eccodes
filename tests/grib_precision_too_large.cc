@@ -15,7 +15,7 @@
  *              relative error of 1. The number of bits was searched with
  *              number_of_bits((unsigned long)ceil(fabs(max - min))): for a range that does not fit
  *              an unsigned long the cast is undefined and gave 0, which number_of_bits() then
- *              accepted as "0 bits per value". The new simple packing (ECCODES_USE_SP=1) refuses
+ *              accepted as "0 bits per value". The new simple packing (ECCODES_USE_ECPACK_SIMPLE=1) refuses
  *              and leaves the message unchanged (see tests/grib_repack_failure.cc); the legacy path
  *              must do the same.
  *              - GRIB2: changeDecimalPrecision=0 on a field whose range is 5e26 (89 bits needed)

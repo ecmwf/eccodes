@@ -55,7 +55,7 @@ CodedOperator optimalLaplacianOperator(const Value* values, size_t count, const 
 {
     detail::checkValueType<Value>();
     detail::checkCount("optimalLaplacianOperator", count, valueCount(layout));
-    sp::detail::checkRange("bits per value", method.bitsPerValue(), 1, sp::detail::maxEncodingBitsPerValue);
+    ecpack::simple::detail::checkRange("bits per value", method.bitsPerValue(), 1, ecpack::simple::detail::maxEncodingBitsPerValue);
     detail::checkDecimalScaleFactor(method.decimalScaleFactor());
     if (coding != OperatorCoding::GRIB1 && coding != OperatorCoding::GRIB2) {
         detail::invalid("unknown coding of the laplacian operator");
