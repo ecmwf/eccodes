@@ -149,7 +149,7 @@ to 12 bits.
 ## In ecCodes
 
 - `ECCODES_USE_ECPACK_SIMPLE=1` selects ecpack_simple for GRIB simple packing.
-- CCSDS packing with `ECCODES_USE_SPAEC=1` uses its methods to choose the scaling.
+- CCSDS packing with `ECCODES_USE_ECPACK_CCSDS=1` uses its methods to choose the scaling.
 - `codes_set_float_array` packs floats directly (GRIB2 simple packing), with the same result as
   `codes_set_double_array`.
 

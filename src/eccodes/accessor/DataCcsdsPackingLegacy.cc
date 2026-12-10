@@ -11,7 +11,7 @@
 // The legacy implementation of the CCSDS packing: the packing parameters are computed as in
 // legacy ecCodes and the data are coded with libaec. Without libaec only the parameters are
 // computed and the coding is reported as not implemented (DataCcsdsPacking.cc selects the new
-// implementation for all data SpAec supports).
+// implementation for all data ecpack_ccsds supports).
 
 #include "DataCcsdsPacking.h"
 
@@ -355,10 +355,10 @@ int DataCcsdsPacking::pack_double_legacy(const double* val, size_t* len)
         return err;
     }
 #else
-    // Without libaec, SpAec is the only implementation
+    // Without libaec, ecpack_ccsds is the only implementation
     grib_context_log(context_, GRIB_LOG_ERROR,
                      "%s %s: ccsdsFlags=%ld, ccsdsBlockSize=%ld (signed or RSI padded data, or block sizes "
-                     "other than 8, 16, 32 and 64) are not supported by SpAec. "
+                     "other than 8, 16, 32 and 64) are not supported by ecpack_ccsds. "
                      "Please rebuild with -DENABLE_AEC=ON",
                      accessor_type().c_str(), __func__, ccsds_flags, ccsds_block_size);
     return GRIB_NOT_IMPLEMENTED;
@@ -523,10 +523,10 @@ int DataCcsdsPacking::unpack_legacy(T* val, size_t* len)
         return GRIB_SUCCESS;
     }
 #else
-    // Without libaec, SpAec is the only implementation
+    // Without libaec, ecpack_ccsds is the only implementation
     grib_context_log(context_, GRIB_LOG_ERROR,
                      "%s %s: ccsdsFlags=%ld, ccsdsBlockSize=%ld (signed or RSI padded data, or block sizes "
-                     "other than 8, 16, 32 and 64) are not supported by SpAec. "
+                     "other than 8, 16, 32 and 64) are not supported by ecpack_ccsds. "
                      "Please rebuild with -DENABLE_AEC=ON",
                      accessor_type().c_str(), __func__, ccsds_flags, ccsds_block_size);
     return GRIB_NOT_IMPLEMENTED;

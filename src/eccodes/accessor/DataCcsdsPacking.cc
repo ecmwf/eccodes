@@ -10,12 +10,12 @@
 
 // The CCSDS packing (GRIB2 data representation template 5.42) selects one of two implementations:
 // - DataCcsdsPackingNew.cc: the packing parameters computed with the ecpack_simple library, the
-//   data coded with SpAec (packages/spaec)
+//   data coded with ecpack_ccsds (packages/ecpack_ccsds)
 // - DataCcsdsPackingLegacy.cc: the packing parameters computed as in legacy ecCodes, the data coded
 //   with libaec
-// With libaec (ENABLE_AEC=ON) the legacy implementation is the default and ECCODES_USE_SPAEC=1
+// With libaec (ENABLE_AEC=ON) the legacy implementation is the default and ECCODES_USE_ECPACK_CCSDS=1
 // selects the new one; without libaec the new implementation is always used. Data with options
-// SpAec does not implement (signed samples, no preprocessing, RSI padding, block sizes other than
+// ecpack_ccsds does not implement (signed samples, no preprocessing, RSI padding, block sizes other than
 // 8, 16, 32 and 64 with AEC_NOT_ENFORCE) always use the legacy implementation (which reports them
 // as not implemented without libaec).
 
@@ -35,7 +35,7 @@ bool use_new_implementation()
 {
 #if defined(HAVE_LIBAEC) || defined(HAVE_AEC)
     static const bool useNew = [] {
-        const char* env = getenv("ECCODES_USE_SPAEC");
+        const char* env = getenv("ECCODES_USE_ECPACK_CCSDS");
         return env != nullptr && env[0] != '\0' && strcmp(env, "0") != 0;
     }();
     return useNew;
@@ -47,11 +47,11 @@ bool use_new_implementation()
 // Values of AEC_DATA_SIGNED and AEC_PAD_RSI in libaec.h
 constexpr long aecSignedFlag = 1, aecPadRsiFlag = 32;
 
-// SpAec implements the CCSDS options used by GRIB: unsigned samples with or without preprocessor,
+// ecpack_ccsds implements the CCSDS options used by GRIB: unsigned samples with or without preprocessor,
 // basic or restricted code options, no RSI padding and the block sizes of the standard (8, 16, 32,
 // 64; libaec accepts other even block sizes with AEC_NOT_ENFORCE). Signed samples are left to
 // libaec: ecCodes reads its decoded samples as unsigned.
-bool spaec_supports(long flags, long block_size)
+bool ecpack_ccsds_supports(long flags, long block_size)
 {
     const bool standardBlockSize = block_size == 8 || block_size == 16 || block_size == 32 || block_size == 64;
     return !(flags & (aecSignedFlag | aecPadRsiFlag)) && standardBlockSize;
@@ -94,7 +94,7 @@ int DataCcsdsPacking::pack(const T* val, size_t* len)
         return err;
     if ((err = grib_get_long_internal(get_enclosing_handle(), ccsds_block_size_, &ccsds_block_size)) != GRIB_SUCCESS)
         return err;
-    if (use_new_implementation() && spaec_supports(ccsds_flags, ccsds_block_size))
+    if (use_new_implementation() && ecpack_ccsds_supports(ccsds_flags, ccsds_block_size))
         return pack_new(val, len);
     if constexpr (std::is_same<T, double>::value) {
         return pack_double_legacy(val, len);
@@ -125,7 +125,7 @@ int DataCcsdsPacking::unpack(T* val, size_t* len)
         return err;
     if ((err = grib_get_long_internal(get_enclosing_handle(), ccsds_block_size_, &ccsds_block_size)) != GRIB_SUCCESS)
         return err;
-    if (use_new_implementation() && spaec_supports(ccsds_flags, ccsds_block_size))
+    if (use_new_implementation() && ecpack_ccsds_supports(ccsds_flags, ccsds_block_size))
         return unpack_new<T>(val, len);
     return unpack_legacy<T>(val, len);
 }

@@ -11,7 +11,7 @@
 . ./include.ctest.sh
 
 # CCSDS data without preprocessor (ccsdsFlags without AEC_DATA_PREPROCESS, bit 8; CCSDS 121.0-B-3,
-# 4.1.1): with ECCODES_USE_SPAEC=1, and without libaec, SpAec must code it. The values must be
+# 4.1.1): with ECCODES_USE_ECPACK_CCSDS=1, and without libaec, ecpack_ccsds must code it. The values must be
 # those of the field packed with preprocessor, and the message that of libaec.
 
 label="grib_ccsds_preprocess_test"
@@ -29,9 +29,9 @@ for case in "6 12" "6 24" "22 4"; do
     # The field packed with preprocessor (ccsdsFlags 14) and the same bits per value
     ${tools_dir}/grib_set -r -s bitsPerValue=$bpv,ccsdsFlags=14 $infile $tempRef
 
-    ECCODES_USE_SPAEC=1 ${tools_dir}/grib_set -r -s bitsPerValue=$bpv,ccsdsFlags=$flags $infile $temp
+    ECCODES_USE_ECPACK_CCSDS=1 ${tools_dir}/grib_set -r -s bitsPerValue=$bpv,ccsdsFlags=$flags $infile $temp
     [ "$(${tools_dir}/grib_get -p ccsdsFlags,bitsPerValue $temp)" = "$flags $bpv" ]
-    ECCODES_USE_SPAEC=1 ${tools_dir}/grib_compare -c data:n $tempRef $temp
+    ECCODES_USE_ECPACK_CCSDS=1 ${tools_dir}/grib_compare -c data:n $tempRef $temp
 
     if [ $HAVE_AEC -eq 1 ]; then
         # libaec writes the same message and decodes it alike

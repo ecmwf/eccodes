@@ -10,7 +10,7 @@
 
 . ./include.ctest.sh
 
-# ECCODES_SPAEC_SELECTOR: the split-sample selector of SpAec (ECCODES_USE_SPAEC=1, or without
+# ECCODES_ECPACK_CCSDS_SELECTOR: the split-sample selector of ecpack_ccsds (ECCODES_USE_ECPACK_CCSDS=1, or without
 # libaec). search (the default): the data of libaec. estimate: other data (a few bytes more) with
 # the same values. Another value: encoding fails, decoding works.
 
@@ -25,37 +25,37 @@ tempSimple2=temp.$label.simple2.grib2
 tempLog=temp.$label.log
 
 # search: the default
-ECCODES_USE_SPAEC=1 ECCODES_SPAEC_SELECTOR=search ${tools_dir}/grib_set -r -s bitsPerValue=16 $infile $tempSearch
-ECCODES_USE_SPAEC=1 ${tools_dir}/grib_set -r -s bitsPerValue=16 $infile $tempDefault
+ECCODES_USE_ECPACK_CCSDS=1 ECCODES_ECPACK_CCSDS_SELECTOR=search ${tools_dir}/grib_set -r -s bitsPerValue=16 $infile $tempSearch
+ECCODES_USE_ECPACK_CCSDS=1 ${tools_dir}/grib_set -r -s bitsPerValue=16 $infile $tempDefault
 cmp $tempSearch $tempDefault
 if [ $HAVE_AEC -eq 1 ]; then
-    ECCODES_USE_SPAEC=0 ${tools_dir}/grib_set -r -s bitsPerValue=16 $infile $tempAec
+    ECCODES_USE_ECPACK_CCSDS=0 ${tools_dir}/grib_set -r -s bitsPerValue=16 $infile $tempAec
     cmp $tempSearch $tempAec
 fi
 
 # estimate: other data, the same values (the same message after repacking with simple packing)
-ECCODES_USE_SPAEC=1 ECCODES_SPAEC_SELECTOR=estimate ${tools_dir}/grib_set -r -s bitsPerValue=16 $infile $tempEstimate
+ECCODES_USE_ECPACK_CCSDS=1 ECCODES_ECPACK_CCSDS_SELECTOR=estimate ${tools_dir}/grib_set -r -s bitsPerValue=16 $infile $tempEstimate
 set +e
 cmp -s $tempSearch $tempEstimate
 status=$?
 set -e
 [ $status -ne 0 ]
-ECCODES_USE_SPAEC=1 ${tools_dir}/grib_set -r -s packingType=grid_simple $tempSearch $tempSimple1
-ECCODES_USE_SPAEC=1 ${tools_dir}/grib_set -r -s packingType=grid_simple $tempEstimate $tempSimple2
+ECCODES_USE_ECPACK_CCSDS=1 ${tools_dir}/grib_set -r -s packingType=grid_simple $tempSearch $tempSimple1
+ECCODES_USE_ECPACK_CCSDS=1 ${tools_dir}/grib_set -r -s packingType=grid_simple $tempEstimate $tempSimple2
 cmp $tempSimple1 $tempSimple2
 if [ $HAVE_AEC -eq 1 ]; then
     # libaec decodes the data of estimate (standard CCSDS 121.0-B-3)
-    ECCODES_USE_SPAEC=0 ${tools_dir}/grib_set -r -s packingType=grid_simple $tempEstimate $tempSimple2
+    ECCODES_USE_ECPACK_CCSDS=0 ${tools_dir}/grib_set -r -s packingType=grid_simple $tempEstimate $tempSimple2
     cmp $tempSimple1 $tempSimple2
 fi
 
 # Another value: encoding fails with a message naming the variable, decoding works
 set +e
-ECCODES_USE_SPAEC=1 ECCODES_SPAEC_SELECTOR=fast ${tools_dir}/grib_set -r -s bitsPerValue=16 $infile $tempDefault 2> $tempLog
+ECCODES_USE_ECPACK_CCSDS=1 ECCODES_ECPACK_CCSDS_SELECTOR=fast ${tools_dir}/grib_set -r -s bitsPerValue=16 $infile $tempDefault 2> $tempLog
 status=$?
 set -e
 [ $status -ne 0 ]
-grep -q "ECCODES_SPAEC_SELECTOR" $tempLog
-ECCODES_USE_SPAEC=1 ECCODES_SPAEC_SELECTOR=fast ${tools_dir}/grib_get -p avg $tempEstimate
+grep -q "ECCODES_ECPACK_CCSDS_SELECTOR" $tempLog
+ECCODES_USE_ECPACK_CCSDS=1 ECCODES_ECPACK_CCSDS_SELECTOR=fast ${tools_dir}/grib_get -p avg $tempEstimate
 
 rm -f $tempSearch $tempDefault $tempEstimate $tempAec $tempSimple1 $tempSimple2 $tempLog
