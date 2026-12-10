@@ -90,7 +90,7 @@ sc::Parameters p = sc::parameters(values, layout, op.value, method);
 ```sh
 cmake -S projects/spectral_complex -B build -G Ninja
 cmake --build build
-ctest --test-dir build
+cd build && ctest
 ```
 
 - **Dependency:** [simple_packing](../simple_packing), either installed

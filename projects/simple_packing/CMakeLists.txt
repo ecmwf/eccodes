@@ -12,7 +12,7 @@
 #
 # ecCodes includes it with add_subdirectory() (see the top-level CMakeLists.txt).
 
-cmake_minimum_required(VERSION 3.15)
+cmake_minimum_required(VERSION 3.18)
 
 # The version is defined in include/simple_packing/version.h
 file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/include/simple_packing/version.h" simple_packing_version_line

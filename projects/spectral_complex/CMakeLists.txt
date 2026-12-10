@@ -6,13 +6,13 @@
 # It uses simple_packing (projects/simple_packing) for the simple packing of the scaled coefficients.
 #
 # Can be built and installed standalone:
-#   cmake -S projects/spectral_complex -B build && cmake --build build && ctest --test-dir build
+#   cmake -S projects/spectral_complex -B build && cmake --build build && (cd build && ctest)
 #   cmake --install build --prefix <prefix>
 # and consumed with find_package(spectral_complex) -> target spectral_complex::spectral_complex.
 #
 # ecCodes includes it with add_subdirectory() (see the top-level CMakeLists.txt).
 
-cmake_minimum_required(VERSION 3.19)
+cmake_minimum_required(VERSION 3.18)
 
 # The version is defined in include/spectral_complex/version.h
 file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/include/spectral_complex/version.h" spectral_complex_version_line
