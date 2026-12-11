@@ -141,6 +141,17 @@ void checkCodes(const std::vector<double>& v, const ecpack::spectral_complex::La
 
 int main()
 {
+    // --- A field with 63 bits per value and a decimal scale factor of 118 (found with nvc++ 22.11 and 23.7,
+    // whose libm generates slightly different random fields): 10^D and 10^-D are computed with |D|
+    // roundings each, as legacy ecCodes, so the decoded values may differ by more than 1e-15 ---
+    {
+        const std::vector<double> v = { -0x1.dc5461595249dp-578, 0x0p+0, 0x1.4e395c4786ad9p-579, 0x0p+0, 0x1.6c6e8f6a03d28p-580, 0x1.4688b4680e459p-581 };
+        ecpack::spectral_complex::CodedOperator op;
+        op.units = 123627813;
+        op.value = 123.627813;
+        checkCodes(v, ecpack::spectral_complex::Layout{ 1, 0 }, ecpack::spectral_complex::Method::bestPrecision(63), op, "63 bits, D=118");
+    }
+
     // --- Brute force over all GRIB1 operators ---
     size_t bruteForce = 0;
     for (int c = 0; c < 24; c++) {
