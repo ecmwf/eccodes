@@ -11,6 +11,36 @@
 
 
 // gridSpec of gridType=regular_ll and rotated_ll
+//
+// The range of each axis (lower bound, increment, number of points) is read as a whole (GribToSpec, RegularLLRange).
+// The rules, in order, and the cases showing each (in "area", set and got back, and "GRIB keys to gridSpec"):
+//
+// | rule                 | when                                      | cases                                         |
+// |----------------------|-------------------------------------------|-----------------------------------------------|
+// | on the units         | closes: (n - 1) * increment = span        | 2.13 to 9.13 by 0.25; 0.062 to 1.062 by       |
+// |                      |                                           | 0.125; 0.35 (not 360/1029); basic angle 1/16; |
+// |                      |                                           | 0.055 from 0 (not 360/6561); 2 points 0.35    |
+// |                      |                                           | apart from 10 (not 360/1024)                  |
+// | ... simpler division | regular, encoding the bounds exactly      | 2/3 as 0.666667, closing by chance (GRIB2)    |
+// | periodic             | longitudes around the globe, to 3/2 units | 1024 longitudes by 0.351562                   |
+// | exactly              | a regular division, or the increment      | 1/3 as 0.333 (GRIB1); offset by 1/6 (GRIB1,   |
+// |                      | given, encoding the bounds exactly (the   | GRIB2, basic angles); 1/3 scanning j+; 1/12   |
+// |                      | simpler fraction if both)                 | (360/4320, not 4318); 1/24, 2 points (not     |
+// |                      |                                           | 360/8192); 0.055 given, bounds rounded out-   |
+// |                      |                                           | wards; 0.011 given (not 360/32768)            |
+// | approximately        | the lower bound on the grid, the upper    | MIR-351 (truncated to the microdegree);       |
+// |                      | within a unit: a regular division; else   | 1/3 offset by 0.166 (not by 1/6), of the      |
+// |                      | one calculated, of the bounds as encoded; | bounds as encoded; 0.140625 x 0.09375, points |
+// |                      | else the increment given                  | a few units off                               |
+// | calculated           | not given, or given otherwise (warning)   | 0.3500005 (not given); an inconsistent one    |
+// | single point         | one point, row or column                  | ECC-2318                                      |
+//
+// Encoding exactly: a grid of the increment gives the bounds as encoded (rounded outwards, as by ecCodes, or to the
+// nearest unit; outwards only, to override a range on the units), its lower bound within a unit of a multiple of half
+// the increment. A division is the simpler fraction
+// of a degree if its denominator is smaller, its square at most the units of a degree (e.g. 1/3 or 1/24 degree in
+// millidegrees). Two points in millidegrees can fit two regular divisions alike (e.g. 1/24 and 360/8192 degree): the
+// nearest is taken.
 
 
 #include <memory>
@@ -69,6 +99,17 @@ CASE("area")
         // an area not on the grid is cropped to its points (the reference is the first point)
         { "GRIB1", R"({"area":[60.3,0.2,0.1,30.7],"grid":[1,1]})", "regular_ll", grid(31, 61, 60100, 200, 100, 30200), R"({"area":[60.1,0.2,0.1,30.2],"grid":[1,1],"reference":[0.2,0.1]})" },
         { "GRIB2", R"({"area":[60.3,0.2,0.1,30.7],"grid":[1,1]})", "regular_ll", grid(31, 61, 60100000, 200000, 100000, 30200000), R"({"area":[60.1,0.2,0.1,30.2],"grid":[1,1],"reference":[0.2,0.1]})" },
+
+        // bounds on the units, not multiples of the increment, are got as set
+        { "GRIB1", R"({"area":[48.37,2.13,43.37,9.13],"grid":[0.25,0.25]})", "regular_ll", grid(29, 21, 48370, 2130, 43370, 9130), R"({"area":[48.37,2.13,43.37,9.13],"grid":[0.25,0.25],"reference":[0.13,0.12]})" },
+
+        // repeating fractions of a degree, rounded (outwards) to the angular precision, are got as set: of a regular division
+        // of the globe (2/3 degree closing on the units by chance, 1/12 degree of few points, 1/24 degree of two points),
+        // and two points of a decimal increment (0.35 degree) from a point not on a division (360/1024 degree)
+        { "GRIB2", R"({"area":[-65.33333333333333,212,-67.33333333333333,228],"grid":[0.6666666666666666,0.6666666666666666]})", "regular_ll", grid(25, 4, -65333333, 212000000, -67333334, 228000000), R"({"area":[-65.3333333333333,212,-67.3333333333333,228],"grid":[0.666666666666667,0.666666666666667]})" },
+        { "GRIB1", R"({"area":[43.58333333333333,147.91666666666666,41.166666666666664,149.75],"grid":[0.08333333333333333,0.08333333333333333]})", "regular_ll", grid(23, 30, 43584, 147916, 41166, 149750, { { "ijDirectionIncrementGiven", 0 } }), R"({"area":[43.5833333333333,147.916666666667,41.1666666666667,149.75],"grid":[0.0833333333333333,0.0833333333333333]})" },
+        { "GRIB1", R"({"area":[60.145833333333336,357.4375,59.895833333333336,357.4791666666667],"grid":[0.041666666666666664,0.041666666666666664]})", "regular_ll", grid(2, 7, 60146, 357437, 59895, 357480, { { "ijDirectionIncrementGiven", 0 } }), R"({"area":[60.1458333333333,357.4375,59.8958333333333,357.479166666667],"grid":[0.0416666666666667,0.0416666666666667],"reference":[0.0208333333333333,0.0208333333333333]})" },
+        { "GRIB1", R"({"area":[10.35,10,10,10.35],"grid":[0.35,0.35]})", "regular_ll", grid(2, 2, 10350, 10000, 10000, 10350), R"({"area":[10.35,10,10,10.35],"grid":[0.35,0.35],"reference":[0.2,0.2]})" },
 
         // across the date line: GRIB1 encodes negative longitudes, GRIB2 does not (the same grid)
         { "GRIB1", R"({"area":[10,-10,-10,10],"grid":[1,1]})", "regular_ll", grid(21, 21, 10000, -10000, -10000, 10000) },
@@ -237,6 +278,33 @@ CASE("GRIB keys to gridSpec")
         // of the row above, before the mir check is removed
         { "GRIB2", mir_351(359823730), R"({"area":[80.0390625,0.175781,-80.0390625,359.823707],"grid":[0.351562,0.234375],"order":"i+j+","reference":[0.175781,0.1171875]})" },
 
+        // a range closing on the units (n - 1 increments from the first to the last point) is as encoded: the bounds aren't
+        // moved to a fraction of the increment next to them (nor to half of it, 0.0625), also with a basic angle (units of
+        // 1/16 degree), and an increment calculated (0.35 degree) isn't a division of the globe next to it (360/1029); the
+        // area of Eugen's example (48.37/2.13/43.37/9.13 by 0.25 degree) is set and got back in "area"
+        { "GRIB1", { { "Ni", 11 }, { "Nj", 34 }, { "latitudeOfFirstGridPoint", 20973 }, { "longitudeOfFirstGridPoint", 0 }, { "latitudeOfLastGridPoint", 12723 }, { "longitudeOfLastGridPoint", 10000 }, { "iDirectionIncrement", 1000 }, { "jDirectionIncrement", 250 } }, R"({"area":[20.973,0,12.723,10],"grid":[1,0.25],"reference":[0,0.223]})" },
+        { "GRIB1", { { "Ni", 9 }, { "Nj", 9 }, { "latitudeOfFirstGridPoint", 1062 }, { "longitudeOfFirstGridPoint", 62 }, { "latitudeOfLastGridPoint", 62 }, { "longitudeOfLastGridPoint", 1062 }, { "iDirectionIncrement", 125 }, { "jDirectionIncrement", 125 } }, R"({"area":[1.062,0.062,0.062,1.062],"grid":[0.125,0.125],"reference":[0.062,0.062]})" },
+        { "GRIB1", { { "Ni", 10 }, { "Nj", 10 }, { "latitudeOfFirstGridPoint", 10000 }, { "longitudeOfFirstGridPoint", 0 }, { "latitudeOfLastGridPoint", 6850 }, { "longitudeOfLastGridPoint", 3150 }, { "ijDirectionIncrementGiven", 0 } }, R"({"area":[10,0,6.85,3.15],"grid":[0.35,0.35],"reference":[0,0.2]})" },
+        { "GRIB2", { { "basicAngleOfTheInitialProductionDomain", 1 }, { "subdivisionsOfBasicAngle", 16 }, { "latitudeOfFirstGridPoint", 960 }, { "longitudeOfFirstGridPoint", 1 }, { "latitudeOfLastGridPoint", 720 }, { "longitudeOfLastGridPoint", 121 }, { "iDirectionIncrement", 8 }, { "jDirectionIncrement", 8 } }, R"({"area":[60,0.0625,45,7.5625],"grid":[0.5,0.5],"reference":[0.0625,0]})" },
+
+        // ... also of a lower bound on a regular division (0 is on all) of a larger denominator (0.055 = 11/200 degree, as
+        // 360/6561 = 40/729 is within the rounding)
+        { "GRIB1", { { "Ni", 11 }, { "Nj", 11 }, { "latitudeOfFirstGridPoint", 550 }, { "longitudeOfFirstGridPoint", 0 }, { "latitudeOfLastGridPoint", 0 }, { "longitudeOfLastGridPoint", 550 }, { "iDirectionIncrement", 55 }, { "jDirectionIncrement", 55 } }, R"({"area":[0.55,0,0,0.55],"grid":[0.055,0.055]})" },
+
+        // an increment given, of bounds not on it (rounded outwards from -56.4025 and -57.9975): the increment given,
+        // the lower bound on it (as no division reproduces the bounds)
+        { "GRIB1", { { "Ni", 11 }, { "Nj", 30 }, { "latitudeOfFirstGridPoint", -56402 }, { "longitudeOfFirstGridPoint", 0 }, { "latitudeOfLastGridPoint", -57998 }, { "longitudeOfLastGridPoint", 550 }, { "iDirectionIncrement", 55 }, { "jDirectionIncrement", 55 } }, R"({"area":[-56.4025,0,-57.9975,0.55],"grid":[0.055,0.055],"reference":[0,0.0275]})" },
+
+        // an increment given and a division (360/32768 degree, 45/4096) both encoding the bounds exactly (rounded outwards
+        // from 75.0805 and 75.2345): the increment given, the simpler fraction of a degree (0.011, 11/1000)
+        { "GRIB1", { { "Ni", 2 }, { "Nj", 15 }, { "latitudeOfFirstGridPoint", 75235 }, { "longitudeOfFirstGridPoint", 0 }, { "latitudeOfLastGridPoint", 75080 }, { "longitudeOfLastGridPoint", 11 }, { "iDirectionIncrement", 11 }, { "jDirectionIncrement", 11 } }, R"({"area":[75.2345,0,75.0805,0.011],"grid":[0.011,0.011],"reference":[0,0.0055]})" },
+
+        // a division of the globe of rounded bounds, scanning northwards (the lower bound is the last point)
+        { "GRIB1", { { "Ni", 4 }, { "Nj", 4 }, { "jScansPositively", 1 }, { "latitudeOfFirstGridPoint", 10166 }, { "longitudeOfFirstGridPoint", 0 }, { "latitudeOfLastGridPoint", 11167 }, { "longitudeOfLastGridPoint", 1000 }, { "iDirectionIncrement", 333 }, { "jDirectionIncrement", 333 } }, R"({"area":[11.1666666666667,0,10.1666666666667,1],"grid":[0.333333333333333,0.333333333333333],"order":"i+j+","reference":[0,0.166666666666667]})" },
+
+        // an increment not given, of bounds neither on the units nor of a division, is calculated from them
+        { "GRIB2", { { "Ni", 3 }, { "Nj", 2 }, { "numberOfDataPoints", 3 * 2 }, { "latitudeOfFirstGridPoint", 1000000 }, { "longitudeOfFirstGridPoint", 0 }, { "latitudeOfLastGridPoint", 0 }, { "longitudeOfLastGridPoint", 700001 }, { "ijDirectionIncrementGiven", 0 } }, R"({"area":[1,0,0,0.700001],"grid":[0.3500005,1]})" },
+
         // the scanning mode
         { "GRIB2", { { "jScansPositively", 1 }, { "latitudeOfFirstGridPointInDegrees", 0. }, { "latitudeOfLastGridPointInDegrees", 60. } }, R"({"area":[60,0,0,30],"grid":[2,2],"order":"i+j+"})" },
         { "GRIB2", { { "iScansNegatively", 1 }, { "longitudeOfFirstGridPointInDegrees", 30. }, { "longitudeOfLastGridPointInDegrees", 0. } }, R"({"area":[60,0,0,30],"grid":[2,2],"order":"i-j-"})" },
@@ -275,8 +343,8 @@ CASE("GRIB to gridSpec")
                                        R"({"grid":[2,4]})",
                                        R"({"grid":[2,2]})",
                                        R"({"grid":[2,2]})",
-                                       R"({"area":[62.375,-12,48.042,13],"grid":[0.125,0.0833313953488372],"order":"j+i+","reference":[0,0.0431162790697674]})",
-                                       R"({"area":[62.333,-11.9375,48,13.0625],"grid":[0.125,0.0833313953488372],"order":"j+i+","reference":[0.0625,0.00111627906976744]})",
+                                       R"({"area":[62.375,-12,48.0416666666667,13],"grid":[0.125,0.0833333333333333],"order":"j+i+","reference":[0,0.0416666666666667]})",
+                                       R"({"area":[62.3333333333333,-11.9375,48,13.0625],"grid":[0.125,0.0833333333333333],"order":"j+i+","reference":[0.0625,0]})",
                                        R"({"grid":[1.5,1.5]})",
                                        R"({"grid":[1.40625,0.462724935732648],"reference":[0,0.231362467866324]})",
                                        R"({"grid":[1.25,0.833333333333333],"order":"i+j+"})",

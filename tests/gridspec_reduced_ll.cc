@@ -51,6 +51,9 @@ CASE("gridSpec to GRIB and back")
         // latitudes offset by a fraction of a repeating fraction increment (1/2 of 5/6 degree), encoded to the angular
         // precision (outwards), are of that offset (of either edition)
         { "reduced_ll_sfc_grib1", R"({"area":[5.41666666666667,0,0.416666666666667,10],"pl":[4,8,8,8,8,8,4],"type":"reduced_ll"})", "reduced_ll", grid(7, 5417, 0, 416, 10000, 48) },
+
+        // latitudes of a decimal increment are got as set (0.055 degree, not a division of the globe from 0 next to it)
+        { "reduced_ll_sfc_grib1", R"({"area":[0.55,0,0,10],"pl":[2,2,2,2,2,2,2,2,2,2,2],"type":"reduced_ll"})", "reduced_ll", grid(11, 550, 0, 0, 10000, 22) },
         { "reduced_ll_sfc_grib2", R"({"area":[5.41666666666667,0,0.416666666666667,10],"pl":[4,8,8,8,8,8,4],"type":"reduced_ll"})", "reduced_ll", grid(7, 5416667, 0, 416666, 10000000, 48) },
 
         // set on a message of another grid
