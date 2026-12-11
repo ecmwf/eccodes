@@ -131,5 +131,50 @@ for s in regular_gg rotated_gg; do
 done
 
 
+echo "Test grib_util_set_spec: the increments encoded are flagged as given"
+# ---------------------------------------------------------------------------
+# The test program sets a regular_ll grid of increments 1.5/1.5 degrees.
+# In GRIB1 setting an increment does not set the flag (in GRIB2 it does)
+for edition in 1 2; do
+  input=$ECCODES_SAMPLES_PATH/regular_ll_sfc_grib${edition}.tmpl
+  $EXEC ${test_dir}/grib_util_set_spec $input $tempGrib > /dev/null
+  grib_check_key_equals $tempGrib \
+     edition,iDirectionIncrementGiven,jDirectionIncrementGiven,iDirectionIncrementInDegrees,jDirectionIncrementInDegrees \
+     "$edition 1 1 1.5 1.5"
+  grib_check_key_equals $tempGrib isMessageValid 1
+done
+
+# GRIB1 converted to GRIB2: the increments are those set, not computed from the first and last points
+# (60.001 to 40.5 degrees in 13 steps is 1.500077)
+input=$ECCODES_SAMPLES_PATH/regular_ll_sfc_grib1.tmpl
+$EXEC ${test_dir}/grib_util_set_spec -e 2 $input $tempGrib > /dev/null
+grib_check_key_equals $tempGrib \
+   edition,iDirectionIncrementGiven,jDirectionIncrementGiven,iDirectionIncrement,jDirectionIncrement \
+   '2 1 1 1500000 1500000'
+
+
+if [ $HAVE_GEOGRAPHY -eq 1 ] && [ $HAVE_ECKIT_GEO -eq 1 ]; then
+  echo "Test gridSpec: the increments encoded in GRIB1 are flagged as given"
+  # -------------------------------------------------------------------------
+  # Check the grid of the given message is valid (its data section is that of the sample)
+  check_grid_valid()
+  {
+    [ "`${tools_dir}/grib_get -s messageValidityChecks=grid -p isMessageValid $1`" = 1 ]
+  }
+
+  input=$ECCODES_SAMPLES_PATH/GRIB1.tmpl
+  for spec in '{"grid":[2,2]}' '{"grid":"F48"}'; do
+    ECCODES_ECKIT_GEO=1 ${tools_dir}/grib_set -s gridSpec="$spec" $input $tempGrib
+    grib_check_key_equals $tempGrib ijDirectionIncrementGiven 1
+    check_grid_valid $tempGrib
+  done
+
+  # GRIB-863: increments finer than a millidegree cannot be encoded in GRIB1, so they are not given
+  ECCODES_ECKIT_GEO=1 ${tools_dir}/grib_set -s gridSpec='{"grid":[0.0005,0.0005],"area":[0.01,0,0,0.01]}' $input $tempGrib
+  grib_check_key_equals $tempGrib ijDirectionIncrementGiven,iDirectionIncrement,jDirectionIncrement '0 MISSING MISSING'
+  check_grid_valid $tempGrib
+fi
+
+
 # Clean up
 rm -f $tempFilt $tempGrib $tempGrib2 $tempLog $tempOut
