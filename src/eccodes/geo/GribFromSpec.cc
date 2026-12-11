@@ -299,7 +299,10 @@ void set_grid_type_regular_ll(grib_info& info, const Grid& grid, const BasicAngl
     info.grid.Ni = static_cast<long>(g.nx());
     info.grid.Nj = static_cast<long>(g.ny());
 
-    BoundingBox bbox(std::get<PointLonLat>(g.first_point()), std::get<PointLonLat>(g.last_point()));
+    // first/last grid points are in the grid's own (unrotated) frame, as encoded
+    const auto& x = g.x().values();
+    const auto& y = g.y().values();
+    BoundingBox bbox(PointLonLat{ x.front(), y.front() }, PointLonLat{ x.back(), y.back() });
     bbox.fillGrib(info);
 
     if (rotated) {
@@ -334,7 +337,10 @@ void set_grid_type_regular_gg(grib_info& info, const Grid& grid)
     info.grid.Ni = static_cast<long>(g.nx());
     info.grid.Nj = static_cast<long>(g.ny());
 
-    BoundingBox bbox(std::get<PointLonLat>(g.first_point()), std::get<PointLonLat>(g.last_point()));
+    // first/last grid points are in the grid's own (unrotated) frame, as encoded
+    const auto& x = g.x().values();
+    const auto& y = g.y().values();
+    BoundingBox bbox(PointLonLat{ x.front(), y.front() }, PointLonLat{ x.back(), y.back() });
     bbox.fillGrib(info);
 
     if (rotated) {
@@ -389,8 +395,8 @@ void set_grid_type_reduced_gg(grib_info& info, const Grid& grid)
     info.grid.Nj = static_cast<long>(g.ny());
 
     if (rotated) {
-        // first/last grid points are in the unrotated frame, as encoded
-        const auto first = std::get<PointLonLat>(g.first_point());
+        // first/last grid points are in the grid's own (unrotated) frame, as encoded
+        const PointLonLat first{ g.longitudes(0).front(), g.latitudes().front() };
         auto west = first.lon();
         auto east = g.longitudes(0).back();
         for (size_t j = 1; j < g.ny(); ++j) {
