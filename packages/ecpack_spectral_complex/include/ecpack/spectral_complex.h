@@ -456,7 +456,16 @@ Parameters parameters(const Value* values, size_t count, const Layout& layout, d
     }
 
     if (method.isBestPrecision()) {
-        const ecpack::simple::Scaling s = ecpack::simple::scaling(min, max, ecpack::simple::Method::bestPrecision(bpv).referenceFormat(method.referenceFormat()));
+        // The optimiser may choose a decimal scale factor with which the reference value is beyond the
+        // float range (legacy ecCodes: "unable to find nearest_smaller_value"): the coefficients cannot be coded
+        ecpack::simple::Scaling s;
+        try {
+            s = ecpack::simple::scaling(min, max, ecpack::simple::Method::bestPrecision(bpv).referenceFormat(method.referenceFormat()));
+        }
+        catch (const std::runtime_error& e) {
+            throw std::range_error("Spectral complex packing: the scaled values cannot be coded with the best precision (min " + std::to_string(min) +
+                                   ", max " + std::to_string(max) + ", laplacian operator " + std::to_string(laplacianOperator) + "): " + e.what());
+        }
         p.scaling.referenceValue = s.referenceValue;
         p.scaling.binaryScaleFactor = s.binaryScaleFactor;
         p.scaling.decimalScaleFactor = s.decimalScaleFactor;
