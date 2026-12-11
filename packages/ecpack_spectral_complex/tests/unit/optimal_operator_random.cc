@@ -12,6 +12,7 @@
 
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <functional>
 #include <random>
 #include <stdexcept>
@@ -125,9 +126,12 @@ void checkCodes(const std::vector<double>& v, const ecpack::spectral_complex::La
                 const double logFactor = op.value * std::log(static_cast<double>(n) * (n + 1));
                 const double err = std::fabs(d[i] - v[i]);
                 // A step, or the precision of the double arithmetic for many bits per value (2^-50 of
-                // the reference value and the coded value)
-                const double logRounding = std::log(1e-15 * (std::fabs(p.scaling.referenceValue) / std::pow(10.0, p.scaling.decimalScaleFactor) +
-                                                             std::fabs(v[i]) * std::exp(logFactor)));
+                // the reference value and the coded value), plus the rounding errors of 10^D (packing)
+                // and 10^-D (unpacking), each computed with |D| multiplications or divisions as legacy
+                // ecCodes does (D = 118: 4.7 and 7.8 ulps)
+                const double relative = 1e-15 + 2.0 * std::abs(p.scaling.decimalScaleFactor) * 0x1p-53;
+                const double logRounding = std::log(relative * (std::fabs(p.scaling.referenceValue) / std::pow(10.0, p.scaling.decimalScaleFactor) +
+                                                                std::fabs(v[i]) * std::exp(logFactor)));
                 ECPACK_CHECK(err == 0 || std::log(err) + logFactor <= std::max(logStep, logRounding) + 1e-3, "%s: operator %.17g, m=%d n=%d k=%d: value %.17g decoded %.17g (bits %d, E %d, D %d, R %.17g, %.3g steps)",
                              what, op.value, m, n, k, v[i], d[i], p.scaling.bitsPerValue, p.scaling.binaryScaleFactor, p.scaling.decimalScaleFactor,
                              p.scaling.referenceValue, std::exp(std::log(err) + logFactor - logStep));
