@@ -147,10 +147,10 @@ messages.
 
 | Call | Legacy MiB/s | Library MiB/s | Speed-up |
 |:---|---:|---:|---:|
-| `codes_get_double_array` | 1,743 | 8,553 | 4.9× |
-| `codes_get_float_array` | 735 | 2,436 | 3.3× |
-| `codes_set_double_array` | 240 | 2,451 | 10.2× |
-| `codes_set_float_array` | 117 | 1,312 | 11.2× |
+| `codes_get_double_array` | 972 | 5,959 | 6.1× |
+| `codes_get_float_array` | 375 | 1,130 | 3.0× |
+| `codes_set_double_array` | 293 | 1,451 | 5.0× |
+| `codes_set_float_array` | 135 | 754 | 5.6× |
 
 The legacy code packs the coefficients bit by bit; the library uses the loops of ecpack_simple.
 Floats go to the library as they are: ecCodes does not convert them to doubles first.
@@ -158,27 +158,32 @@ Floats go to the library as they are: ecCodes does not convert them to doubles f
 <details>
 <summary>How it was measured</summary>
 
-- AMD Ryzen Threadripper PRO 5995WX, one thread, GCC 16.2.1; ecCodes as a RelWithDebInfo build.
+- AMD EPYC 7H12 (Zen 2, AVX2), one thread pinned to one core, Intel icx 2025.3.2 (module
+  `intel/2025.3.1`); ecCodes as a Release build with `-O3 -march=native -fp-model=precise`
+  (`ECPACK_SPECTRAL_COMPLEX_NATIVE_ARCH=ON`).
 - Legacy code: `ECCODES_USE_ECPACK_SPECTRAL_COMPLEX=0`. Library: `ECCODES_USE_ECPACK_SPECTRAL_COMPLEX=1`.
-- 16 synthetic fields T213 to T2047, GRIB1 and GRIB2, 12 and 16 bits per value, sub-truncation 20,
-  27 million values in total. Each call runs over all messages three times; the fastest run counts.
+- 16 synthetic fields T213, T639, T1279 and T2047, GRIB1 and GRIB2, 12 and 16 bits per value,
+  sub-truncation 20, 25 million values in total. Each call runs over all messages three times; the
+  fastest run counts. The best of three program runs.
 - MiB/s counts the array passed to ecCodes: 8 bytes per double, 4 per float.
 - Program: [`tests/benchmarks/packing_api.py`](../../tests/benchmarks/packing_api.py) of ecCodes
   (`--program <build>/tests/packing_api --spectral <file>`).
 
 </details>
 
-**The optimal operator** costs more than the fit, about as much as packing the field. One T1279
-field with 16 bits per value (1.6 million values):
+**The optimal operator** costs more than the fit, more than packing the field. One T1279 field with
+16 bits per value (1.6 million values): the library calls with the field of
+`ecpack_spectral_complex_bench`, `codes_set_double_array` with the T1279 GRIB2 message of the 16 fields
+above:
 
 | Step | Time |
 |:---|---:|
-| `ecpack::spectral_complex::laplacianOperator` (fit) | 0.2 ms |
-| `ecpack::spectral_complex::optimalLaplacianOperator`, GRIB1 / GRIB2 | 2.2 ms / 3.6 ms |
-| `ecpack::spectral_complex::parameters` + `ecpack::spectral_complex::pack` | 3.0 ms |
-| `codes_set_double_array` with the legacy code | 10.1 ms |
-| `codes_set_double_array` with the library (`ECCODES_USE_ECPACK_SPECTRAL_COMPLEX=1`) | 3.7 ms |
-| `codes_set_double_array` with the optimal operator (`ECCODES_ECPACK_SPECTRAL_COMPLEX_OPERATOR=optimal`) | 6.4 ms |
+| `ecpack::spectral_complex::laplacianOperator` (fit) | 0.5 ms |
+| `ecpack::spectral_complex::optimalLaplacianOperator`, GRIB1 / GRIB2 | 3.2 ms / 5.8 ms |
+| `ecpack::spectral_complex::parameters` + `ecpack::spectral_complex::pack` | 4.3 ms |
+| `codes_set_double_array` with the legacy code | 18.7 ms |
+| `codes_set_double_array` with the library (`ECCODES_USE_ECPACK_SPECTRAL_COMPLEX=1`) | 9.8 ms |
+| `codes_set_double_array` with the optimal operator (`ECCODES_ECPACK_SPECTRAL_COMPLEX_OPERATOR=optimal`) | 13.2 ms |
 
 (16 bits is the fastest case of the legacy code; bit widths that are not whole bytes are slower.)
 
