@@ -10,6 +10,8 @@
 
 #pragma once
 
+#include <type_traits>
+
 /* Return n to the power of s */
 template <typename T>
 constexpr T codes_power(long s, long n)
@@ -29,3 +31,19 @@ constexpr T codes_power(long s, long n)
     }
     return divisor;
 }
+
+namespace eccodes
+{
+
+/* Round a non-negative x half away from zero, as lround does, into an unsigned
+   type that may be wider than long. Unlike (T)(x + 0.5), 0.49999999999999994
+   gives 0. The fractional part x - t is exact, and there is no libm call. */
+template <typename T>
+constexpr T round_to_unsigned(double x)
+{
+    static_assert(std::is_unsigned_v<T>, "round_to_unsigned needs an unsigned integer type");
+    const T t = static_cast<T>(x);
+    return static_cast<T>(t + (x - static_cast<double>(t) >= 0.5 ? 1 : 0));
+}
+
+}  // namespace eccodes

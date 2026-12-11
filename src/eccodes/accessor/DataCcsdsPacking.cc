@@ -50,7 +50,7 @@ static bool is_big_endian()
 {
     unsigned char is_big_endian = 0;
     unsigned short endianess_test = 1;
-    return reinterpret_cast<const char*>(&endianess_test)[0] == is_big_endian;
+    return reinterpret_cast<const unsigned char*>(&endianess_test)[0] == is_big_endian;
 }
 
 static void modify_aec_flags(long* flags)
@@ -302,17 +302,17 @@ int DataCcsdsPacking::pack_double(const double* val, size_t* len)
     switch (nbytes) {
         case 1:
             for (i = 0; i < n_vals; i++) {
-                encoded[i] = static_cast<uint8_t>(((val[i] * d - reference_value) * divisor) + 0.5);
+                encoded[i] = round_to_unsigned<uint8_t>((val[i] * d - reference_value) * divisor);
             }
             break;
         case 2:
             for (i = 0; i < n_vals; i++) {
-                reinterpret_cast<uint16_t*>(encoded)[i] = static_cast<uint16_t>(((val[i] * d - reference_value) * divisor) + 0.5);
+                reinterpret_cast<uint16_t*>(encoded)[i] = round_to_unsigned<uint16_t>((val[i] * d - reference_value) * divisor);
             }
             break;
         case 4:
             for (i = 0; i < n_vals; i++) {
-                reinterpret_cast<uint32_t*>(encoded)[i] = static_cast<uint32_t>(((val[i] * d - reference_value) * divisor) + 0.5);
+                reinterpret_cast<uint32_t*>(encoded)[i] = round_to_unsigned<uint32_t>((val[i] * d - reference_value) * divisor);
             }
             break;
         default:
