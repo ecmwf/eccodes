@@ -19,8 +19,10 @@
 #include <functional>
 #include <initializer_list>
 #include <memory>
+#include <numeric>
 #include <ostream>
 #include <sstream>
+#include <tuple>
 #include <vector>
 
 #include "eckit/geo/Exceptions.h"
@@ -828,174 +830,376 @@ ProcessingT<double>* iDirectionIncrementInDegrees_fix_for_periodic_regular_grids
 }
 
 
-ProcessingT<double>* grid_increment(const char* inc_key, const char* incgiven_key,
-                                    const char* x0_key, const char* x1_key, const char* n_key, const char* sign_key)
+// The ranges of regular lat/lon grids: the latitudes, or the longitudes, as a lower bound (south or west), an increment
+// and a number of points. A message encodes the first and last points and (if given) the increment, each rounded to the
+// angular precision (the unit of its angles: a millidegree in GRIB1, a microdegree in GRIB2, or of a basic angle); ecCodes
+// rounds the bounds outwards, others to the nearest unit. What is read is the range these keys encode together, not each
+// key alone. In order, the range is:
+//
+// 1. on the units: it closes on them, (n - 1) * increment = upper - lower bound (the increment as given, or dividing
+//    them exactly), so it is as encoded (e.g. 2.13 to 9.13 by 0.25 degree); unless a regular division of the globe (3.)
+//    encoding the bounds exactly as ecCodes would (rounded outwards) is the simpler fraction of a degree, as a rounded
+//    repeating fraction can close by chance (e.g. 2/3 degree as 0.666667, from -67.333334 to -65.333333);
+// 2. periodic: longitudes around the globe (to 3/2 units), of the increment 360/n;
+// 3. of an increment encoding the bounds exactly (as they are, rounded either way, the lower bound on the grid): a
+//    regular division of the globe (360/m, m of the factors 2, 3 and 5 only, e.g. 1/3, 1/12 or 360/1024 degree), or
+//    the increment given, the simpler fraction of a degree if both;
+// 4. of an increment encoding the bounds approximately (the lower bound on the grid, the upper within a unit of that
+//    encoded): a regular division of the globe; else the increment calculated, if exactly one (of the bounds as
+//    encoded, the lower off its grid); else the increment given (if as calculated to a small tolerance, as the bounds
+//    can be less precise than it);
+// 5. calculated: of the increment from the bounds, as encoded (a warning, if given otherwise).
+//
+// A division is the simpler fraction of a degree if its denominator is smaller, and small enough not to be met by
+// chance at the precision (its square at most the units of a degree: e.g. 1/3 or 1/24 degree in millidegrees, 45/128 in
+// microdegrees), else the decimal or given increment is (e.g. 0.011 degree in millidegrees, not 360/32768 = 45/4096,
+// though both encode as the same message). Divisions of the globe are within the rounding of the bounds (a unit each)
+// and of the increment given (a unit); of several (e.g. few points in millidegrees), the one with the lower bound on it,
+// then the nearest. The increments of 2. to 4. aren't on the units: the lower bound is the grid's if within a unit of a
+// multiple of half the increment (e.g. 1/6 degree, encoded as 0.166 or 0.167, of a 1/3 degree grid offset by half;
+// other offsets stay as encoded), and the upper bound follows from it, the increment and the number of points. The range
+// of a single point is that point, of the increment given (if any).
+struct RegularLLRange
 {
-    return new ProcessingT<double>([=](const Message& h, double& value) {
-        bool given = false;
-        if (long incgiven = 0; codes_is_well_defined(h, inc_key) && (codes_get_long(h, incgiven_key, &incgiven) == CODES_SUCCESS) && (incgiven != 0)) {
-            CHECK_CALL(h.get_double(inc_key, &value));
-            given = value != CODES_MISSING_DOUBLE;
+    enum Tier
+    {
+        SINGLE_POINT,
+        ON_THE_UNITS,
+        PERIODIC,
+        REGULAR_DIVISION,
+        GIVEN,
+        CALCULATED,
+        CALCULATED_NOT_AS_GIVEN,
+    };
+
+    Tier tier = CALCULATED;
+
+    // increments, in degrees (positive)
+    double increment = 0.;
+    double calculated = 0.;
+    double given = 0.;
+
+    // bounds (west/south, and east/north), in degrees
+    double lower = 0.;
+    double upper = 0.;
+
+    static const char* key(bool longitude, const char* latitude_key, const char* longitude_key)
+    {
+        return longitude ? longitude_key : latitude_key;
+    }
+
+    bool read(const Message& h, bool longitude)
+    {
+        const auto* first_key = key(longitude, "latitudeOfFirstGridPointInDegrees", "longitudeOfFirstGridPointInDegrees");
+        const auto* last_key = key(longitude, "latitudeOfLastGridPointInDegrees", "longitudeOfLastGridPointInDegrees");
+        const auto* n_key = key(longitude, "Nj", "Ni");
+        const auto* scan_key = key(longitude, "jScansPositively", "iScansNegatively");
+        const auto* inc_key = key(longitude, "jDirectionIncrementInDegrees", "iDirectionIncrementInDegrees");
+        const auto* inc_given_key = key(longitude, "jDirectionIncrementGiven", "iDirectionIncrementGiven");
+
+        bool is_given = false;
+        if (long flag = 0; codes_is_well_defined(h, inc_key) && codes_get_long(h, inc_given_key, &flag) == CODES_SUCCESS && flag != 0) {
+            CHECK_CALL(h.get_double(inc_key, &given));
+            is_given = given != CODES_MISSING_DOUBLE;
         }
 
-        if (codes_is_well_defined(h, x0_key) && codes_is_well_defined(h, x1_key) && codes_is_well_defined(h, n_key) && codes_is_well_defined(h, sign_key)) {
-            double x0 = 0.;
-            CHECK_CALL(h.get_double(x0_key, &x0));
+        if (!codes_is_well_defined(h, first_key) || !codes_is_well_defined(h, last_key) ||
+            !codes_is_well_defined(h, n_key) || !codes_is_well_defined(h, scan_key)) {
+            return false;
+        }
 
-            double x1 = 0.;
-            CHECK_CALL(h.get_double(x1_key, &x1));
+        double first = 0.;
+        double last = 0.;
+        long n = 0;
+        long scan = 0;
+        CHECK_CALL(h.get_double(first_key, &first));
+        CHECK_CALL(h.get_double(last_key, &last));
+        CHECK_CALL(h.get_long(n_key, &n));
+        CHECK_CALL(h.get_long(scan_key, &scan));
 
-            long n = 0;
-            CHECK_CALL(codes_get_long(h, n_key, &n));
+        if (n == 0) {
+            throw eckit::geo::exception::GridError("GribToSpec: number of points is zero, invalid increment", Here());
+        }
 
-            if (n == 0) {
-                throw eckit::geo::exception::GridError("GribToSpec: number of points is zero, invalid increment", Here());
-            }
+        const auto first_is_lower = longitude ? scan == 0 : scan != 0;
+        lower = first_is_lower ? first : last;
+        upper = first_is_lower ? last : first;
 
-            // a single point, of the increment given (if any)
-            if (n == 1) {
-                value = given ? value : 0.;
-                return true;
-            }
-
-            long sign = 0;
-            CHECK_CALL(codes_get_long(h, sign_key, &sign));
-
-            // For longitudes, adjust x1 to respect positive/negative increment
-            if (STR_EQUAL(n_key, "Ni") && (sign == 0 ? x0 < x1 : x1 < x0)) {
-                x1 += sign == 0 ? -360. : 360.;
-            }
-
-            auto value_calculated = (x1 - x0) / static_cast<double>(sign != 0 ? (n - 1) : (1 - n));
-
-            double eps = 0.;
-            ASSERT(std::unique_ptr<ProcessingT<double>>(angular_precision())->eval(h, eps));
-
-            // longitudes around the globe (to 3/2 the angular precision, of the first/last longitudes and the increment)
-            // are periodic, so of the exact increment
-            if (STR_EQUAL(n_key, "Ni")) {
-                const auto inc = given ? value : value_calculated;
-                if (eckit::types::is_approximately_equal(std::abs(x1 - x0 + inc), 360., 1.5 * eps)) {
-                    value = 360. / static_cast<double>(n) * (inc < 0. ? -1. : 1.);
-                    return true;
-                }
-            }
-
-            // an increment of a division of the globe (360/m degrees) is exact (e.g. 1/3 degree, given as 0.333333): the
-            // division nearest the increment calculated, if given (or calculated) to the angular precision, and its points
-            // are within the first/last points (each rounded outwards) by twice the precision at most, so the grid is of
-            // these points
-            if (value_calculated != 0.) {
-                const auto exact = 360. / std::round(360. / std::abs(value_calculated));
-                const auto shortfall = (std::abs(value_calculated) - exact) * static_cast<double>(n - 1);
-                if (eckit::types::is_approximately_equal(exact, std::abs(given ? value : value_calculated), std::max(eps, 1e-6)) &&
-                    -1e-9 <= shortfall && shortfall <= 2. * std::max(eps, 1e-6)) {
-                    value = std::copysign(exact, value_calculated);
-                    return true;
-                }
-            }
-
-            // an increment given is consistent with the first/last points (each rounded to the precision, either way) if
-            // their span is within twice the precision
-            if (given) {
-                if (const auto tolerance = std::max(1e-6, 2. * eps / static_cast<double>(n - 1));
-                    !eckit::types::is_approximately_equal(value, value_calculated, tolerance)) {
-                    wrongly_encoded_grib(
-                        "GribToSpec: inconsistent increment: '" + std::string{ inc_key } +
-                        "'=" + std::to_string(value) + " ~= " + std::to_string(value_calculated) +
-                        " (calculated from '" + std::string{ x0_key } + "'=" + std::to_string(x0) +
-                        ", '" + std::string{ x1_key } + "'=" + std::to_string(x1) +
-                        ", '" + std::string{ n_key } + "'=" + std::to_string(n) +
-                        ", '" + std::string{ sign_key } + "'=" + std::to_string(sign) + ")");
-                    value = value_calculated;
-                }
-            }
-            else {
-                value = value_calculated;
-            }
-
+        if (n == 1) {
+            tier = SINGLE_POINT;
+            increment = is_given ? given : 0.;
             return true;
         }
 
-        return false;
+        // longitudes go around the globe from the lower to the upper bound
+        longitude_ = longitude;
+        around_ = longitude && upper < lower ? 360. : 0.;
+        intervals_ = static_cast<double>(n - 1);
+        calculated = (upper - lower + around_) / intervals_;
+
+        ASSERT(std::unique_ptr<ProcessingT<double>>(angular_precision())->eval(h, eps_));
+        unit_ = std::max(eps_, 1e-6);  // (a microdegree at least, as the increments of finer units are compared)
+
+        tier = tier_and_increment(is_given, n);
+
+        if (tier == PERIODIC || tier == REGULAR_DIVISION || tier == GIVEN) {
+            lower = lower_on(increment);
+
+            // as encoded if the same (to a small tolerance), latitudes within the poles
+            const auto upper_bound = lower + intervals_ * increment - around_;
+            if (!eckit::types::is_approximately_equal(upper_bound, upper, 1e-9)) {
+                upper = longitude ? upper_bound : std::min(upper_bound, 90.);
+            }
+        }
+
+        return true;
+    }
+
+private:
+    bool longitude_ = false;
+    double around_ = 0.;
+    double intervals_ = 0.;
+    double eps_ = 0.;
+    double unit_ = 0.;
+
+    struct Division
+    {
+        long long m = 0;
+        double increment = 0.;
+        bool lower_on_it = false;
+    };
+
+    // A division of the globe, m of the factors 2, 3 and 5 only
+    static bool regular(long long m)
+    {
+        static constexpr long long FACTORS[]{ 2, 3, 5 };
+        for (const auto f : FACTORS) {
+            while (m % f == 0) {
+                m /= f;
+            }
+        }
+        return m == 1;
+    }
+
+    // The lower bound is on a grid of the increment if within a unit of a multiple of half of it
+    double nearest_on(double inc) const
+    {
+        const auto half = inc / 2.;
+        return std::round(lower / half) * half;
+    }
+
+    bool lower_is_on(double inc) const { return std::abs(nearest_on(inc) - lower) < unit_; }
+
+    double lower_on(double inc) const { return lower_is_on(inc) ? nearest_on(inc) : lower; }
+
+    // A grid of the increment encodes the bounds exactly, rounded outwards (as by ecCodes), or also to the nearest unit
+    bool encodes(double inc, bool outwards_only = false) const
+    {
+        // (the lower bound a point of the grid, so a grid of it encodes both)
+        if (!(eps_ > 0.) || !lower_is_on(inc)) {
+            return false;
+        }
+
+        const auto l = lower_on(inc) / eps_;
+        const auto u = (lower_on(inc) + intervals_ * inc - around_) / eps_;
+        const auto el = std::round(lower / eps_);
+        const auto eu = std::round(upper / eps_);
+        constexpr double tiny = 1e-6;
+
+        const auto nearest = std::abs(l - el) < 0.5 - tiny && std::abs(u - eu) < 0.5 - tiny;
+        const auto outwards = el - tiny <= l && l < el + 1. && eu - 1. < u && u <= eu + tiny;
+        return outwards || (nearest && !outwards_only);
+    }
+
+    // A division reproduces the bounds approximately (see above), its lower bound on the grid (or the bounds as encoded
+    // are as good, so of the increment calculated)
+    bool reproduces(const Division& d) const
+    {
+        if (!d.lower_on_it) {
+            return false;
+        }
+
+        const auto l = lower_on(d.increment);
+        const auto u = l + intervals_ * d.increment - around_;
+        const auto tolerance = unit_ * (1. + 1e-9);
+        return std::abs(u - upper) <= tolerance && (longitude_ || (-90. - 1e-9 <= l && u <= 90. + 1e-9));
+    }
+
+    // The regular division of the globe of 1., 3. or 4. (encoding the bounds outwards, exactly or approximately), none
+    // (m = 0) if none (or too many to look at)
+    enum Match
+    {
+        OUTWARDS,
+        EXACTLY,
+        APPROXIMATELY,
+    };
+
+    Division division(bool is_given, Match match) const
+    {
+        const auto span = upper - lower + around_;
+        auto least = (span - 2. * unit_) / intervals_;
+        auto most = (span + 2. * unit_) / intervals_;
+        if (is_given) {
+            least = std::max(least, given - unit_);
+            most = std::min(most, given + unit_);
+        }
+
+        Division best;
+        if (!(0. < least && least <= most)) {
+            return best;
+        }
+
+        const auto m0d = std::max(std::ceil(360. / most), 1.);
+        const auto m1d = std::floor(360. / least);
+        if (!(m0d <= m1d) || m1d - m0d > 100000.) {
+            return best;
+        }
+
+        const auto m0 = static_cast<long long>(m0d);
+        const auto m1 = static_cast<long long>(m1d);
+
+        // the lower bound on it, the nearest, in that order
+        auto rank = [this](const Division& d) {
+            return std::make_tuple(d.lower_on_it, -std::abs(d.increment - calculated));
+        };
+
+        for (auto m = m0; m <= m1; ++m) {
+            if (!regular(m)) {
+                continue;
+            }
+
+            const auto inc = 360. / static_cast<double>(m);
+            const Division d{ m, inc, lower_is_on(inc) };
+            const auto matches = match == APPROXIMATELY ? reproduces(d) : encodes(inc, match == OUTWARDS);
+            if (matches && (best.m == 0 || rank(best) < rank(d))) {
+                best = d;
+            }
+        }
+        return best;
+    }
+
+    // Units of the angular precision in a degree, if whole (0 otherwise)
+    long long per_degree() const
+    {
+        const auto u = std::round(1. / eps_);
+        return eps_ > 0. && u > 0. && std::abs(u - 1. / eps_) <= 1e-9 * u ? static_cast<long long>(u) : 0;
+    }
+
+    // The denominator of an increment of k units, as a fraction of a degree (0 if units of a degree aren't whole)
+    long long denominator(long long k) const
+    {
+        const auto u = per_degree();
+        return u > 0 ? u / std::gcd(k, u) : 0;
+    }
+
+    // A division is the simpler fraction of a degree than an increment of k units (see above)
+    bool simpler(const Division& d, long long k) const
+    {
+        const auto u = per_degree();
+        const auto q = d.m / std::gcd(360LL, d.m);
+        return u > 0 && q <= u / q && q < denominator(k);
+    }
+
+    // A whole number of units (of the angular precision), if x is one
+    bool units(double x, long long& n) const
+    {
+        const auto u = x / eps_;
+        const auto r = std::round(u);
+        n = static_cast<long long>(r);
+        return std::abs(u - r) <= 1e-6;
+    }
+
+    Tier tier_and_increment(bool is_given, long n)
+    {
+        const auto span = upper - lower + around_;
+
+        if (long long l = 0, s = 0, g = 0; eps_ > 0. && span > 0. && units(lower, l) && units(span, s) &&
+                                           (is_given ? units(given, g) && (n - 1) * g == s : s % (n - 1) == 0)) {
+            const auto k = is_given ? g : s / (n - 1);
+            if (const auto d = division(is_given, OUTWARDS); d.m == 0 || !simpler(d, k)) {
+                const auto u = per_degree();
+                increment = is_given ? given : u > 0 ? static_cast<double>(k) / static_cast<double>(u)
+                                                     : calculated;
+                return ON_THE_UNITS;
+            }
+        }
+
+        if (longitude_ && eckit::types::is_approximately_equal(span + (is_given ? given : calculated), 360., 1.5 * eps_)) {
+            increment = 360. / static_cast<double>(n);
+            return PERIODIC;
+        }
+
+        if (calculated > 0.) {
+            long long k = 0;
+            const auto given_encodes = is_given && given > 0. && encodes(given) && units(given, k);
+            if (const auto d = division(is_given, EXACTLY); d.m > 0 && (!given_encodes || simpler(d, k))) {
+                increment = d.increment;
+                return REGULAR_DIVISION;
+            }
+
+            if (given_encodes) {
+                increment = given;
+                return GIVEN;
+            }
+        }
+
+        if (calculated > 0.) {
+            if (const auto d = division(is_given, APPROXIMATELY); d.m > 0) {
+                increment = d.increment;
+                return REGULAR_DIVISION;
+            }
+        }
+
+        // the bounds as encoded, of a regular division off its grid (so of the increment calculated, exactly)
+        if (const auto m = std::round(360. / calculated); calculated > 0. && m >= 1. && regular(static_cast<long long>(m)) &&
+                                                          eckit::types::is_approximately_equal(360. / m, calculated, 1e-12)) {
+            increment = calculated;
+            return CALCULATED;
+        }
+
+        // the bounds, each rounded either way, span the increments to twice the precision
+        if (is_given && eckit::types::is_approximately_equal(given, calculated, std::max(1e-6, 2. * eps_ / intervals_))) {
+            increment = given;
+            return GIVEN;
+        }
+
+        increment = calculated;
+        return is_given ? CALCULATED_NOT_AS_GIVEN : CALCULATED;
+    }
+};
+
+
+ProcessingT<double>* grid_increment(bool longitude)
+{
+    return new ProcessingT<double>([=](const Message& h, double& value) {
+        RegularLLRange range;
+        if (!range.read(h, longitude)) {
+            return false;
+        }
+
+        if (range.tier == RegularLLRange::CALCULATED_NOT_AS_GIVEN) {
+            wrongly_encoded_grib(
+                "GribToSpec: inconsistent increment: '" +
+                std::string{ longitude ? "iDirectionIncrementInDegrees" : "jDirectionIncrementInDegrees" } +
+                "'=" + std::to_string(range.given) + " ~= " + std::to_string(range.calculated) +
+                " (calculated from the first/last grid points and '" + std::string{ longitude ? "Ni" : "Nj" } + "')");
+        }
+
+        value = range.increment;
+        return true;
     });
 }
 
 
-// Bounds (first/last points) of regular lat/lon grids (and latitudes of reduced lat/lon grids), as of the grid: angles are
-// rounded to the angular precision, so a grid offset by a fraction of a repeating fraction increment isn't encoded
-// exactly (e.g. by half of 1/120 degree, 0.0041666... as 0.004166); the lower (west/south) bound is offset by the nearest
-// fraction k/m of the increment (of the first m, of the divisors of 120, the powers of 2 to 64, and 240; fractions closer
-// together than the precision aren't told apart, so aren't snapped to), and the upper (east/north) bound is the point
-// nearest it, if within twice the precision (angles rounded either way, e.g. outwards); only of the increment as encoded,
-// or of a division of the globe (e.g. 1/3 degree, given as 0.333333), as one calculated from the bounds is as imprecise as
-// they are
 ProcessingT<double>* bound_fix_for_regular_ll(bool longitude, bool upper)
 {
     return new ProcessingT<double>([=](const Message& h, double& value) {
-        static const std::unique_ptr<ProcessingT<double>> dlon(grid_increment("iDirectionIncrementInDegrees", "iDirectionIncrementGiven", "longitudeOfFirstGridPointInDegrees", "longitudeOfLastGridPointInDegrees", "Ni", "iScansPositively"));
-        static const std::unique_ptr<ProcessingT<double>> dlat(grid_increment("jDirectionIncrementInDegrees", "jDirectionIncrementGiven", "latitudeOfFirstGridPointInDegrees", "latitudeOfLastGridPointInDegrees", "Nj", "jScansPositively"));
-        static constexpr long DENOMINATORS[]{ 1, 2, 3, 4, 5, 6, 8, 10, 12, 15, 16, 20, 24, 30, 32, 40, 60, 64, 120, 240 };
-
-        double first = 0.;
-        double last = 0.;
-        long scan = 0;
-        CHECK_CALL(h.get_double(longitude ? "longitudeOfFirstGridPointInDegrees" : "latitudeOfFirstGridPointInDegrees", &first));
-        CHECK_CALL(h.get_double(longitude ? "longitudeOfLastGridPointInDegrees" : "latitudeOfLastGridPointInDegrees", &last));
-        CHECK_CALL(h.get_long(longitude ? "iScansNegatively" : "jScansPositively", &scan));
-
-        const auto first_is_lower = longitude ? scan == 0 : scan != 0;
-        const auto lo = first_is_lower ? first : last;
-        const auto hi = first_is_lower ? last : first;
-        value = upper ? hi : lo;
-
-        double eps = 0.;
-        ASSERT(std::unique_ptr<ProcessingT<double>>(angular_precision())->eval(h, eps));
-
-        double inc = 0.;
-        if (!(eps > 0.) || !(longitude ? dlon : dlat)->eval(h, inc) || inc == 0.) {
-            return true;
+        RegularLLRange range;
+        if (!range.read(h, longitude)) {
+            return false;
         }
 
-        inc = std::abs(inc);
-        if (!eckit::types::is_approximately_equal(std::round(360. / inc) * inc, 360., 1e-9)) {
-            const auto* inc_key = longitude ? "iDirectionIncrementInDegrees" : "jDirectionIncrementInDegrees";
-            long given = 0;
-            double encoded = 0.;
-            if (codes_get_long(h, longitude ? "iDirectionIncrementGiven" : "jDirectionIncrementGiven", &given) != CODES_SUCCESS ||
-                given == 0 || !codes_is_well_defined(h, inc_key) || h.get_double(inc_key, &encoded) != CODES_SUCCESS ||
-                inc != std::abs(encoded)) {
-                return true;
-            }
-        }
-
-        const auto tolerance = 2. * eps;
-
-        auto lower = lo;
-        const auto shift = lo - inc * std::floor(lo / inc);
-        for (const auto m : DENOMINATORS) {
-            if (inc / static_cast<double>(m) <= 2. * tolerance) {
-                break;
-            }
-            if (const auto offset = std::round(shift / inc * static_cast<double>(m)) * inc / static_cast<double>(m);
-                std::abs(offset - shift) <= tolerance) {
-                lower = lo - shift + offset;
-                break;
-            }
-        }
-
-        auto bound = lower;
-        if (upper) {
-            const auto span = hi - lower + (longitude && hi < lower ? 360. : 0.);
-            const auto diff = std::round(span / inc) * inc - span;
-            bound = std::abs(diff) <= tolerance ? hi + diff : hi;
-        }
-
-        // as encoded if the same (to a small tolerance), latitudes within the poles
-        if (!eckit::types::is_approximately_equal(bound, value, 1e-9)) {
-            value = longitude ? bound : std::clamp(bound, -90., 90.);
-        }
-
+        value = upper ? range.upper : range.lower;
         return true;
     });
 }
@@ -1698,8 +1902,8 @@ bool GribToSpec::get(const std::string& name, double& value) const
     if (err == CODES_NOT_FOUND || codes_is_missing(handle_, key, &err) != 0) {
         static const ProcessingList<double> process{
             { "angular_precision", angular_precision() },
-            { "dlon", grid_increment("iDirectionIncrementInDegrees", "iDirectionIncrementGiven", "longitudeOfFirstGridPointInDegrees", "longitudeOfLastGridPointInDegrees", "Ni", "iScansPositively"), _or(is("gridType", "regular_ll"), is("gridType", "rotated_ll")) },
-            { "dlat", grid_increment("jDirectionIncrementInDegrees", "jDirectionIncrementGiven", "latitudeOfFirstGridPointInDegrees", "latitudeOfLastGridPointInDegrees", "Nj", "jScansPositively"), _or(is("gridType", "regular_ll"), is("gridType", "rotated_ll")) },
+            { "dlon", grid_increment(true), _or(is("gridType", "regular_ll"), is("gridType", "rotated_ll")) },
+            { "dlat", grid_increment(false), _or(is("gridType", "regular_ll"), is("gridType", "rotated_ll")) },
             { "west_fix_for_regular_ll", bound_fix_for_regular_ll(true, false) },
             { "east_fix_for_regular_ll", bound_fix_for_regular_ll(true, true) },
             { "south_fix_for_regular_ll", bound_fix_for_regular_ll(false, false) },
