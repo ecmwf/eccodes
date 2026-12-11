@@ -50,6 +50,26 @@ add_test(NAME ${ECPACK_SPECTRAL_COMPLEX_TEST_PREFIX}underflow_zero_codes COMMAND
 ecpack_spectral_complex_add_test(real_field_and_gribex_bug)
 add_test(NAME ${ECPACK_SPECTRAL_COMPLEX_TEST_PREFIX}real_field_and_gribex_bug COMMAND ecpack_spectral_complex_real_field_and_gribex_bug)
 
+# Unpacking rounds every operation as IEEE arithmetic (nvc++ without -Kieee: vectorised pow and division)
+ecpack_spectral_complex_add_test(unpack_ieee)
+add_test(NAME ${ECPACK_SPECTRAL_COMPLEX_TEST_PREFIX}unpack_ieee COMMAND ecpack_spectral_complex_unpack_ieee)
+# The same test compiled with the project flags only (ECPACK_SPECTRAL_COMPLEX_OPT_FLAGS), without the
+# compile usage requirements of ecpack::spectral_complex and ecpack::simple: as ecCodes compiles its accessor
+# (src/eccodes/accessor/DataComplexPackingNew.cc). The project flags alone must make the arithmetic IEEE.
+add_executable(ecpack_spectral_complex_unpack_ieee_project_flags ${CMAKE_CURRENT_SOURCE_DIR}/unpack_ieee.cc)
+# The library files, not the targets: no usage requirements
+target_link_libraries(ecpack_spectral_complex_unpack_ieee_project_flags PRIVATE
+  $<TARGET_FILE:ecpack_spectral_complex> $<TARGET_FILE:ecpack::simple>)
+add_dependencies(ecpack_spectral_complex_unpack_ieee_project_flags ecpack_spectral_complex)
+target_include_directories(ecpack_spectral_complex_unpack_ieee_project_flags PRIVATE
+  $<TARGET_PROPERTY:ecpack_spectral_complex_headers,INTERFACE_INCLUDE_DIRECTORIES>
+  $<TARGET_PROPERTY:ecpack::simple_headers,INTERFACE_INCLUDE_DIRECTORIES>
+  ${PROJECT_SOURCE_DIR}/tests)
+target_compile_features(ecpack_spectral_complex_unpack_ieee_project_flags PRIVATE cxx_std_17)
+target_compile_options(ecpack_spectral_complex_unpack_ieee_project_flags PRIVATE ${ECPACK_SPECTRAL_COMPLEX_OPT_FLAGS} -UNDEBUG)
+target_link_options(ecpack_spectral_complex_unpack_ieee_project_flags PRIVATE ${ECPACK_SPECTRAL_COMPLEX_FP_LINK_FLAGS})
+add_test(NAME ${ECPACK_SPECTRAL_COMPLEX_TEST_PREFIX}unpack_ieee_project_flags COMMAND ecpack_spectral_complex_unpack_ieee_project_flags)
+
 # A consumer compiling the header code with -ffast-math after the usage requirements: NaN and infinity must
 # still be rejected (a source file option comes after the target and interface options)
 check_cxx_compiler_flag(-ffast-math ECPACK_SPECTRAL_COMPLEX_HAVE_FAST_MATH)
