@@ -148,6 +148,22 @@ grib_check_key_equals $ECCODES_SAMPLES_PATH/gg_sfc_grib2.tmpl gridSpec '{"grid":
 grib_check_key_equals $sample gridSpec '{"area":[60,0,0,30],"grid":[2,2]}'
 
 
+# A list of points: the message refers to them by the uid eckit::geo caches their coordinates under (in a cache of
+# this test, where another process, grib_get, finds them; unless eckit::geo writes no cache)
+tempCache=temp.$label.cache
+rm -rf $tempCache
+export ECKIT_GEO_CACHING=1 ECKIT_GEO_CACHE_PATH=$PWD/$tempCache
+${tools_dir}/grib_set -s gridSpec='{"latitudes":[1,2,3],"longitudes":[4,5,6]}' $infile $tempGrib
+grib_check_key_equals $tempGrib numberOfDataPoints 3
+uid=$(${tools_dir}/grib_get -p uuidOfHGrid $tempGrib)
+[ "$uid" != "00000000000000000000000000000000" ]
+if [ -n "$(find $tempCache -type f 2>/dev/null)" ]; then
+    ${tools_dir}/grib_get -p gridSpec $tempGrib > $tempText
+    grep -F -q "$uid" $tempText
+fi
+unset ECKIT_GEO_CACHING ECKIT_GEO_CACHE_PATH
+rm -rf $tempCache
+
 # Rotated grids: first/last grid points in the grid's own (unrotated) frame, not the geographic one
 # ----------------
 infile=$ECCODES_SAMPLES_PATH/GRIB2.tmpl
@@ -164,6 +180,7 @@ grib_check_key_equals $tempGrib gridType,latitudeOfFirstGridPointInDegrees,longi
 infile=$ECCODES_SAMPLES_PATH/reduced_gg_sfc_grib2.tmpl
 ${tools_dir}/grib_set -s gridSpec='{"grid":"O80","rotation":[-40,22]}' $infile $tempGrib
 grib_check_key_equals $tempGrib gridType,latitudeOfFirstGridPointInDegrees,longitudeOfFirstGridPointInDegrees 'reduced_rotated_gg 89.1415 0'
+
 
 # Clean up
 rm -f $tempGrib $tempFilt $tempText

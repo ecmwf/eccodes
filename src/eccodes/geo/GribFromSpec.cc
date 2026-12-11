@@ -401,15 +401,16 @@ void set_grid_type_unstructured(grib_info& info, const Grid& grid)
 {
     info.grid.grid_type = CODES_UTIL_GRID_SPEC_UNSTRUCTURED;
 
-    // the grid by its type and arrangement (FESOM, ORCA), its number of grid (ICON), or just its points
+    // the grid by its uid: of a list of points, the uid eckit::geo caches its coordinates under (written to its cache
+    // if writable, so other processes find them by uid too)
+    info.extra_set("uuidOfHGrid", grid.uid().c_str());
+
+    // and by its type and arrangement (FESOM, ORCA), or its number of grid (ICON)
     if (const auto type = grid.type(); type == "FESOM" || type == "ORCA") {
         info.extra_set("unstructuredGridType", grid.name().c_str());
         info.extra_set("unstructuredGridSubtype", grid.arrangement().c_str());
-        info.extra_set("uuidOfHGrid", grid.uid().c_str());
     }
     else if (type == "ICON") {
-        info.extra_set("uuidOfHGrid", grid.uid().c_str());
-
         const auto& catalog = grid.catalog();
         if (static const std::string key{ "icon_number_of_grid_used" }; catalog.has(key)) {
             info.extra_set("numberOfGridUsed", static_cast<long>(catalog.get_unsigned(key)));
