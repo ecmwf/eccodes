@@ -122,7 +122,7 @@ jobs:
           client-id: ${{ vars.CI_READER_APP_CLIENT_ID }}
           private-key: ${{ secrets.CI_READER_APP_PRIVATE_KEY }}
           repositories: ecbuild,eccodes,eccodes-python,eckit,fdb,findlibs,gribjump,metkit,odc,stack-dependencies
-          permissions: contents:read actions:read
+          permissions: contents:read actions:read pull-requests:read
       - name: Pin the commits the upstream's CI resolved
         env:
           GH_TOKEN: ${{ steps.mint.outputs.token }}
