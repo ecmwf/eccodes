@@ -149,5 +149,22 @@ grib_check_key_equals $ECCODES_SAMPLES_PATH/gg_sfc_grib2.tmpl gridSpec '{"grid":
 grib_check_key_equals $sample gridSpec '{"area":[60,0,0,30],"grid":[2,2]}'
 
 
+# Rotated grids: first/last grid points in the grid's own (unrotated) frame, not the geographic one
+# ----------------
+infile=$ECCODES_SAMPLES_PATH/GRIB2.tmpl
+${tools_dir}/grib_set -s gridSpec='{"area":[26.65,5.75,-13.25,30.45],"grid":[0.1,0.1],"rotation":[-22,320]}' $infile $tempGrib
+grib_check_key_equals $tempGrib gridType,Ni,Nj 'rotated_ll 248 400'
+grib_check_key_equals $tempGrib latitudeOfFirstGridPointInDegrees,longitudeOfFirstGridPointInDegrees '26.65 5.75'
+grib_check_key_equals $tempGrib latitudeOfLastGridPointInDegrees,longitudeOfLastGridPointInDegrees '-13.25 30.45'
+grib_check_key_equals $tempGrib latitudeOfSouthernPoleInDegrees,longitudeOfSouthernPoleInDegrees '-22 320'
+
+infile=$ECCODES_SAMPLES_PATH/regular_gg_sfc_grib2.tmpl
+${tools_dir}/grib_set -s gridSpec='{"grid":"F48","rotation":[-40,22]}' $infile $tempGrib
+grib_check_key_equals $tempGrib gridType,latitudeOfFirstGridPointInDegrees,longitudeOfFirstGridPointInDegrees 'rotated_gg 88.5722 0'
+
+infile=$ECCODES_SAMPLES_PATH/reduced_gg_sfc_grib2.tmpl
+${tools_dir}/grib_set -s gridSpec='{"grid":"O80","rotation":[-40,22]}' $infile $tempGrib
+grib_check_key_equals $tempGrib gridType,latitudeOfFirstGridPointInDegrees,longitudeOfFirstGridPointInDegrees 'reduced_rotated_gg 89.1415 0'
+
 # Clean up
 rm -f $tempGrib $tempFilt $tempText
