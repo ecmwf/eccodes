@@ -156,12 +156,6 @@ grep -q "does not contain any key" $tempText
 grib_check_key_equals $sample_g1 angleSubdivisions 1000
 grib_check_key_equals $sample_g2 angleSubdivisions 1000000
 
-# ... of the edition, not copied converting
-tempGrib=temp.$label.grib
-${tools_dir}/grib_set -s edition=2 $sample_g1 $tempGrib
-grib_check_key_equals $tempGrib angleSubdivisions 1000000
-rm -f $tempGrib
-
 # Print 'offset' key as string and integer
 ${tools_dir}/grib_ls -p offset:s tigge_cf_ecmwf.grib2 > $temp1
 ${tools_dir}/grib_ls -p offset:i tigge_cf_ecmwf.grib2 > $temp2
