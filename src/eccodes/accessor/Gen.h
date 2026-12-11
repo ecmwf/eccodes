@@ -120,7 +120,7 @@ int Gen::unpack_helper(grib_accessor* a, T* v)
     }
 
     if (is_overridden_[UNPACK_STRING]) {
-        char val[GRIB_STRING_LENGTH];
+        char val[1024];
         size_t l = sizeof(val);
         char* last = NULL;
         a->unpack_string(val, &l);
