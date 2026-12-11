@@ -61,6 +61,7 @@ list(APPEND test_c_bins
     bufr_edition0
     bufr_get_element
     bufr_extract_headers
+    bufr_float
     bufr_check_descriptors
     bufr_coordinate_descriptors
     codes_new_from_samples
@@ -306,6 +307,7 @@ if( HAVE_BUILD_TOOLS )
         bufr_get_element
         bufr_wmo_tables
         bufr_extract_headers
+        bufr_float
         extract_offsets
         bufr_operator_203
         bufr_ecc-147

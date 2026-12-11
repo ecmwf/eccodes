@@ -77,7 +77,9 @@ int Long::pack_missing()
     return GRIB_VALUE_CANNOT_BE_MISSING;
 }
 
-int Long::unpack_double(double* val, size_t* len)
+// Integer values converted to double or float (no intermediate double array)
+template <typename T>
+int Long::unpack_real(T* val, size_t* len)
 {
     size_t rlen = 0;
     long count = 0;
@@ -122,6 +124,16 @@ int Long::unpack_double(double* val, size_t* len)
 
     *len = rlen;
     return GRIB_SUCCESS;
+}
+
+int Long::unpack_double(double* val, size_t* len)
+{
+    return unpack_real<double>(val, len);
+}
+
+int Long::unpack_float(float* val, size_t* len)
+{
+    return unpack_real<float>(val, len);
 }
 
 int Long::compare(grib_accessor* b)

@@ -70,54 +70,68 @@ int Bits::unpack_long(long* val, size_t* len)
     return ret;
 }
 
-int Bits::unpack_double(double* val, size_t* len)
+template <typename T>
+int Bits::unpack_real(T* val, size_t* len)
 {
-    grib_accessor* x = NULL;
-    unsigned char* p = NULL;
     grib_handle* h = get_enclosing_handle();
-    long start, length;
-    int ret = 0;
 
     if (*len < 1)
         return GRIB_WRONG_ARRAY_SIZE;
 
-    start = start_;
-    length = len_;
+    long start  = start_;
+    long length = len_;
 
-    x = grib_find_accessor(get_enclosing_handle(), argument_);
+    grib_accessor* x = grib_find_accessor(h, argument_);
     if (!x)
         return GRIB_NOT_FOUND;
 
-    p = h->buffer->data + x->byte_offset();
-    *val = grib_decode_unsigned_long(p, &start, length);
-
-    *val = ((long)*val + referenceValue_) / scale_;
+    unsigned char* p    = h->buffer->data + x->byte_offset();
+    const double coded  = grib_decode_unsigned_long(p, &start, length);
+    // Arithmetic in double, then one conversion to T: a float equals the double value narrowed
+    *val = (T)(((long)coded + referenceValue_) / scale_);
 
     *len = 1;
-
-    return ret;
+    return GRIB_SUCCESS;
 }
 
-int Bits::pack_double(const double* val, size_t* len)
+int Bits::unpack_double(double* val, size_t* len)
 {
-    grib_accessor* x = NULL;
+    return unpack_real<double>(val, len);
+}
+
+int Bits::unpack_float(float* val, size_t* len)
+{
+    return unpack_real<float>(val, len);
+}
+
+template <typename T>
+int Bits::pack_real(const T* val, size_t* len)
+{
     grib_handle* h = get_enclosing_handle();
-    unsigned char* p = NULL;
-    long start, length, lval;
 
     if (*len != 1)
         return GRIB_WRONG_ARRAY_SIZE;
 
-    start = start_;
-    length = len_;
+    long start  = start_;
+    long length = len_;
 
-    x = grib_find_accessor(get_enclosing_handle(), argument_);
+    grib_accessor* x = grib_find_accessor(h, argument_);
     if (!x)
         return GRIB_NOT_FOUND;
 
-    p = h->buffer->data + x->byte_offset();
-    lval = round(*val * scale_) - referenceValue_;
+    unsigned char* p = h->buffer->data + x->byte_offset();
+    const long lval  = round((double)*val * scale_) - referenceValue_;
     return grib_encode_unsigned_longb(p, lval, &start, length);
+}
+
+int Bits::pack_double(const double* val, size_t* len)
+{
+    return pack_real<double>(val, len);
+}
+
+int Bits::pack_float(const float* val, size_t* len)
+{
+    return pack_real<float>(val, len);
 }
 
 int Bits::pack_long(const long* val, size_t* len)
