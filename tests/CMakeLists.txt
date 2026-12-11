@@ -470,6 +470,7 @@ if( HAVE_BUILD_TOOLS )
 
     if( eccodes_HAVE_ECKIT_GEO AND eccodes_HAVE_GEOGRAPHY )
         list(APPEND tests_extra grib_geo_iterator)
+        list(APPEND tests_extra grib_filter_gridSpec)
     endif()
 
     if( HAVE_AEC AND ENABLE_EXTRA_TESTS )
@@ -717,12 +718,6 @@ if( eccodes_HAVE_ECKIT_GEO AND eccodes_HAVE_GEOGRAPHY )
     # disabled meanwhile, as the eckit::geo grids it compares to change (eckit feature/eckit-geo), until its references do
     if( TEST eccodes_t_gridspec )
         set_tests_properties( eccodes_t_gridspec PROPERTIES DISABLED TRUE )
-    endif()
-
-    # disabled meanwhile, as setting back the gridSpec of a reduced_ll grid needs it to keep its type, until eckit::geo
-    # does (eckit "eckit::geo: reduced_ll specs keep their type", not yet in eckit develop)
-    if( TEST eccodes_t_grib_filter_gridSpec )
-        set_tests_properties( eccodes_t_grib_filter_gridSpec PROPERTIES DISABLED TRUE )
     endif()
 
     # ECC-600: nearest neighbour for rotated lat/lon grids, without and with eckit::geo
