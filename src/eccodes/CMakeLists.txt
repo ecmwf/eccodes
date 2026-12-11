@@ -527,3 +527,16 @@ if( ECPACK_CCSDS_FP_SAFETY_FLAGS )
     set_source_files_properties(accessor/DataCcsdsPackingLegacy.cc PROPERTIES
         COMPILE_OPTIONS "${ECCODES_LEGACY_CCSDS_OPTIONS};${ECPACK_CCSDS_FP_SAFETY_FLAGS}")
 endif()
+
+# The same for the legacy spectral complex code (accessor/DataComplexPacking.cc), which must decode the
+# same values as ecpack_spectral_complex: the floating-point options that this compiler needs for IEEE
+# arithmetic (ECPACK_SPECTRAL_COMPLEX_FP_SAFETY_FLAGS: e.g. -Kieee for nvc++, whose default pow and
+# division of the laplacian factors are off by a few ulps)
+if( ECPACK_SPECTRAL_COMPLEX_FP_SAFETY_FLAGS )
+    get_source_file_property( ECCODES_LEGACY_SPECTRAL_COMPLEX_OPTIONS accessor/DataComplexPacking.cc COMPILE_OPTIONS )
+    if( ECCODES_LEGACY_SPECTRAL_COMPLEX_OPTIONS STREQUAL "NOTFOUND" )
+        set( ECCODES_LEGACY_SPECTRAL_COMPLEX_OPTIONS "" )
+    endif()
+    set_source_files_properties(accessor/DataComplexPacking.cc PROPERTIES
+        COMPILE_OPTIONS "${ECCODES_LEGACY_SPECTRAL_COMPLEX_OPTIONS};${ECPACK_SPECTRAL_COMPLEX_FP_SAFETY_FLAGS}")
+endif()
