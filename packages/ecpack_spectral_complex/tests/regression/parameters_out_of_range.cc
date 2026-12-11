@@ -76,6 +76,25 @@ int main()
         ECPACK_CHECK(test::throws<std::range_error>([&] { ecpack::spectral_complex::parameters(v, layout, HUGE_VAL, ecpack::spectral_complex::Method::bits(16)); }), "an infinite operator must be an error");
     }
 
+    // --- bestPrecision: the decimal scale factor of the optimiser scales the minimum beyond the float range ---
+    // (found by the unit test optimal_operator_random with nvc++: ecpack::simple::scaling threw
+    // std::runtime_error "unable to find nearest_smaller_value", not the documented std::range_error)
+    {
+        const ecpack::spectral_complex::Layout layout{ 1, 0 };
+        std::vector<double> v(ecpack::spectral_complex::valueCount(layout), 0.0);
+        // m = 0: n = 0 (unpacked), n = 1 (packed); m = 1: n = 1 (packed). The operator 0: factor 1.
+        v[2] = -1.0304065510551076e+36;
+        v[4] = 1.2570347013522788e+25;
+        const auto ieee = ecpack::spectral_complex::Method::bestPrecision(4).referenceFormat(ecpack::spectral_complex::ReferenceFormat::IEEE32);
+        ECPACK_CHECK(test::throws<std::range_error>([&] { ecpack::spectral_complex::parameters(v, layout, 0.0, ieee); }),
+                     "bestPrecision with a minimum of -1.03e36 and 4 bits must be out of range");
+        // IBM floats have a larger range: it can be coded
+        const auto ibm = ecpack::spectral_complex::Method::bestPrecision(4).referenceFormat(ecpack::spectral_complex::ReferenceFormat::IBM32);
+        const ecpack::spectral_complex::Parameters p = ecpack::spectral_complex::parameters(v, layout, 0.0, ibm);
+        for (double x : ecpack::spectral_complex::unpack<double>(ecpack::spectral_complex::pack(v, p), p))
+            ECPACK_CHECK(std::isfinite(x), "IBM reference: a decoded value is not finite");
+    }
+
     std::printf("parameters_out_of_range: decimal scale factors and operators that cannot be coded are errors\n");
     return 0;
 }
