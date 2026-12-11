@@ -19,13 +19,16 @@ When the crate comes from a checkout of the eccodes repository, as a path or
 git dependency, the C sources of that checkout are compiled instead.
 
 To link an installed ecCodes, switch to the ``system`` feature and point
-CMake at the installations with ``ECCODES_DIR`` and
-``ECKIT_DIR`` or ``CMAKE_PREFIX_PATH``:
+CMake at the installations: ``CMAKE_PREFIX_PATH`` with the colon-separated
+install prefixes or ``eccodes_DIR`` and ``eckit_DIR`` with one prefix each.
+The names follow the spelling of the CMake package, so the uppercase
+``ECCODES_DIR`` that `findlibs <https://github.com/ecmwf/findlibs>`_ reads
+is not picked up.
 
 .. code-block:: bash
 
    cargo add eccodes --no-default-features --features system
-   ECCODES_DIR=/path/to/eccodes/install cargo build
+   CMAKE_PREFIX_PATH=/opt/eccodes:/opt/eckit cargo build
 
 The installed library must be built with ``ENABLE_ECCODES_THREADS=ON``.
 
