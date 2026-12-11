@@ -540,3 +540,22 @@ if( ECPACK_SPECTRAL_COMPLEX_FP_SAFETY_FLAGS )
     set_source_files_properties(accessor/DataComplexPacking.cc PROPERTIES
         COMPILE_OPTIONS "${ECCODES_LEGACY_SPECTRAL_COMPLEX_OPTIONS};${ECPACK_SPECTRAL_COMPLEX_FP_SAFETY_FLAGS}")
 endif()
+
+# The other legacy packing code (the accessors and the bit, scaling and float functions they use) must
+# round like ecpack_simple: a field packed by one and repacked by the other must decode to the same
+# values (ECC-406: simple packing repacked as second order). It gets the floating-point options that
+# this compiler needs for IEEE arithmetic (ECPACK_SIMPLE_FP_SAFETY_FLAGS: e.g. -fp-model=precise -no-fma
+# for icc, -fno-fast-math for icx/icpx, -Kieee -Mnofma for nvc++; nothing changes for GCC and Clang on
+# x86-64), not the optimisation flags of the new implementations. Sources with options of their own
+# (above) keep them.
+if( ECPACK_SIMPLE_FP_SAFETY_FLAGS )
+    set( ECCODES_LEGACY_PACKING_SOURCES ${eccodes_src_files} )
+    list( FILTER ECCODES_LEGACY_PACKING_SOURCES INCLUDE REGEX
+          "^(accessor/Data[A-Za-z0-9]*|grib_bits|grib_scaling|grib_optimize_decimal_factor|grib_ieeefloat|grib_ibmfloat)\\.cc$" )
+    foreach( _eccodes_src ${ECCODES_LEGACY_PACKING_SOURCES} )
+        get_source_file_property( _eccodes_options ${_eccodes_src} COMPILE_OPTIONS )
+        if( _eccodes_options STREQUAL "NOTFOUND" )
+            set_source_files_properties( ${_eccodes_src} PROPERTIES COMPILE_OPTIONS "${ECPACK_SIMPLE_FP_SAFETY_FLAGS}" )
+        endif()
+    endforeach()
+endif()
