@@ -10,9 +10,13 @@
 
 #pragma once
 
-/* Return n to the power of s */
+/* Return n to the power of s.
+ * Internal linkage (static): every file gets its own copy, compiled with the floating-point options of
+ * that file. As an inline function the linker kept one copy for the whole library, possibly from a file
+ * compiled with the fast floating-point model of the compiler (icx 2024.2.1: 10^-10 four ulps off), also
+ * for the packing code that is compiled with IEEE options (see src/eccodes/CMakeLists.txt). */
 template <typename T>
-constexpr T codes_power(long s, long n)
+static constexpr T codes_power(long s, long n)
 {
     T divisor = 1.0;
     if (s == 0)
