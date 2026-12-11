@@ -9,6 +9,11 @@
  */
 
 #include "DataComplexPacking.h"
+#include "grib_ibmfloat.h"
+
+#include <cfloat>
+#include <cmath>
+#include <vector>
 
 namespace eccodes::accessor
 {
@@ -60,28 +65,119 @@ int DataComplexPacking::value_count(long* count)
     return ret;
 }
 
+/*
+ * Weighted least square fit of log(norm) over log(n(n+1)) for the rows ismin..ismax.
+ * Returns the laplacian operator (minus the slope).
+ * rowNorms: the largest absolute coefficient of each row
+ * zeps:     norms below zeps are set to zeps (no log(0)) and get a negligible weight
+ * norms, weights: work arrays of size ismax+1
+ */
+static double fit_laplacian_operator(const double* rowNorms, long ismin, long ismax, double zeps,
+                                     double* norms, double* weights)
+{
+    long loop;
+    double weightedSumOverX = 0.0, weightedSumOverY = 0.0, sumOfWeights = 0.0, x, y;
+    double numerator = 0.0, denominator = 0.0, slope;
+
+    /*
+     * Setup the weights
+     */
+    const double range = (double)(ismax - ismin + 1);
+    for (loop = ismin; loop <= ismax; loop++)
+        weights[loop] = range / (double)(loop - ismin + 1);
+
+    /*
+     * Ensure the norms have a value which is not too small in case of
+     * problems with math functions (e.g. LOG).
+     */
+    for (loop = ismin; loop <= ismax; loop++) {
+        norms[loop] = std::max(rowNorms[loop], zeps);
+        if (norms[loop] == zeps)
+            weights[loop] = 100.0 * zeps;
+    }
+
+    /*
+     * Do linear fit to find the slope
+     */
+    for (loop = ismin; loop <= ismax; loop++) {
+        x = log((double)(loop * (loop + 1)));
+        ECCODES_ASSERT(norms[loop] > 0);
+        y = log(norms[loop]);
+        weightedSumOverX = weightedSumOverX + x * weights[loop];
+        weightedSumOverY = weightedSumOverY + y * weights[loop];
+        sumOfWeights = sumOfWeights + weights[loop];
+    }
+    weightedSumOverX = weightedSumOverX / sumOfWeights;
+    weightedSumOverY = weightedSumOverY / sumOfWeights;
+
+    /*
+     * Perform a least square fit for the equation
+     */
+    for (loop = ismin; loop <= ismax; loop++) {
+        x = log((double)(loop * (loop + 1)));
+        y = log(norms[loop]);
+        numerator =
+            numerator + weights[loop] * (y - weightedSumOverY) * (x - weightedSumOverX);
+        denominator =
+            denominator + weights[loop] * ((x - weightedSumOverX) * (x - weightedSumOverX));
+    }
+    slope = numerator / denominator;
+
+    return -slope;
+}
+
+/*
+ * ECC-2393: Natural logarithm of the largest scaled coefficient, max(norm(n) * (n(n+1))^p),
+ * over the rows ismin..ismax with a non-zero norm. Returns -HUGE_VAL if all norms are zero.
+ */
+static double log_max_scaled_norm(const double* rowNorms, long ismin, long ismax, double p)
+{
+    double result = -HUGE_VAL;
+    for (long loop = ismin; loop <= ismax; loop++) {
+        if (rowNorms[loop] > 0)
+            result = std::max(result, log(rowNorms[loop]) + p * log((double)(loop * (loop + 1))));
+    }
+    return result;
+}
+
+/*
+ * ECC-2393: Largest laplacian operator for which no scaled coefficient of the rows
+ * ismin..ismax exceeds exp(logLimit): norm(n) * (n(n+1))^p <= exp(logLimit) for all n
+ */
+static double max_laplacian_operator(const double* rowNorms, long ismin, long ismax, double logLimit)
+{
+    double result = HUGE_VAL;
+    for (long loop = ismin; loop <= ismax; loop++) {
+        if (rowNorms[loop] > 0)
+            result = std::min(result, (logLimit - log(rowNorms[loop])) / log((double)(loop * (loop + 1))));
+    }
+    return result;
+}
+
 double calculate_pfactor(const grib_context* ctx, const double* spectralField, long fieldTruncation, long subsetTruncation)
 {
     /*long n_vals = ((fieldTruncation+1)*(fieldTruncation+2));*/
     long loop, index, m, n = 0;
     double pFactor, zeps = 1.0e-15;
     long ismin = (subsetTruncation + 1), ismax = (fieldTruncation + 1);
-    double *weights, range, *norms;
-    double weightedSumOverX = 0.0, weightedSumOverY = 0.0, sumOfWeights = 0.0, x, y;
-    double numerator = 0.0, denominator = 0.0, slope;
+    double *weights, *norms, *workNorms;
+
+    /*
+     * ECC-2393: Scaled coefficients above kOverflowLimit cannot be coded: the reference value
+     * is a 32-bit float (IEEE in GRIB2, |x| <= FLT_MAX) and the binary scale factor is at most 127.
+     * An operator limited because of an overflow keeps the scaled coefficients below
+     * kMaxScaledNorm, which leaves a margin for the rounding of the coded operator.
+     */
+    constexpr double kOverflowLimit = FLT_MAX / 2;
+    constexpr double kMaxScaledNorm = 1.0e30;
 
     /* Catch corner case. See GRIB-172 */
     if (ismax - ismin <= 1) {
         return 1; /* any value will do! we cannot do linear fit on a single point! */
     }
 
-    /*
-     * Setup the weights
-     */
-    range = (double)(ismax - ismin + 1);
     weights = (double*)grib_context_malloc(ctx, (ismax + 1) * sizeof(double));
-    for (loop = ismin; loop <= ismax; loop++)
-        weights[loop] = range / (double)(loop - ismin + 1);
+    workNorms = (double*)grib_context_malloc(ctx, (ismax + 1) * sizeof(double));
 
     /*
      * Compute norms
@@ -117,61 +213,46 @@ double calculate_pfactor(const grib_context* ctx, const double* spectralField, l
     }
 
     /*
-     * Ensure the norms have a value which is not too small in case of
-     * problems with math functions (e.g. LOG).
-     */
-    long numValidNorms = 0;
-    for (loop = ismin; loop <= ismax; loop++) {
-        norms[loop] = std::max(norms[loop], zeps);
-        if (norms[loop] == zeps)
-            weights[loop] = 100.0 * zeps;
-        else
-            numValidNorms++;
-    }
-
-    /*
      * Catch corner case: fewer than two rows with non-negligible coefficients,
      * e.g. a field zero-padded to a higher truncation. The fit would then be driven
      * solely by the artificial zeps norms, giving a huge, meaningless operator
      * and an IEEE float overflow when scaling. Same fallback as GRIB-172.
      */
+    long numValidNorms = 0;
+    for (loop = ismin; loop <= ismax; loop++) {
+        if (norms[loop] > zeps)
+            numValidNorms++;
+    }
     if (numValidNorms < 2) {
         grib_context_free(ctx, weights);
+        grib_context_free(ctx, workNorms);
         grib_context_free(ctx, norms);
         return 1;
     }
 
-    /*
-     * Do linear fit to find the slope
-     */
-    for (loop = ismin; loop <= ismax; loop++) {
-        x = log((double)(loop * (loop + 1)));
-        ECCODES_ASSERT(norms[loop] > 0);
-        y = log(norms[loop]);
-        weightedSumOverX = weightedSumOverX + x * weights[loop];
-        weightedSumOverY = weightedSumOverY + y * weights[loop];
-        sumOfWeights = sumOfWeights + weights[loop];
-    }
-    weightedSumOverX = weightedSumOverX / sumOfWeights;
-    weightedSumOverY = weightedSumOverY / sumOfWeights;
+    pFactor = fit_laplacian_operator(norms, ismin, ismax, zeps, workNorms, weights);
 
     /*
-     * Perform a least square fit for the equation
+     * ECC-2393: For a very steep spectrum, most rows are below zeps and get a negligible
+     * weight: the slope is then fitted on a few steep rows just above the sub-truncation.
+     * Applied up to the full truncation, such an operator makes the scaled coefficients
+     * overflow. Fit again on the real norms (only zero rows are ignored); if the scaled
+     * coefficients would still be too large, use the largest operator that keeps them in range.
      */
-    for (loop = ismin; loop <= ismax; loop++) {
-        x = log((double)(loop * (loop + 1)));
-        y = log(norms[loop]);
-        numerator =
-            numerator + weights[loop] * (y - weightedSumOverY) * (x - weightedSumOverX);
-        denominator =
-            denominator + weights[loop] * ((x - weightedSumOverX) * (x - weightedSumOverX));
+    if (pFactor > 0 && log_max_scaled_norm(norms, ismin, ismax, pFactor) > log(kOverflowLimit)) {
+        const double fitted = pFactor;
+        pFactor = fit_laplacian_operator(norms, ismin, ismax, DBL_MIN, workNorms, weights);
+        if (log_max_scaled_norm(norms, ismin, ismax, pFactor) > log(kMaxScaledNorm))
+            pFactor = std::max(0.0, max_laplacian_operator(norms, ismin, ismax, log(kMaxScaledNorm)));
+        grib_context_log(ctx, GRIB_LOG_DEBUG,
+                         "calculate_pfactor: laplacian operator %g would make the scaled values overflow, using %g",
+                         fitted, pFactor);
     }
-    slope = numerator / denominator;
 
     grib_context_free(ctx, weights);
+    grib_context_free(ctx, workNorms);
     grib_context_free(ctx, norms);
 
-    pFactor = -slope;
     if (pFactor < -9999.9)
         pFactor = -9999.9;
     if (pFactor > 9999.9)
@@ -181,6 +262,9 @@ double calculate_pfactor(const grib_context* ctx, const double* spectralField, l
 
 int DataComplexPacking::pack_double(const double* val, size_t* len)
 {
+    if (use_new_spectral_complex())
+        return pack_new(val, len);
+
     grib_handle* gh = get_enclosing_handle();
 
     size_t i = 0;
@@ -191,11 +275,14 @@ int DataComplexPacking::pack_double(const double* val, size_t* len)
     long lup = 0;
     long mmax = 0;
     long n_vals = 0;
+    // The factors and the packed data are freed on every return
+    std::vector<double> scalsStore;
     double* scals = NULL;
 
     double s = 0;
     double d = 0;
 
+    std::vector<unsigned char> bufStore;
     unsigned char* buf = NULL;
 
     size_t buflen = 0;
@@ -338,7 +425,8 @@ int DataComplexPacking::pack_double(const double* val, size_t* len)
             values = (double*)val;
         }
         buflen = n_vals * bytes;
-        buf = (unsigned char*)grib_context_malloc_clear(context_, buflen);
+        bufStore.assign(buflen, 0);
+        buf = bufStore.data();
         grib_ieee_encode_array(context_, values, n_vals, bytes, buf);
         if (d)
             grib_context_free(context_, values);
@@ -355,7 +443,6 @@ int DataComplexPacking::pack_double(const double* val, size_t* len)
             return ret;
 
         grib_buffer_replace(this, buf, buflen, 1, 1);
-        grib_context_free(context_, buf);
         return 0;
     }
 
@@ -374,7 +461,10 @@ int DataComplexPacking::pack_double(const double* val, size_t* len)
 
     buflen = hsize + lsize;
 
-    buf = (unsigned char*)grib_context_malloc(context_, buflen);
+    // One more byte: the packed bits may end with a partial byte, which is written but not stored
+    // (lsize and the length of the data are rounded down)
+    bufStore.assign(buflen + 1, 0);
+    buf = bufStore.data();
     hres = buf;
     lres = buf + hsize;
 
@@ -383,8 +473,10 @@ int DataComplexPacking::pack_double(const double* val, size_t* len)
     lpos = 0;
     hpos = 0;
 
-    scals = (double*)grib_context_malloc(context_, maxv * sizeof(double));
-    if (!scals) return GRIB_OUT_OF_MEMORY;
+    scalsStore.assign(maxv, 0);
+    scals = scalsStore.data();
+    if (!scals)
+        return GRIB_INTERNAL_ERROR;  // no degrees
 
     scals[0] = 0;
     for (i = 1; i < maxv; i++)
@@ -430,6 +522,26 @@ int DataComplexPacking::pack_double(const double* val, size_t* len)
         maxv--;
         hcount = 0;
         mmax++;
+    }
+
+    /*
+     * ECC-2393: The scaled values must be codable: the reference value is a 32-bit float
+     * (IBM in GRIB1, IEEE in GRIB2) and the range must fit with a binary scale factor <= 127.
+     * Return an error instead of failing an assertion in the float or scaling functions.
+     */
+    {
+        const double dd = optimize_scaling_factor ? 1.0 : codes_power<double>(+decimal_scale_factor, 10);
+        // Half the largest float: the nearest smaller value of a negative minimum is further from zero
+        const double refLimit = 0.5 * ((ieee_floats == 0) ? IbmTable::vmax : IeeeTable<double>::vmax);
+        const double rangeLimit = std::ldexp(codes_power<double>(bits_per_value, 2) - 1, 127);
+        if (!std::isfinite(min) || !std::isfinite(max) ||
+            fabs(dd * min) > refLimit || fabs(dd * max) > refLimit ||
+            (bits_per_value >= 1 && dd * (max - min) > rangeLimit)) {
+            grib_context_log(context_, GRIB_LOG_ERROR,
+                             "%s: Scaled values out of range (min=%g, max=%g, laplacianOperator=%g)",
+                             accessor_type().c_str(), dd * min, dd * max, laplacianOperator);
+            return GRIB_OUT_OF_RANGE;
+        }
     }
 
     if (optimize_scaling_factor) {
@@ -542,8 +654,6 @@ int DataComplexPacking::pack_double(const double* val, size_t* len)
     if (((hpos / 8) != hsize) && ((lpos / 8) != lsize)) {
         grib_context_log(context_, GRIB_LOG_ERROR,
                          "%s: Mismatch in packing between high resolution and low resolution part", accessor_type().c_str());
-        grib_context_free(context_, buf);
-        grib_context_free(context_, scals);
         return GRIB_INTERNAL_ERROR;
     }
 
@@ -568,8 +678,6 @@ int DataComplexPacking::pack_double(const double* val, size_t* len)
         return ret;
 
     grib_buffer_replace(this, buf, buflen, 1, 1);
-    grib_context_free(context_, buf);
-    grib_context_free(context_, scals);
 
     return ret;
 }
@@ -702,9 +810,23 @@ int DataComplexPacking::unpack_real(T* val, size_t* len)
     hres = buf;
     lres = buf;
 
+    // The keys may describe more data than the message contains (e.g. after the truncation was set,
+    // before the values are): decode zeros for the missing bytes instead of reading past the message
+    std::vector<unsigned char> padded;
+    auto padTo = [&](size_t needed) {
+        const size_t available = gh->buffer->ulength > (size_t)byte_offset() ? gh->buffer->ulength - byte_offset() : 0;
+        if (available < needed) {
+            padded.assign(needed, 0);
+            if (available)
+                memcpy(padded.data(), buf, available);
+            buf = hres = lres = padded.data();
+        }
+    };
+
     if (pen_j == sub_j) {
         n_vals = (pen_j + 1) * (pen_j + 2);
         d = codes_power<T>(-decimal_scale_factor, 10);
+        padTo((size_t)n_vals * bytes);
 
         grib_ieee_decode_array<T>(context_, buf, n_vals, bytes, val);
         if (d) {
@@ -716,6 +838,11 @@ int DataComplexPacking::unpack_real(T* val, size_t* len)
 
     packed_offset = byte_offset() + bytes * (sub_k + 1) * (sub_k + 2);
     lpos = 8 * (packed_offset - offsetdata);
+    {
+        const size_t unpacked = (size_t)((sub_k + 1) * (sub_k + 2));
+        const size_t packed = (size_t)((pen_j + 1) * (pen_j + 2)) - unpacked;
+        padTo(std::max(unpacked * bytes, (size_t)((lpos + (long)packed * bits_per_value + 7) / 8)));
+    }
 
     s = codes_power<T>(binary_scale_factor, 2);
     d = codes_power<T>(-decimal_scale_factor, 10);
@@ -804,7 +931,78 @@ int DataComplexPacking::unpack_real(T* val, size_t* len)
 
 int DataComplexPacking::unpack_double(double* val, size_t* len)
 {
+    if (use_new_spectral_complex())
+        return unpack_new(val, len);
     return unpack_real<double>(val, len);
+}
+
+int DataComplexPacking::unpack_double_element_set(const size_t* index_array, size_t len, double* val_array)
+{
+    long count = 0;
+    int err = value_count(&count);
+    if (err != GRIB_SUCCESS)
+        return err;
+    size_t size = count < 0 ? 0 : static_cast<size_t>(count);
+    for (size_t i = 0; i < len; i++) {
+        if (index_array[i] >= size) {
+            grib_context_log(context_, GRIB_LOG_ERROR, "%s: %s: Invalid index %zu (should be less than %zu)",
+                             accessor_type().c_str(), __func__, index_array[i], size);
+            return GRIB_INVALID_ARGUMENT;
+        }
+    }
+    if (len == 0)
+        return GRIB_SUCCESS;
+
+    // The coefficients cannot be decoded one by one cheaply (the unpacked ones come first, the
+    // packed ones have a factor per degree): unpack them all
+    double* values = (double*)grib_context_malloc(context_, size * sizeof(double));
+    if (!values)
+        return GRIB_OUT_OF_MEMORY;
+    err = unpack_double(values, &size);
+    if (err == GRIB_SUCCESS) {
+        for (size_t i = 0; i < len; i++) {
+            if (index_array[i] >= size) {
+                err = GRIB_INVALID_ARGUMENT;
+                break;
+            }
+            val_array[i] = values[index_array[i]];
+        }
+    }
+    grib_context_free(context_, values);
+    return err;
+}
+
+int DataComplexPacking::unpack_double_element(size_t i, double* val)
+{
+    return unpack_double_element_set(&i, 1, val);
+}
+
+int DataComplexPacking::unpack_double_subarray(double* val, size_t start, size_t len)
+{
+    long count = 0;
+    int err = value_count(&count);
+    if (err != GRIB_SUCCESS)
+        return err;
+    size_t size = count < 0 ? 0 : static_cast<size_t>(count);
+    if (start > size || len > size - start) {
+        grib_context_log(context_, GRIB_LOG_ERROR, "%s: %s: Invalid range: start %zu, length %zu (%zu values)",
+                         accessor_type().c_str(), __func__, start, len, size);
+        return GRIB_INVALID_ARGUMENT;
+    }
+    if (len == 0)
+        return GRIB_SUCCESS;
+    double* values = (double*)grib_context_malloc(context_, size * sizeof(double));
+    if (!values)
+        return GRIB_OUT_OF_MEMORY;
+    err = unpack_double(values, &size);
+    if (err == GRIB_SUCCESS) {
+        if (start > size || len > size - start)
+            err = GRIB_INVALID_ARGUMENT;
+        else
+            memcpy(val, values + start, len * sizeof(double));
+    }
+    grib_context_free(context_, values);
+    return err;
 }
 
 int DataComplexPacking::unpack_float(float* val, size_t* len)
@@ -813,6 +1011,9 @@ int DataComplexPacking::unpack_float(float* val, size_t* len)
     // Investigate why results are not bit-identical
 
     // return unpack<float>(a, val, len);
+
+    if (use_new_spectral_complex())
+        return unpack_new(val, len);  // the doubles converted, as below
 
     size_t size = *len;
     double* val8 = (double*)grib_context_malloc(context_, size * (sizeof(double)));

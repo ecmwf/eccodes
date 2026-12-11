@@ -218,8 +218,11 @@ list( APPEND eccodes_src_files
     accessor/DataJpeg2000Packing.cc
     accessor/DataPngPacking.cc
     accessor/DataCcsdsPacking.cc
+    accessor/DataCcsdsPackingLegacy.cc
+    accessor/DataCcsdsPackingNew.cc
     accessor/DataRawPacking.cc
     accessor/DataComplexPacking.cc
+    accessor/DataComplexPackingNew.cc
     accessor/DataG1ComplexPacking.cc
     accessor/GdsIsPresent.cc
     accessor/SelectStepTemplate.cc
@@ -412,7 +415,9 @@ set( eccodes_accessor_registrations "" )
 foreach( _src ${eccodes_src_files} )
     if( _src MATCHES "^accessor/([A-Z][A-Za-z0-9]*)\\.cc$" )
         set( _class ${CMAKE_MATCH_1} )
-        if( NOT _class STREQUAL "Accessor" ) # the base class
+        # Not the base class, nor implementation files of an accessor (no header of their own,
+        # e.g. DataCcsdsPackingLegacy.cc)
+        if( NOT _class STREQUAL "Accessor" AND EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/accessor/${_class}.h )
             string( APPEND eccodes_accessor_includes "#include \"accessor/${_class}.h\"\n" )
             string( APPEND eccodes_accessor_registrations "    add<accessor::${_class}>();\n" )
         endif()
@@ -483,3 +488,74 @@ ecbuild_add_library(
         $<BUILD_INTERFACE:${PROJECT_BINARY_DIR}/src>
         $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/src>
 )
+
+# ecpack_ccsds, ecpack_simple and ecpack_spectral_complex headers: only their include directories, not the usage requirements of
+# the targets (-ffp-contract=off would apply to the whole library); the accessors that use them get
+# the project flags below
+target_include_directories(eccodes PRIVATE
+    $<TARGET_PROPERTY:ecpack_ccsds,INTERFACE_INCLUDE_DIRECTORIES>
+    $<TARGET_PROPERTY:ecpack_simple_headers,INTERFACE_INCLUDE_DIRECTORIES>
+    $<TARGET_PROPERTY:ecpack_spectral_complex_headers,INTERFACE_INCLUDE_DIRECTORIES>)
+
+# CCSDS: optimise the new implementation, which instantiates the header-only ecpack_ccsds coder and
+# ecpack_simple optimisers
+set_source_files_properties(accessor/DataCcsdsPackingNew.cc PROPERTIES
+    COMPILE_OPTIONS "${ECPACK_CCSDS_OPT_FLAGS}"
+    COMPILE_DEFINITIONS "NDEBUG")
+
+# Simple packing: embed the compiled sources of packages/ecpack_simple (works for static and
+# shared libraries) and optimise the accessors that use its packing loops
+target_sources(eccodes PRIVATE $<TARGET_OBJECTS:ecpack_simple_objects>)
+set_source_files_properties(accessor/DataSimplePacking.cc accessor/DataG1SimplePacking.cc accessor/DataG2SimplePacking.cc
+    PROPERTIES COMPILE_OPTIONS "${ECPACK_SIMPLE_OPT_FLAGS}")
+
+# Spectral complex packing: embed the compiled sources of packages/ecpack_spectral_complex and optimise
+# the accessor code that uses the library (the legacy code in DataComplexPacking.cc is unchanged)
+target_sources(eccodes PRIVATE $<TARGET_OBJECTS:ecpack_spectral_complex_objects>)
+set_source_files_properties(accessor/DataComplexPackingNew.cc PROPERTIES COMPILE_OPTIONS "${ECPACK_SPECTRAL_COMPLEX_OPT_FLAGS}")
+
+# The legacy CCSDS decoder must decode the same bits as the new one, but it does the scaling
+# arithmetic of the decoder itself. It gets the floating-point options that this compiler needs for
+# correct results (ECPACK_CCSDS_FP_SAFETY_FLAGS, packages/ecpack_ccsds/cmake/ecpack_ccsdsFloatingPoint.cmake: e.g.
+# -fno-fast-math for icx/icpx, whose default floating-point model changes the decoded values), not
+# the optimisation flags of the new implementation
+if( ECPACK_CCSDS_FP_SAFETY_FLAGS )
+    get_source_file_property( ECCODES_LEGACY_CCSDS_OPTIONS accessor/DataCcsdsPackingLegacy.cc COMPILE_OPTIONS )
+    if( ECCODES_LEGACY_CCSDS_OPTIONS STREQUAL "NOTFOUND" )
+        set( ECCODES_LEGACY_CCSDS_OPTIONS "" )
+    endif()
+    set_source_files_properties(accessor/DataCcsdsPackingLegacy.cc PROPERTIES
+        COMPILE_OPTIONS "${ECCODES_LEGACY_CCSDS_OPTIONS};${ECPACK_CCSDS_FP_SAFETY_FLAGS}")
+endif()
+
+# The same for the legacy spectral complex code (accessor/DataComplexPacking.cc), which must decode the
+# same values as ecpack_spectral_complex: the floating-point options that this compiler needs for IEEE
+# arithmetic (ECPACK_SPECTRAL_COMPLEX_FP_SAFETY_FLAGS: e.g. -Kieee for nvc++, whose default pow and
+# division of the laplacian factors are off by a few ulps)
+if( ECPACK_SPECTRAL_COMPLEX_FP_SAFETY_FLAGS )
+    get_source_file_property( ECCODES_LEGACY_SPECTRAL_COMPLEX_OPTIONS accessor/DataComplexPacking.cc COMPILE_OPTIONS )
+    if( ECCODES_LEGACY_SPECTRAL_COMPLEX_OPTIONS STREQUAL "NOTFOUND" )
+        set( ECCODES_LEGACY_SPECTRAL_COMPLEX_OPTIONS "" )
+    endif()
+    set_source_files_properties(accessor/DataComplexPacking.cc PROPERTIES
+        COMPILE_OPTIONS "${ECCODES_LEGACY_SPECTRAL_COMPLEX_OPTIONS};${ECPACK_SPECTRAL_COMPLEX_FP_SAFETY_FLAGS}")
+endif()
+
+# The other legacy packing code (the accessors and the bit, scaling and float functions they use) must
+# round like ecpack_simple: a field packed by one and repacked by the other must decode to the same
+# values (ECC-406: simple packing repacked as second order). It gets the floating-point options that
+# this compiler needs for IEEE arithmetic (ECPACK_SIMPLE_FP_SAFETY_FLAGS: e.g. -fp-model=precise -no-fma
+# for icc, -fno-fast-math for icx/icpx, -Kieee -Mnofma for nvc++; nothing changes for GCC and Clang on
+# x86-64), not the optimisation flags of the new implementations. Sources with options of their own
+# (above) keep them.
+if( ECPACK_SIMPLE_FP_SAFETY_FLAGS )
+    set( ECCODES_LEGACY_PACKING_SOURCES ${eccodes_src_files} )
+    list( FILTER ECCODES_LEGACY_PACKING_SOURCES INCLUDE REGEX
+          "^(accessor/Data[A-Za-z0-9]*|grib_bits|grib_scaling|grib_optimize_decimal_factor|grib_ieeefloat|grib_ibmfloat)\\.cc$" )
+    foreach( _eccodes_src ${ECCODES_LEGACY_PACKING_SOURCES} )
+        get_source_file_property( _eccodes_options ${_eccodes_src} COMPILE_OPTIONS )
+        if( _eccodes_options STREQUAL "NOTFOUND" )
+            set_source_files_properties( ${_eccodes_src} PROPERTIES COMPILE_OPTIONS "${ECPACK_SIMPLE_FP_SAFETY_FLAGS}" )
+        endif()
+    endforeach()
+endif()
