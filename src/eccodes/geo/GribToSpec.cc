@@ -403,6 +403,7 @@ const char* get_key(const std::string& name, codes_handle* h)
         /// TODO: is that a good idea?
         { "param", "paramId" },
         { "statistics", "" },  // (avoid ecCodes error "statistics: Function not yet implemented")
+        { "name", "" },        // of the grid, not the parameter's (the message's "name")
     };
 
     for (const auto& m : mappings) {
