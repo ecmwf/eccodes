@@ -50,7 +50,7 @@ int GridSpec::pack_string([[maybe_unused]] const char* v, [[maybe_unused]] size_
 {
 #if defined(HAVE_GEOGRAPHY) && defined(HAVE_ECKIT_GEO)
 
-    // the message can be restructured (e.g. converting its edition), so this accessor isn't used after setting it
+    // setting it can leave the message modified, on success or failure (e.g. its edition converted)
     auto* h = get_enclosing_handle();
     ECCODES_ASSERT(h);
 
