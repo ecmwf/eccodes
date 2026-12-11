@@ -485,6 +485,7 @@ if( HAVE_BUILD_TOOLS )
         grib_secondary_bitmap
         grib_list
         grib_second_order
+        grib_second_order_repack_exact
         grib_multi_from_message
         grib_change_scanning
         grib_statistics
