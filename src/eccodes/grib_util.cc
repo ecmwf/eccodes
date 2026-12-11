@@ -1089,6 +1089,10 @@ int grib_set_from_grid_spec(grib_handle* h, const grib_util_grid_spec* spec, con
                     !angle_can_be_encoded(h, spec->jDirectionIncrementInDegrees)) {
                     grib1_high_resolution_fix = true;
                 }
+                else {
+                    // ECC-2336: GRIB1 has one flag for both increments, which setting the increments does not set
+                    SET_LONG_VALUE("ijDirectionIncrementGiven", 1);
+                }
             }
 
             // default iScansNegatively=0 jScansPositively=0 is ok
@@ -1109,6 +1113,10 @@ int grib_set_from_grid_spec(grib_handle* h, const grib_util_grid_spec* spec, con
 
             COPY_SPEC_LONG(bitmapPresent);
             if (spec->missingValue) COPY_SPEC_DOUBLE(missingValue);
+            if (editionNumber == 1) {
+                // ECC-2336: GRIB1 has one flag for both increments, which setting the increment does not set
+                SET_LONG_VALUE("ijDirectionIncrementGiven", 1);
+            }
 
             COPY_SPEC_LONG(Ni);
             COPY_SPEC_DOUBLE(iDirectionIncrementInDegrees);
@@ -1600,6 +1608,10 @@ static grib_handle* grib_util_set_spec_(grib_handle* h,
                     !angle_can_be_encoded(h, spec->jDirectionIncrementInDegrees)) {
                     grib1_high_resolution_fix = true;
                 }
+                else {
+                    // ECC-2336: GRIB1 has one flag for both increments, which setting the increments does not set
+                    SET_LONG_VALUE("ijDirectionIncrementGiven", 1);
+                }
             }
 
             // default iScansNegatively=0 jScansPositively=0 is ok
@@ -1625,6 +1637,10 @@ static grib_handle* grib_util_set_spec_(grib_handle* h,
 
             COPY_SPEC_LONG(bitmapPresent);
             if (spec->missingValue) COPY_SPEC_DOUBLE(missingValue);
+            if (editionNumber == 1) {
+                // ECC-2336: GRIB1 has one flag for both increments, which setting the increment does not set
+                SET_LONG_VALUE("ijDirectionIncrementGiven", 1);
+            }
 
             // TODO(maee): add ECCODES_ASSERT
             COPY_SPEC_LONG(Ni);
