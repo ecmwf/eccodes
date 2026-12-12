@@ -13,17 +13,23 @@
 #include "eccodes/geo/GribToSpec.h"
 
 #include <algorithm>
+#include <cmath>
 #include <map>
 #include <cstring>
 #include <functional>
 #include <initializer_list>
 #include <memory>
+#include <numeric>
 #include <ostream>
 #include <sstream>
+#include <tuple>
 #include <vector>
 
 #include "eckit/geo/Exceptions.h"
+#include "eckit/geo/Figure.h"
+#include "eckit/geo/Point.h"
 #include "eckit/geo/PointLonLat.h"
+#include "eckit/geo/Projection.h"
 #include "eckit/geo/util/mutex.h"
 #include "eckit/log/JSON.h"
 #include "eckit/spec/Custom.h"
@@ -47,6 +53,44 @@ namespace eccodes::geo
 
 namespace
 {
+
+
+// A message, of its keys of known wrongly encoded messages fixed (by md5GridSection, see GribToSpec::fixes_), so that
+// the processing of keys (e.g. snapping to a grid, or the scanning of projected grids) starts from the fixed values
+class Message
+{
+public:
+    Message(codes_handle* h, const GribToSpec::cache_type* fixes = nullptr) :
+        h_(h), fixes_(fixes) {}
+
+    operator codes_handle*() const { return h_; }
+
+    int get_double(const char* key, double* value) const
+    {
+        if (fixes_ != nullptr) {
+            if (auto it = fixes_->find(key); it != fixes_->end() && std::holds_alternative<double>(it->second)) {
+                *value = std::get<double>(it->second);
+                return CODES_SUCCESS;
+            }
+        }
+        return codes_get_double(h_, key, value);
+    }
+
+    int get_long(const char* key, long* value) const
+    {
+        if (fixes_ != nullptr) {
+            if (auto it = fixes_->find(key); it != fixes_->end() && std::holds_alternative<long>(it->second)) {
+                *value = std::get<long>(it->second);
+                return CODES_SUCCESS;
+            }
+        }
+        return codes_get_long(h_, key, value);
+    }
+
+private:
+    codes_handle* h_;
+    const GribToSpec::cache_type* fixes_;
+};
 
 
 struct Condition
@@ -216,6 +260,12 @@ Condition* _or(const Condition* left, const Condition* right)
 */
 
 
+Condition* is_regular_gaussian()
+{
+    return _or(is("gridType", "regular_gg"), is("gridType", "rotated_gg"));
+}
+
+
 Condition* is_gaussian()
 {
     const auto* key = "gridType";
@@ -248,6 +298,9 @@ bool get_figure(codes_handle* h, std::string& value)
     long code = 0;
     if (codes_get_long(h, "shapeOfTheEarth", &code) != CODES_SUCCESS) {
         value = "earth";
+    }
+    else if (long oblate = 0; code == 0 && codes_get_long(h, "earthIsOblate", &oblate) == CODES_SUCCESS && oblate != 0) {
+        value = "iau1965";  // GRIB1 oblate spheroid (resolution and component flags)
     }
     else if (code == 1) {
         double R = 0;
@@ -291,10 +344,24 @@ const char* get_key(const std::string& name, codes_handle* h)
         { "west_east_increment", "iDirectionIncrementInDegrees" },
         { "south_north_increment", "jDirectionIncrementInDegrees" },
 
+        { "west", "west_fix_for_regular_ll", _or(is("gridType", "regular_ll"), is("gridType", "rotated_ll")) },
+        { "east", "east_fix_for_regular_ll", _or(is("gridType", "regular_ll"), is("gridType", "rotated_ll")) },
+        { "south", "south_fix_for_regular_ll", _or(is("gridType", "regular_ll"), is("gridType", "rotated_ll")) },
+        { "north", "north_fix_for_regular_ll", _or(is("gridType", "regular_ll"), is("gridType", "rotated_ll")) },
+        { "south", "south_fix_for_regular_ll", is("gridType", "reduced_ll") },
+        { "north", "north_fix_for_regular_ll", is("gridType", "reduced_ll") },
+
+        { "west", "longitudeOfLastGridPointInDegrees_fix_for_regular_gaussian_grids",
+          _and(is("iScansNegatively", 1L), is_regular_gaussian()) },
+        { "east", "longitudeOfFirstGridPointInDegrees_fix_for_regular_gaussian_grids",
+          _and(is("iScansNegatively", 1L), is_regular_gaussian()) },
         { "west", "longitudeOfLastGridPointInDegrees", is("iScansNegatively", 1L) },
         { "east", "longitudeOfFirstGridPointInDegrees", is("iScansNegatively", 1L) },
+        { "west", "longitudeOfFirstGridPointInDegrees_fix_for_regular_gaussian_grids", is_regular_gaussian() },
+        { "east", "longitudeOfLastGridPointInDegrees_fix_for_regular_gaussian_grids", is_regular_gaussian() },
         { "west", "longitudeOfFirstGridPointInDegrees" },
-        { "east", "longitudeOfLastGridPointInDegrees_fix_for_global_reduced_grids", is("gridType", "reduced_gg") },
+        { "east", "longitudeOfLastGridPointInDegrees_fix_for_global_reduced_grids",
+          _or(is("gridType", "reduced_gg"), is("gridType", "reduced_rotated_gg")) },
         { "east", "longitudeOfLastGridPointInDegrees" },
 
         { "north", "latitudeOfFirstGridPointInDegrees_fix_for_gaussian_grids",
@@ -388,11 +455,13 @@ const char* get_key(const std::string& name, codes_handle* h)
         /// FIXME: Find something that does no clash
         { "reduced", "numberOfParallelsBetweenAPoleAndTheEquator", is("isOctahedral", 0L) },
         { "regular", "N", is("gridType", "regular_gg") },
+        { "ni", "ni_fix_for_regular_gaussian_grids", _or(is("gridType", "regular_gg"), is("gridType", "rotated_gg")) },
         { "octahedral", "numberOfParallelsBetweenAPoleAndTheEquator", is("isOctahedral", 1L) },
 
         /// TODO: is that a good idea?
         { "param", "paramId" },
         { "statistics", "" },  // (avoid ecCodes error "statistics: Function not yet implemented")
+        { "name", "" },        // of the grid, not the parameter's (the message's "name")
     };
 
     for (const auto& m : mappings) {
@@ -405,6 +474,22 @@ const char* get_key(const std::string& name, codes_handle* h)
 
     const auto* key = name.c_str();
     return key;
+}
+
+
+double get_double(const Message& h, const char* key)
+{
+    double value = 0;
+    CHECK_CALL(h.get_double(key, &value));
+    return value;
+}
+
+
+long get_long(const Message& h, const char* key)
+{
+    long value = 0;
+    CHECK_CALL(h.get_long(key, &value));
+    return value;
 }
 
 
@@ -428,10 +513,10 @@ std::string get_string(codes_handle* h, const char* key)
 }
 
 
-bool get_bool(codes_handle* h, const char* key)
+bool get_bool(const Message& h, const char* key)
 {
     long l = 0;
-    CHECK_CALL(codes_get_long(h, key, &l));
+    CHECK_CALL(h.get_long(key, &l));
 
     return l != 0;
 }
@@ -440,7 +525,7 @@ bool get_bool(codes_handle* h, const char* key)
 template <typename T>
 struct ProcessingT
 {
-    using fun_t = std::function<bool(codes_handle*, T&)>;
+    using fun_t = std::function<bool(const Message&, T&)>;
     fun_t fun_;
     explicit ProcessingT(fun_t&& fun) :
         fun_(fun) {}
@@ -449,7 +534,7 @@ struct ProcessingT
     ProcessingT(ProcessingT&&) = delete;
     void operator=(const ProcessingT&) = delete;
     void operator=(ProcessingT&&) = delete;
-    bool eval(codes_handle* h, T& v) const { return fun_(h, v); }
+    bool eval(const Message& h, T& v) const { return fun_(h, v); }
 };
 
 
@@ -463,11 +548,33 @@ bool codes_is_well_defined(codes_handle* h, const char* key)
 ProcessingT<double>* angular_precision()
 {
     return new ProcessingT<double>([](codes_handle* h, double& value) {
-        if (codes_is_well_defined(h, "basicAngleOfTheInitialProductionDomain") && codes_is_well_defined(h, "subdivisionsOfBasicAngle")) {
-            value = 0.;
-            return true;
+        // the unit of the angles, of a basic angle and its subdivisions (as the g2grid accessor: a basic angle 0 is 1, and
+        // subdivisions missing or 0 are of the edition, so basicAngle=1/subdivisions=1000000 is the GRIB2 default); angles
+        // are rounded to it (exact if it divides them)
+        if (codes_is_defined(h, "basicAngleOfTheInitialProductionDomain") != 0 &&
+            codes_is_defined(h, "subdivisionsOfBasicAngle") != 0) {
+            long basic = 0;
+            CHECK_CALL(codes_get_long(h, "basicAngleOfTheInitialProductionDomain", &basic));
+
+            long subdivisions = 0;
+            if (int err = 0; codes_is_missing(h, "subdivisionsOfBasicAngle", &err) == 0 && err == CODES_SUCCESS) {
+                CHECK_CALL(codes_get_long(h, "subdivisionsOfBasicAngle", &subdivisions));
+            }
+
+            if (subdivisions > 0) {
+                value = static_cast<double>(basic > 0 ? basic : 1) / static_cast<double>(subdivisions);
+                return true;
+            }
+
+            if (basic > 1) {
+                long angleSubdivisions = 0;
+                CHECK_CALL(codes_get_long(h, "angleSubdivisions", &angleSubdivisions));
+                value = angleSubdivisions > 0 ? static_cast<double>(basic) / static_cast<double>(angleSubdivisions) : 0.;
+                return true;
+            }
         }
 
+        // the unit of the edition (0 if unknown)
         long angleSubdivisions = 0;
         CHECK_CALL(codes_get_long(h, "angleSubdivisions", &angleSubdivisions));
 
@@ -477,15 +584,25 @@ ProcessingT<double>* angular_precision()
 }
 
 
+// Gaussian latitudes (and longitudes) are matched to the angular precision, but at least to a millidegree, as by the
+// ecCodes Gaussian iterators (GRIB2 messages converted from GRIB1 keep the millidegrees)
+double gaussian_precision(codes_handle* h)
+{
+    double eps = 0.;
+    ASSERT(std::unique_ptr<ProcessingT<double>>(angular_precision())->eval(h, eps));
+    return std::max(eps, 1e-3);
+}
+
+
 ProcessingT<double>* longitudeOfLastGridPointInDegrees_fix_for_global_reduced_grids()
 {
-    return new ProcessingT<double>([](codes_handle* h, double& Lon2) {
+    return new ProcessingT<double>([](const Message& h, double& Lon2) {
         Lon2 = 0;
-        CHECK_CALL(codes_get_double(h, "longitudeOfLastGridPointInDegrees", &Lon2));
+        CHECK_CALL(h.get_double("longitudeOfLastGridPointInDegrees", &Lon2));
 
         if (codes_is_defined(h, "pl") != 0) {
             double Lon1 = 0;
-            CHECK_CALL(codes_get_double(h, "longitudeOfFirstGridPointInDegrees", &Lon1));
+            CHECK_CALL(h.get_double("longitudeOfFirstGridPointInDegrees", &Lon1));
 
             if (eckit::types::is_approximately_equal<double>(Lon1, 0)) {
                 // get pl array maximum and sum
@@ -542,27 +659,72 @@ ProcessingT<double>* longitudeOfLastGridPointInDegrees_fix_for_global_reduced_gr
 }
 
 
-ProcessingT<double>* latitudeOfFirstGridPointInDegrees_fix_for_gaussian_grids()
+// GRIB latitudes are encoded to the angular precision, and grids are cropped exactly: a latitude that close to a
+// Gaussian latitude is that latitude (so its row is kept), and to the first or last Gaussian latitude the pole
+double gaussian_latitude_snapped(long N, double lat, double eps)
 {
-    return new ProcessingT<double>([](codes_handle* h, double& lat) {
+    const auto& lats = eckit::geo::util::gaussian_latitudes(N, false);
+    const auto nearest = std::min_element(lats.begin(), lats.end(), [lat](double a, double b) {
+        return std::abs(a - lat) < std::abs(b - lat);
+    });
+
+    if (nearest == lats.end() || !eckit::types::is_approximately_equal(lat, *nearest, eps)) {
+        return lat;
+    }
+
+    if (nearest == lats.begin()) {
+        return eckit::geo::NORTH_POLE.lat();
+    }
+
+    if (nearest == lats.end() - 1) {
+        return eckit::geo::SOUTH_POLE.lat();
+    }
+
+    return *nearest;
+}
+
+
+// Regular Gaussian grids of other than 4N longitudes (globally), by the increment (to the angular precision)
+ProcessingT<long>* ni_fix_for_regular_gaussian_grids()
+{
+    return new ProcessingT<long>([](const Message& h, long& ni) {
         double eps = 0.;
         ASSERT(std::unique_ptr<ProcessingT<double>>(angular_precision())->eval(h, eps));
+
+        long N = 0;
+        long given = 0;
+        double inc = 0.;
+        if (codes_get_long(h, "N", &N) != CODES_SUCCESS || N <= 0 ||
+            codes_get_long(h, "iDirectionIncrementGiven", &given) != CODES_SUCCESS || given == 0 ||
+            h.get_double("iDirectionIncrementInDegrees", &inc) != CODES_SUCCESS || !(inc > 0.)) {
+            return false;
+        }
+
+        // 4N if within the precision (e.g. 0.141 is 360/2560, not 360/2553)
+        const auto n = std::lround(360. / inc);
+        if (eckit::types::is_approximately_equal(360. / static_cast<double>(4 * N), inc, eps) || n <= 0 ||
+            !eckit::types::is_approximately_equal(360. / static_cast<double>(n), inc, eps)) {
+            return false;
+        }
+
+        ni = n;
+        return true;
+    });
+}
+
+
+ProcessingT<double>* latitudeOfFirstGridPointInDegrees_fix_for_gaussian_grids()
+{
+    return new ProcessingT<double>([](const Message& h, double& lat) {
+        const auto eps = gaussian_precision(h);
 
         long N = 0L;
         CHECK_CALL(codes_get_long(h, "N", &N));
         ASSERT(N > 0);
 
-        double& Lat1 = lat;
-        CHECK_CALL(codes_get_double(h, "latitudeOfFirstGridPointInDegrees", &Lat1));
+        CHECK_CALL(h.get_double("latitudeOfFirstGridPointInDegrees", &lat));
 
-        double Lat2 = 0.;
-        CHECK_CALL(codes_get_double(h, "latitudeOfLastGridPointInDegrees", &Lat2));
-
-        const auto snap = eckit::geo::util::gaussian_latitudes(N, Lat1 < Lat2).front();
-        if (eckit::types::is_approximately_equal(Lat1, snap, eps)) {
-            lat = snap < 0. ? eckit::geo::SOUTH_POLE.lat() : eckit::geo::NORTH_POLE.lat();
-        }
-
+        lat = gaussian_latitude_snapped(N, lat, eps);
         return true;
     });
 }
@@ -570,25 +732,41 @@ ProcessingT<double>* latitudeOfFirstGridPointInDegrees_fix_for_gaussian_grids()
 
 ProcessingT<double>* latitudeOfLastGridPointInDegrees_fix_for_gaussian_grids()
 {
-    return new ProcessingT<double>([](codes_handle* h, double& lat) {
-        double eps = 0.;
-        ASSERT(std::unique_ptr<ProcessingT<double>>(angular_precision())->eval(h, eps));
+    return new ProcessingT<double>([](const Message& h, double& lat) {
+        const auto eps = gaussian_precision(h);
 
         long N = 0L;
         CHECK_CALL(codes_get_long(h, "N", &N));
         ASSERT(N > 0);
 
-        double Lat1 = 0.;
-        CHECK_CALL(codes_get_double(h, "latitudeOfFirstGridPointInDegrees", &Lat1));
+        CHECK_CALL(h.get_double("latitudeOfLastGridPointInDegrees", &lat));
 
-        double& Lat2 = lat;
-        CHECK_CALL(codes_get_double(h, "latitudeOfLastGridPointInDegrees", &Lat2));
+        lat = gaussian_latitude_snapped(N, lat, eps);
+        return true;
+    });
+}
 
-        const auto snap = eckit::geo::util::gaussian_latitudes(N, Lat1 < Lat2).back();
-        if (eckit::types::is_approximately_equal(Lat2, snap, eps)) {
-            lat = snap < 0. ? eckit::geo::SOUTH_POLE.lat() : eckit::geo::NORTH_POLE.lat();
+
+// GRIB longitudes are encoded to the angular precision, and grids are cropped exactly: a longitude that close to one of
+// a regular Gaussian grid (of ni longitudes, 4N or as encoded) is that longitude (so its column is kept)
+ProcessingT<double>* longitude_fix_for_regular_gaussian_grids(const char* key)
+{
+    return new ProcessingT<double>([key](const Message& h, double& lon) {
+        const auto eps = gaussian_precision(h);
+
+        long N = 0;
+        CHECK_CALL(codes_get_long(h, "N", &N));
+        ASSERT(N > 0);
+
+        long ni = 4 * N;
+        std::unique_ptr<ProcessingT<long>>(ni_fix_for_regular_gaussian_grids())->eval(h, ni);
+
+        CHECK_CALL(h.get_double(key, &lon));
+
+        const auto inc = 360. / static_cast<double>(ni);
+        if (const auto snapped = std::round(lon / inc) * inc; eckit::types::is_approximately_equal(lon, snapped, eps)) {
+            lon = snapped;
         }
-
         return true;
     });
 }
@@ -596,19 +774,19 @@ ProcessingT<double>* latitudeOfLastGridPointInDegrees_fix_for_gaussian_grids()
 
 ProcessingT<double>* iDirectionIncrementInDegrees_fix_for_periodic_regular_grids()
 {
-    return new ProcessingT<double>([](codes_handle* h, double& we) {
+    return new ProcessingT<double>([](const Message& h, double& we) {
         long iScansPositively = 0L;
         CHECK_CALL(codes_get_long(h, "iScansPositively", &iScansPositively));
         ASSERT(iScansPositively == 1L);
 
-        CHECK_CALL(codes_get_double(h, "iDirectionIncrementInDegrees", &we));
+        CHECK_CALL(h.get_double("iDirectionIncrementInDegrees", &we));
         ASSERT(we > 0.);
 
         double Lon1 = 0.;
         double Lon2 = 0.;
         long Ni = 0;
-        CHECK_CALL(codes_get_double(h, "longitudeOfFirstGridPointInDegrees", &Lon1));
-        CHECK_CALL(codes_get_double(h, "longitudeOfLastGridPointInDegrees", &Lon2));
+        CHECK_CALL(h.get_double("longitudeOfFirstGridPointInDegrees", &Lon1));
+        CHECK_CALL(h.get_double("longitudeOfLastGridPointInDegrees", &Lon2));
         CHECK_CALL(codes_get_long(h, "Ni", &Ni));
         ASSERT(Ni > 0);
 
@@ -652,63 +830,377 @@ ProcessingT<double>* iDirectionIncrementInDegrees_fix_for_periodic_regular_grids
 }
 
 
-ProcessingT<double>* grid_increment(const char* inc_key, const char* incgiven_key,
-                                    const char* x0_key, const char* x1_key, const char* n_key, const char* sign_key)
+// The ranges of regular lat/lon grids: the latitudes, or the longitudes, as a lower bound (south or west), an increment
+// and a number of points. A message encodes the first and last points and (if given) the increment, each rounded to the
+// angular precision (the unit of its angles: a millidegree in GRIB1, a microdegree in GRIB2, or of a basic angle); ecCodes
+// rounds the bounds outwards, others to the nearest unit. What is read is the range these keys encode together, not each
+// key alone. In order, the range is:
+//
+// 1. on the units: it closes on them, (n - 1) * increment = upper - lower bound (the increment as given, or dividing
+//    them exactly), so it is as encoded (e.g. 2.13 to 9.13 by 0.25 degree); unless a regular division of the globe (3.)
+//    encoding the bounds exactly as ecCodes would (rounded outwards) is the simpler fraction of a degree, as a rounded
+//    repeating fraction can close by chance (e.g. 2/3 degree as 0.666667, from -67.333334 to -65.333333);
+// 2. periodic: longitudes around the globe (to 3/2 units), of the increment 360/n;
+// 3. of an increment encoding the bounds exactly (as they are, rounded either way, the lower bound on the grid): a
+//    regular division of the globe (360/m, m of the factors 2, 3 and 5 only, e.g. 1/3, 1/12 or 360/1024 degree), or
+//    the increment given, the simpler fraction of a degree if both;
+// 4. of an increment encoding the bounds approximately (the lower bound on the grid, the upper within a unit of that
+//    encoded): a regular division of the globe; else the increment calculated, if exactly one (of the bounds as
+//    encoded, the lower off its grid); else the increment given (if as calculated to a small tolerance, as the bounds
+//    can be less precise than it);
+// 5. calculated: of the increment from the bounds, as encoded (a warning, if given otherwise).
+//
+// A division is the simpler fraction of a degree if its denominator is smaller, and small enough not to be met by
+// chance at the precision (its square at most the units of a degree: e.g. 1/3 or 1/24 degree in millidegrees, 45/128 in
+// microdegrees), else the decimal or given increment is (e.g. 0.011 degree in millidegrees, not 360/32768 = 45/4096,
+// though both encode as the same message). Divisions of the globe are within the rounding of the bounds (a unit each)
+// and of the increment given (a unit); of several (e.g. few points in millidegrees), the one with the lower bound on it,
+// then the nearest. The increments of 2. to 4. aren't on the units: the lower bound is the grid's if within a unit of a
+// multiple of half the increment (e.g. 1/6 degree, encoded as 0.166 or 0.167, of a 1/3 degree grid offset by half;
+// other offsets stay as encoded), and the upper bound follows from it, the increment and the number of points. The range
+// of a single point is that point, of the increment given (if any).
+struct RegularLLRange
 {
-    return new ProcessingT<double>([=](codes_handle* h, double& value) {
-        bool given = false;
-        if (long incgiven = 0; codes_is_well_defined(h, inc_key) && (codes_get_long(h, incgiven_key, &incgiven) == CODES_SUCCESS) && (incgiven != 0)) {
-            CHECK_CALL(codes_get_double(h, inc_key, &value));
-            given = value != CODES_MISSING_DOUBLE;
+    enum Tier
+    {
+        SINGLE_POINT,
+        ON_THE_UNITS,
+        PERIODIC,
+        REGULAR_DIVISION,
+        GIVEN,
+        CALCULATED,
+        CALCULATED_NOT_AS_GIVEN,
+    };
+
+    Tier tier = CALCULATED;
+
+    // increments, in degrees (positive)
+    double increment = 0.;
+    double calculated = 0.;
+    double given = 0.;
+
+    // bounds (west/south, and east/north), in degrees
+    double lower = 0.;
+    double upper = 0.;
+
+    static const char* key(bool longitude, const char* latitude_key, const char* longitude_key)
+    {
+        return longitude ? longitude_key : latitude_key;
+    }
+
+    bool read(const Message& h, bool longitude)
+    {
+        const auto* first_key = key(longitude, "latitudeOfFirstGridPointInDegrees", "longitudeOfFirstGridPointInDegrees");
+        const auto* last_key = key(longitude, "latitudeOfLastGridPointInDegrees", "longitudeOfLastGridPointInDegrees");
+        const auto* n_key = key(longitude, "Nj", "Ni");
+        const auto* scan_key = key(longitude, "jScansPositively", "iScansNegatively");
+        const auto* inc_key = key(longitude, "jDirectionIncrementInDegrees", "iDirectionIncrementInDegrees");
+        const auto* inc_given_key = key(longitude, "jDirectionIncrementGiven", "iDirectionIncrementGiven");
+
+        bool is_given = false;
+        if (long flag = 0; codes_is_well_defined(h, inc_key) && codes_get_long(h, inc_given_key, &flag) == CODES_SUCCESS && flag != 0) {
+            CHECK_CALL(h.get_double(inc_key, &given));
+            is_given = given != CODES_MISSING_DOUBLE;
         }
 
-        if (codes_is_well_defined(h, x0_key) && codes_is_well_defined(h, x1_key) && codes_is_well_defined(h, n_key) && codes_is_well_defined(h, sign_key)) {
-            double x0 = 0.;
-            CHECK_CALL(codes_get_double(h, x0_key, &x0));
+        if (!codes_is_well_defined(h, first_key) || !codes_is_well_defined(h, last_key) ||
+            !codes_is_well_defined(h, n_key) || !codes_is_well_defined(h, scan_key)) {
+            return false;
+        }
 
-            double x1 = 0.;
-            CHECK_CALL(codes_get_double(h, x1_key, &x1));
+        double first = 0.;
+        double last = 0.;
+        long n = 0;
+        long scan = 0;
+        CHECK_CALL(h.get_double(first_key, &first));
+        CHECK_CALL(h.get_double(last_key, &last));
+        CHECK_CALL(h.get_long(n_key, &n));
+        CHECK_CALL(h.get_long(scan_key, &scan));
 
-            long n = 0;
-            CHECK_CALL(codes_get_long(h, n_key, &n));
+        if (n == 0) {
+            throw eckit::geo::exception::GridError("GribToSpec: number of points is zero, invalid increment", Here());
+        }
 
-            if (n == 0) {
-                throw eckit::geo::exception::GridError("GribToSpec: number of points is zero, invalid increment", Here());
-            }
+        const auto first_is_lower = longitude ? scan == 0 : scan != 0;
+        lower = first_is_lower ? first : last;
+        upper = first_is_lower ? last : first;
 
-            if (n == 1) {
-                value = 0.;
-                return true;
-            }
-
-            long sign = 0;
-            CHECK_CALL(codes_get_long(h, sign_key, &sign));
-
-            // For longitudes, adjust x1 to respect positive/negative increment
-            if (STR_EQUAL(n_key, "Ni") && (sign == 0 ? x0 < x1 : x1 < x0)) {
-                x1 += sign == 0 ? -360. : 360.;
-            }
-
-            if (auto value_calculated = (x1 - x0) / static_cast<double>(sign != 0 ? (n - 1) : (1 - n)); given) {
-                if (!eckit::types::is_approximately_equal(value, value_calculated, 1e-6)) {
-                    wrongly_encoded_grib(
-                        "GribToSpec: inconsistent increment: '" + std::string{ inc_key } +
-                        "'=" + std::to_string(value) + " ~= " + std::to_string(value_calculated) +
-                        " (calculated from '" + std::string{ x0_key } + "'=" + std::to_string(x0) +
-                        ", '" + std::string{ x1_key } + "'=" + std::to_string(x1) +
-                        ", '" + std::string{ n_key } + "'=" + std::to_string(n) +
-                        ", '" + std::string{ sign_key } + "'=" + std::to_string(sign) + ")");
-                    value = value_calculated;
-                }
-            }
-            else {
-                value = value_calculated;
-            }
-
+        if (n == 1) {
+            tier = SINGLE_POINT;
+            increment = is_given ? given : 0.;
             return true;
         }
 
-        return false;
+        // longitudes go around the globe from the lower to the upper bound
+        longitude_ = longitude;
+        around_ = longitude && upper < lower ? 360. : 0.;
+        intervals_ = static_cast<double>(n - 1);
+        calculated = (upper - lower + around_) / intervals_;
+
+        ASSERT(std::unique_ptr<ProcessingT<double>>(angular_precision())->eval(h, eps_));
+        unit_ = std::max(eps_, 1e-6);  // (a microdegree at least, as the increments of finer units are compared)
+
+        tier = tier_and_increment(is_given, n);
+
+        if (tier == PERIODIC || tier == REGULAR_DIVISION || tier == GIVEN) {
+            lower = lower_on(increment);
+
+            // as encoded if the same (to a small tolerance), latitudes within the poles
+            const auto upper_bound = lower + intervals_ * increment - around_;
+            if (!eckit::types::is_approximately_equal(upper_bound, upper, 1e-9)) {
+                upper = longitude ? upper_bound : std::min(upper_bound, 90.);
+            }
+        }
+
+        return true;
+    }
+
+private:
+    bool longitude_ = false;
+    double around_ = 0.;
+    double intervals_ = 0.;
+    double eps_ = 0.;
+    double unit_ = 0.;
+
+    struct Division
+    {
+        long long m = 0;
+        double increment = 0.;
+        bool lower_on_it = false;
+    };
+
+    // A division of the globe, m of the factors 2, 3 and 5 only
+    static bool regular(long long m)
+    {
+        static constexpr long long FACTORS[]{ 2, 3, 5 };
+        for (const auto f : FACTORS) {
+            while (m % f == 0) {
+                m /= f;
+            }
+        }
+        return m == 1;
+    }
+
+    // The lower bound is on a grid of the increment if within a unit of a multiple of half of it
+    double nearest_on(double inc) const
+    {
+        const auto half = inc / 2.;
+        return std::round(lower / half) * half;
+    }
+
+    bool lower_is_on(double inc) const { return std::abs(nearest_on(inc) - lower) < unit_; }
+
+    double lower_on(double inc) const { return lower_is_on(inc) ? nearest_on(inc) : lower; }
+
+    // A grid of the increment encodes the bounds exactly, rounded outwards (as by ecCodes), or also to the nearest unit
+    bool encodes(double inc, bool outwards_only = false) const
+    {
+        // (the lower bound a point of the grid, so a grid of it encodes both)
+        if (!(eps_ > 0.) || !lower_is_on(inc)) {
+            return false;
+        }
+
+        const auto l = lower_on(inc) / eps_;
+        const auto u = (lower_on(inc) + intervals_ * inc - around_) / eps_;
+        const auto el = std::round(lower / eps_);
+        const auto eu = std::round(upper / eps_);
+        constexpr double tiny = 1e-6;
+
+        const auto nearest = std::abs(l - el) < 0.5 - tiny && std::abs(u - eu) < 0.5 - tiny;
+        const auto outwards = el - tiny <= l && l < el + 1. && eu - 1. < u && u <= eu + tiny;
+        return outwards || (nearest && !outwards_only);
+    }
+
+    // A division reproduces the bounds approximately (see above), its lower bound on the grid (or the bounds as encoded
+    // are as good, so of the increment calculated)
+    bool reproduces(const Division& d) const
+    {
+        if (!d.lower_on_it) {
+            return false;
+        }
+
+        const auto l = lower_on(d.increment);
+        const auto u = l + intervals_ * d.increment - around_;
+        const auto tolerance = unit_ * (1. + 1e-9);
+        return std::abs(u - upper) <= tolerance && (longitude_ || (-90. - 1e-9 <= l && u <= 90. + 1e-9));
+    }
+
+    // The regular division of the globe of 1., 3. or 4. (encoding the bounds outwards, exactly or approximately), none
+    // (m = 0) if none (or too many to look at)
+    enum Match
+    {
+        OUTWARDS,
+        EXACTLY,
+        APPROXIMATELY,
+    };
+
+    Division division(bool is_given, Match match) const
+    {
+        const auto span = upper - lower + around_;
+        auto least = (span - 2. * unit_) / intervals_;
+        auto most = (span + 2. * unit_) / intervals_;
+        if (is_given) {
+            least = std::max(least, given - unit_);
+            most = std::min(most, given + unit_);
+        }
+
+        Division best;
+        if (!(0. < least && least <= most)) {
+            return best;
+        }
+
+        const auto m0d = std::max(std::ceil(360. / most), 1.);
+        const auto m1d = std::floor(360. / least);
+        if (!(m0d <= m1d) || m1d - m0d > 100000.) {
+            return best;
+        }
+
+        const auto m0 = static_cast<long long>(m0d);
+        const auto m1 = static_cast<long long>(m1d);
+
+        // the lower bound on it, the nearest, in that order
+        auto rank = [this](const Division& d) {
+            return std::make_tuple(d.lower_on_it, -std::abs(d.increment - calculated));
+        };
+
+        for (auto m = m0; m <= m1; ++m) {
+            if (!regular(m)) {
+                continue;
+            }
+
+            const auto inc = 360. / static_cast<double>(m);
+            const Division d{ m, inc, lower_is_on(inc) };
+            const auto matches = match == APPROXIMATELY ? reproduces(d) : encodes(inc, match == OUTWARDS);
+            if (matches && (best.m == 0 || rank(best) < rank(d))) {
+                best = d;
+            }
+        }
+        return best;
+    }
+
+    // Units of the angular precision in a degree, if whole (0 otherwise)
+    long long per_degree() const
+    {
+        const auto u = std::round(1. / eps_);
+        return eps_ > 0. && u > 0. && std::abs(u - 1. / eps_) <= 1e-9 * u ? static_cast<long long>(u) : 0;
+    }
+
+    // The denominator of an increment of k units, as a fraction of a degree (0 if units of a degree aren't whole)
+    long long denominator(long long k) const
+    {
+        const auto u = per_degree();
+        return u > 0 ? u / std::gcd(k, u) : 0;
+    }
+
+    // A division is the simpler fraction of a degree than an increment of k units (see above)
+    bool simpler(const Division& d, long long k) const
+    {
+        const auto u = per_degree();
+        const auto q = d.m / std::gcd(360LL, d.m);
+        return u > 0 && q <= u / q && q < denominator(k);
+    }
+
+    // A whole number of units (of the angular precision), if x is one
+    bool units(double x, long long& n) const
+    {
+        const auto u = x / eps_;
+        const auto r = std::round(u);
+        n = static_cast<long long>(r);
+        return std::abs(u - r) <= 1e-6;
+    }
+
+    Tier tier_and_increment(bool is_given, long n)
+    {
+        const auto span = upper - lower + around_;
+
+        if (long long l = 0, s = 0, g = 0; eps_ > 0. && span > 0. && units(lower, l) && units(span, s) &&
+                                           (is_given ? units(given, g) && (n - 1) * g == s : s % (n - 1) == 0)) {
+            const auto k = is_given ? g : s / (n - 1);
+            if (const auto d = division(is_given, OUTWARDS); d.m == 0 || !simpler(d, k)) {
+                const auto u = per_degree();
+                increment = is_given ? given : u > 0 ? static_cast<double>(k) / static_cast<double>(u)
+                                                     : calculated;
+                return ON_THE_UNITS;
+            }
+        }
+
+        if (longitude_ && eckit::types::is_approximately_equal(span + (is_given ? given : calculated), 360., 1.5 * eps_)) {
+            increment = 360. / static_cast<double>(n);
+            return PERIODIC;
+        }
+
+        if (calculated > 0.) {
+            long long k = 0;
+            const auto given_encodes = is_given && given > 0. && encodes(given) && units(given, k);
+            if (const auto d = division(is_given, EXACTLY); d.m > 0 && (!given_encodes || simpler(d, k))) {
+                increment = d.increment;
+                return REGULAR_DIVISION;
+            }
+
+            if (given_encodes) {
+                increment = given;
+                return GIVEN;
+            }
+        }
+
+        if (calculated > 0.) {
+            if (const auto d = division(is_given, APPROXIMATELY); d.m > 0) {
+                increment = d.increment;
+                return REGULAR_DIVISION;
+            }
+        }
+
+        // the bounds as encoded, of a regular division off its grid (so of the increment calculated, exactly)
+        if (const auto m = std::round(360. / calculated); calculated > 0. && m >= 1. && regular(static_cast<long long>(m)) &&
+                                                          eckit::types::is_approximately_equal(360. / m, calculated, 1e-12)) {
+            increment = calculated;
+            return CALCULATED;
+        }
+
+        // the bounds, each rounded either way, span the increments to twice the precision
+        if (is_given && eckit::types::is_approximately_equal(given, calculated, std::max(1e-6, 2. * eps_ / intervals_))) {
+            increment = given;
+            return GIVEN;
+        }
+
+        increment = calculated;
+        return is_given ? CALCULATED_NOT_AS_GIVEN : CALCULATED;
+    }
+};
+
+
+ProcessingT<double>* grid_increment(bool longitude)
+{
+    return new ProcessingT<double>([=](const Message& h, double& value) {
+        RegularLLRange range;
+        if (!range.read(h, longitude)) {
+            return false;
+        }
+
+        if (range.tier == RegularLLRange::CALCULATED_NOT_AS_GIVEN) {
+            wrongly_encoded_grib(
+                "GribToSpec: inconsistent increment: '" +
+                std::string{ longitude ? "iDirectionIncrementInDegrees" : "jDirectionIncrementInDegrees" } +
+                "'=" + std::to_string(range.given) + " ~= " + std::to_string(range.calculated) +
+                " (calculated from the first/last grid points and '" + std::string{ longitude ? "Ni" : "Nj" } + "')");
+        }
+
+        value = range.increment;
+        return true;
+    });
+}
+
+
+ProcessingT<double>* bound_fix_for_regular_ll(bool longitude, bool upper)
+{
+    return new ProcessingT<double>([=](const Message& h, double& value) {
+        RegularLLRange range;
+        if (!range.read(h, longitude)) {
+            return false;
+        }
+
+        value = upper ? range.upper : range.lower;
+        return true;
     });
 }
 
@@ -716,7 +1208,7 @@ ProcessingT<double>* grid_increment(const char* inc_key, const char* incgiven_ke
 ProcessingT<std::vector<double>>* vector_double(std::initializer_list<std::string> keys)
 {
     const std::vector<std::string> keys_(keys);
-    return new ProcessingT<std::vector<double>>([=](codes_handle* h, std::vector<double>& values) {
+    return new ProcessingT<std::vector<double>>([=](const Message& h, std::vector<double>& values) {
         ASSERT(keys_.size());
 
         values.assign(keys_.size(), 0);
@@ -725,7 +1217,7 @@ ProcessingT<std::vector<double>>* vector_double(std::initializer_list<std::strin
             if (codes_is_defined(h, key.c_str()) == 0) {
                 return false;
             }
-            CHECK_CALL(codes_get_double(h, key.c_str(), &values[i++]));
+            CHECK_CALL(h.get_double(key.c_str(), &values[i++]));
         }
         return true;
     });
@@ -789,7 +1281,7 @@ using ProcessingList = std::initializer_list<ConditionedProcessingT<ProcessingT<
 
 
 template <typename T>
-bool get_value(const std::string& name, codes_handle* h, T& value, const ProcessingList<T>& process)
+bool get_value(const std::string& name, const Message& h, T& value, const ProcessingList<T>& process)
 {
     for (auto& p : process) {
         if (name == p.name) {
@@ -832,6 +1324,238 @@ void cache_set(GribToSpec::cache_type& cache, const std::string& name, const T& 
 }
 
 
+using Custom = eckit::spec::Custom;
+
+
+/// False easting/northing to millimetres
+double millimetres(double value)
+{
+    return std::round(value * 1000.) / 1000.;
+}
+
+
+/// Projected grids: the projection (as PROJ) from (lon, lat), and the grid lengths [m]
+struct Projected
+{
+    std::function<Custom*(codes_handle*)> projection;
+    const char* dx;
+    const char* dy;
+};
+
+
+const std::map<std::string, Projected>& projected()
+{
+    auto lcc = [](codes_handle* h) {
+        return new Custom{ { "type", "lcc" },
+                           { "lat_0", get_double(h, "LaDInDegrees") },
+                           { "lat_1", get_double(h, "Latin1InDegrees") },
+                           { "lat_2", get_double(h, "Latin2InDegrees") },
+                           { "lon_0", get_double(h, "LoVInDegrees") } };
+    };
+
+    static const std::map<std::string, Projected> PROJECTED{
+        { "albers",
+          { [](codes_handle* h) {
+               return new Custom{ { "type", "aea" },
+                                  { "lat_0", get_double(h, "LaDInDegrees") },
+                                  { "lat_1", get_double(h, "Latin1InDegrees") },
+                                  { "lat_2", get_double(h, "Latin2InDegrees") },
+                                  { "lon_0", get_double(h, "LoVInDegrees") } };
+           },
+            "DxInMetres", "DyInMetres" } },
+        { "lambert", { lcc, "DxInMetres", "DyInMetres" } },
+        { "lambert_lam", { lcc, "DxInMetres", "DyInMetres" } },
+        { "mercator",
+          { [](codes_handle* h) { return new Custom{ { "type", "merc" }, { "lat_ts", get_double(h, "LaDInDegrees") } }; },
+            "DiInMetres", "DjInMetres" } },
+        { "polar_stereographic",
+          { [](codes_handle* h) {
+               const auto south = (get_long(h, "projectionCentreFlag") & 128) != 0;
+
+               // GRIB1 LaD is 60 for either pole
+               auto lat_ts = get_double(h, "LaDInDegrees");
+               if (south && get_long(h, "edition") == 1) {
+                   lat_ts = -lat_ts;
+               }
+
+               return new Custom{ { "type", "stere" },
+                                  { "lat_0", south ? -90. : 90. },
+                                  { "lat_ts", lat_ts },
+                                  { "lon_0", get_double(h, "orientationOfTheGridInDegrees") } };
+           },
+            "DxInMetres", "DyInMetres" } },
+        { "lambert_azimuthal_equal_area",
+          { [](codes_handle* h) {
+               return new Custom{ { "type", "laea" },
+                                  { "lat_0", get_double(h, "standardParallelInDegrees") },
+                                  { "lon_0", get_double(h, "centralLongitudeInDegrees") } };
+           },
+            "xDirectionGridLengthInMetres", "yDirectionGridLengthInMetres" } },
+    };
+
+    return PROJECTED;
+}
+
+
+void set_figure(codes_handle* h, Custom& projection)
+{
+    if (std::string figure; get_figure(h, figure)) {
+        projection.set("figure", figure);
+    }
+}
+
+
+/// Scanning order (eckit::geo::order::Scan) of the grid lengths dx, dy (directions) and the scanning mode, empty if as
+/// the directions (i then j, not alternating)
+std::string scanning_order(const Message& h, double dx, double dy)
+{
+    const auto alternating = get_long(h, "alternativeRowScanning") != 0;
+    const auto j_first = get_long(h, "jPointsAreConsecutive") != 0;
+    if (!alternating && !j_first) {
+        return {};
+    }
+
+    // the first (consecutive) index alternates direction
+    auto sign = [](double d, bool alternate) { return std::string(d > 0 ? "+" : "-") + (alternate ? (d > 0 ? "-" : "+") : ""); };
+    return j_first ? "j" + sign(dy, alternating) + "i" + sign(dx, false)
+                   : "i" + sign(dx, alternating) + "j" + sign(dy, false);
+}
+
+
+/// The grid on the projection plane; the false easting/northing places the first grid point at (0, 0), to millimetres
+Custom* make_projected_spec(const Message& h, const Projected& p)
+{
+    std::unique_ptr<Custom> projection(p.projection(h));
+    set_figure(h, *projection);
+
+    std::unique_ptr<const eckit::geo::Projection> to_xy(eckit::geo::ProjectionFactory::build(*projection));
+    const auto first = std::get<eckit::geo::PointXY>(to_xy->fwd(eckit::geo::PointLonLat{
+        get_double(h, "longitudeOfFirstGridPointInDegrees"), get_double(h, "latitudeOfFirstGridPointInDegrees") }));
+
+    if (!std::isfinite(first.X()) || !std::isfinite(first.Y())) {
+        throw eckit::geo::exception::ProjectionError("GribToSpec: first grid point is not projectable", Here());
+    }
+
+    const auto dx = get_long(h, "iScansNegatively") != 0 ? -get_double(h, p.dx) : get_double(h, p.dx);
+    const auto dy = get_long(h, "jScansPositively") != 0 ? get_double(h, p.dy) : -get_double(h, p.dy);
+    const auto nx = static_cast<double>(get_long(h, "Ni"));
+    const auto ny = static_cast<double>(get_long(h, "Nj"));
+
+    projection->set("reverse", true);
+
+    auto* spec = new Custom{ { "x", std::vector<double>{ 0., (nx - 1.) * dx, dx } },
+                             { "y", std::vector<double>{ 0., (ny - 1.) * dy, dy } },
+                             { "false_xy", std::vector<double>{ millimetres(-first.X()), millimetres(-first.Y()) } } };
+    spec->set("projection", projection.release());
+
+    if (const auto order = scanning_order(h, dx, dy); !order.empty()) {
+        spec->set("order", order);
+    }
+
+    return spec;
+}
+
+
+/// Space view (eckit::geo space_view): the satellite at Nr Earth (equatorial) radii from the centre, dx, dy the apparent
+/// Earth diameters in grid lengths, Xp, Yp the sub-satellite point and Xo, Yo the first grid point, in grid lengths
+/// along the scanning directions
+Custom* make_space_view_spec(codes_handle* h)
+{
+    // (as the eccodes iterator, the apparent Earth diameters divide)
+    if (!(get_double(h, "dx") > 0.) || !(get_double(h, "dy") > 0.)) {
+        throw eckit::geo::exception::SpecError("GribToSpec: Keys dx and dy must be greater than zero", Here());
+    }
+
+    if (int err = 0; codes_is_missing(h, "Nr", &err) != 0) {
+        throw eckit::geo::exception::SpecError("GribToSpec: Orthographic view (Nr missing) not supported", Here());
+    }
+
+    const auto Nr = get_double(h, "NrInRadiusOfEarthScaled");
+    if (!(Nr > 0.)) {
+        throw eckit::geo::exception::SpecError("GribToSpec: Key NrInRadiusOfEarthScaled must be greater than zero", Here());
+    }
+
+    if (!(Nr > 1.)) {
+        throw eckit::geo::exception::SpecError(
+            "GribToSpec: Key NrInRadiusOfEarthScaled must be greater than one (the satellite outside the Earth)", Here());
+    }
+
+    if (get_double(h, "latitudeOfSubSatellitePointInDegrees") != 0.) {
+        throw eckit::geo::exception::SpecError(
+            "GribToSpec: Key latitudeOfSubSatellitePointInDegrees must be 0 (satellite must be located in the equator "
+            "plane)",
+            Here());
+    }
+
+    // the grid as GRIB (eckit::geo space_view), the order as the scanning mode
+    auto* spec = new Custom{ { "type", "space_view" },
+                             { "nx", get_long(h, "Nx") },
+                             { "ny", get_long(h, "Ny") },
+                             { "dx", get_double(h, "dx") },
+                             { "dy", get_double(h, "dy") },
+                             { "xp", get_double(h, "XpInGridLengths") },
+                             { "yp", get_double(h, "YpInGridLengths") },
+                             { "xo", get_double(h, "Xo") },
+                             { "yo", get_double(h, "Yo") },
+                             { "nr", Nr },
+                             { "lon_0", get_double(h, "longitudeOfSubSatellitePointInDegrees") } };
+    set_figure(h, *spec);
+
+    const auto i_positive = get_long(h, "iScansNegatively") == 0;
+    const auto j_positive = get_long(h, "jScansPositively") != 0;
+    auto order = scanning_order(h, i_positive ? 1. : -1., j_positive ? 1. : -1.);
+    if (order.empty()) {
+        order = std::string("i") + (i_positive ? "+" : "-") + "j" + (j_positive ? "+" : "-");
+    }
+    spec->set("order", order);
+
+    return spec;
+}
+
+
+/// Transverse Mercator (template 3.12): the grid by the (x, y) of its first and last points, including the false
+/// easting/northing (XR, YR), and the projection of origin at the reference point (LoR, LaR) with scale factor m. The
+/// lengths are in centimetres (exact, to check the grid consistency).
+Custom* make_transverse_mercator_spec(codes_handle* h)
+{
+    auto metres = [](long centimetres) { return static_cast<double>(centimetres) / 100.; };
+
+    auto range = [h, metres](const char* first, const char* last, const char* increment, const char* n, bool negative) {
+        const auto a = get_long(h, first);
+        const auto b = get_long(h, last);
+        const auto d = negative ? -get_long(h, increment) : get_long(h, increment);
+        const auto count = get_long(h, n);
+
+        if (d == 0 || count < 1 || a + (count - 1) * d != b) {
+            wrongly_encoded_grib_error(std::string("GribToSpec: gridType=transverse_mercator, keys ") + first + ", " +
+                                       last + ", " + increment + ", " + n + " and scanning mode are inconsistent");
+        }
+
+        return std::vector<double>{ metres(a), metres(b), metres(d) };
+    };
+
+    const auto x = range("X1", "X2", "Di", "Ni", get_long(h, "iScansNegatively") != 0);
+    const auto y = range("Y1", "Y2", "Dj", "Nj", get_long(h, "jScansPositively") == 0);
+
+    std::unique_ptr<Custom> projection(new Custom{ { "type", "tmerc" },
+                                                   { "lat_0", get_double(h, "latitudeOfReferencePointInDegrees") },
+                                                   { "lon_0", get_double(h, "longitudeOfReferencePointInDegrees") },
+                                                   { "k_0", get_double(h, "scaleFactorAtReferencePoint") } });
+    set_figure(h, *projection);
+    projection->set("reverse", true);
+
+    auto* spec = new Custom{ { "x", x },
+                             { "y", y },
+                             { "false_xy", std::vector<double>{ metres(get_long(h, "XR")), metres(get_long(h, "YR")) } } };
+    spec->set("projection", projection.release());
+
+    if (const auto order = scanning_order(h, x[2], y[2]); !order.empty()) {
+        spec->set("order", order);
+    }
+
+    return spec;
+}
+
 }  // namespace
 
 
@@ -848,7 +1572,7 @@ GribToSpec::GribToSpec(codes_handle* h, bool rotated) :
             { "51ea7dcd62e71c9707157a2d15247593", { { "longitudeOfLastGridPointInDegrees", 359.859375 } } },
 
             // gridName=O2560, edition=1, experimentVersionNumber=h5xa/h5zi
-            { "8a6f6c4cc9ad3f64546773b87566bc72", { { "latitudeOfFirstGridPointInDegrees", 89.973 }, { "latitudeOfLastGridPointInDegrees", -89.973 } } },
+            { "8a6f6c4cc9ad3f64546773b87566bc72", { { "latitudeOfFirstGridPointInDegrees", 89.973091 }, { "latitudeOfLastGridPointInDegrees", -89.973091 } } },
 
             // gridName=O640, edition=1, experimentVersionNumber=h5wk/h6en/hc9k
             { "f5dc74ec36353f4c83f7de3bf46e1aef", { { "latitudeOfFirstGridPointInDegrees", 89.892396 }, { "latitudeOfLastGridPointInDegrees", -89.892396 } } },
@@ -862,6 +1586,14 @@ GribToSpec::GribToSpec(codes_handle* h, bool rotated) :
             { "379bbee20b78c58b9e86e1377c14a3da", { { "longitudeOfLastGridPointInDegrees", 358.125 } } },                                                    // N96, U
             { "2e0f685a14d8ad3615dbc7252d5ebbb9", { { "longitudeOfLastGridPointInDegrees", 359.0625 } } },                                                   // N96, V
             { "fd45c3ec374370a77222de303aa00a23", { { "latitudeOfFirstGridPointInDegrees", -89.8125 }, { "latitudeOfLastGridPointInDegrees", 89.8125 } } },  // N320, T
+
+            // gridType=lambert, centre=lfpw (AROME, MIR-474): the first grid point encoded is the bottom-left, the values are
+            // from the top-left (jScansPositively=0, as encoded), so the first grid point is the top-left
+            { "6ae0076681a2541abe053ab52fa60f30", { { "latitudeOfFirstGridPointInDegrees", 53.032778126846 }, { "longitudeOfFirstGridPointInDegrees", -11.748097150445 } } },  // edition=1, t, with vertical coordinates (pv)
+            { "0b00a3731ad8fc6c1e56117856f30290", { { "latitudeOfFirstGridPointInDegrees", 53.032778126846 }, { "longitudeOfFirstGridPointInDegrees", -11.748097150445 } } },  // edition=1, t, without
+            { "bd6c2a9aaf0a867a8bb518bac54e492d", { { "latitudeOfFirstGridPointInDegrees", 53.006934365860 }, { "longitudeOfFirstGridPointInDegrees", -11.778095604516 } } },  // edition=1, orography, with vertical coordinates (pv)
+            { "7fd5f86fd008da485ab5c678f224513f", { { "latitudeOfFirstGridPointInDegrees", 53.006934365860 }, { "longitudeOfFirstGridPointInDegrees", -11.778095604516 } } },  // edition=1, orography, without
+            { "5597b074a13affb1dbd02b1462272dd6", { { "latitudeOfFirstGridPointInDegrees", 51.556562629092 }, { "longitudeOfFirstGridPointInDegrees", -8.398972389112 } } },   // edition=2, skt
         };
 
         char buffer[34];
@@ -873,9 +1605,32 @@ GribToSpec::GribToSpec(codes_handle* h, bool rotated) :
 
         if (const auto& fix = FIXES.find(md5GridSection); fix != FIXES.end()) {
             grib_context_log(nullptr, GRIB_LOG_WARNING, "GribToSpec: applying fix for md5GridSection=%s", md5GridSection.c_str());
-            cache_ = fix->second;
+            fixes_ = fix->second;
+            cache_ = fixes_;
         }
     };
+
+    if (std::string type; get("gridType", type)) {
+        if (const auto& p = projected().find(type); p != projected().end()) {
+            spec_.reset(make_projected_spec(Message(h, &fixes_), p->second));
+            return;
+        }
+
+        if (type == "space_view") {
+            spec_.reset(make_space_view_spec(h));
+            return;
+        }
+
+        if (type == "transverse_mercator") {
+            spec_.reset(make_transverse_mercator_spec(h));
+            return;
+        }
+
+        // not representable (and not to default to the unprojected)
+        if (type == "equatorial_azimuthal_equidistant") {
+            throw eckit::geo::exception::ProjectionError("GribToSpec: gridType=" + type + " not supported", Here());
+        }
+    }
 
     std::string gridType;
     ASSERT(get("gridType", gridType));
@@ -917,6 +1672,10 @@ GribToSpec::GribToSpec(codes_handle* h, bool rotated) :
 
 bool GribToSpec::has(const std::string& name) const
 {
+    if (spec_) {
+        return spec_->has(name);
+    }
+
     lock_type lock;
 
     if (name == "figure") {
@@ -935,12 +1694,22 @@ bool GribToSpec::has(const std::string& name) const
         return false;
     }
 
-    return cache_.find(key) != cache_.end() || codes_is_defined(handle_, key) != 0;
+    if (cache_.find(key) != cache_.end() || codes_is_defined(handle_, key) != 0) {
+        return true;
+    }
+
+    // a key computed from the message's (a fix, not a key of the message), if it computes
+    double value = 0.;
+    return std::strstr(key, "_fix_for_") != nullptr && get(name, value);
 }
 
 
 bool GribToSpec::get(const std::string& name, std::string& value) const
 {
+    if (spec_) {
+        return spec_->get(name, value);
+    }
+
     lock_type lock;
 
     if (name == "figure") {
@@ -968,7 +1737,7 @@ bool GribToSpec::get(const std::string& name, std::string& value) const
             { "packing", packing() },
         };
 
-        return get_value(key, handle_, value, process);
+        return get_value(key, Message(handle_, &fixes_), value, process);
     }
 
     CHECK_ERROR(err, key);
@@ -987,6 +1756,10 @@ bool GribToSpec::get(const std::string& name, std::string& value) const
 
 bool GribToSpec::get(const std::string& name, bool& value) const
 {
+    if (spec_) {
+        return spec_->get(name, value);
+    }
+
     lock_type lock;
 
     const auto* key = get_key(name, handle_);
@@ -1029,6 +1802,10 @@ bool GribToSpec::get(const std::string& name, int& value) const
 
 bool GribToSpec::get(const std::string& name, long& value) const
 {
+    if (spec_) {
+        return spec_->get(name, value);
+    }
+
     lock_type lock;
 
     const std::string key = get_key(name, handle_);
@@ -1043,6 +1820,15 @@ bool GribToSpec::get(const std::string& name, long& value) const
     // FIXME: make sure that 'value' is not set if CODES_MISSING_LONG
     int err = codes_get_long(handle_, key.c_str(), &value);
     if (err == CODES_NOT_FOUND || codes_is_missing(handle_, key.c_str(), &err) != 0) {
+        static const ProcessingList<long> process{
+            { "ni_fix_for_regular_gaussian_grids", ni_fix_for_regular_gaussian_grids() },
+        };
+
+        if (get_value(key, Message(handle_, &fixes_), value, process)) {
+            cache_set(cache_, name, value);
+            return true;
+        }
+
         return false;
     }
 
@@ -1093,6 +1879,10 @@ bool GribToSpec::get(const std::string& name, float& value) const
 
 bool GribToSpec::get(const std::string& name, double& value) const
 {
+    if (spec_) {
+        return spec_->get(name, value);
+    }
+
     lock_type lock;
 
     ASSERT(name != "grid");
@@ -1112,8 +1902,12 @@ bool GribToSpec::get(const std::string& name, double& value) const
     if (err == CODES_NOT_FOUND || codes_is_missing(handle_, key, &err) != 0) {
         static const ProcessingList<double> process{
             { "angular_precision", angular_precision() },
-            { "dlon", grid_increment("iDirectionIncrementInDegrees", "iDirectionIncrementGiven", "longitudeOfFirstGridPointInDegrees", "longitudeOfLastGridPointInDegrees", "Ni", "iScansPositively"), _or(is("gridType", "regular_ll"), is("gridType", "rotated_ll")) },
-            { "dlat", grid_increment("jDirectionIncrementInDegrees", "jDirectionIncrementGiven", "latitudeOfFirstGridPointInDegrees", "latitudeOfLastGridPointInDegrees", "Nj", "jScansPositively"), _or(is("gridType", "regular_ll"), is("gridType", "rotated_ll")) },
+            { "dlon", grid_increment(true), _or(is("gridType", "regular_ll"), is("gridType", "rotated_ll")) },
+            { "dlat", grid_increment(false), _or(is("gridType", "regular_ll"), is("gridType", "rotated_ll")) },
+            { "west_fix_for_regular_ll", bound_fix_for_regular_ll(true, false) },
+            { "east_fix_for_regular_ll", bound_fix_for_regular_ll(true, true) },
+            { "south_fix_for_regular_ll", bound_fix_for_regular_ll(false, false) },
+            { "north_fix_for_regular_ll", bound_fix_for_regular_ll(false, true) },
             { "longitudeOfLastGridPointInDegrees_fix_for_global_reduced_grids",
               longitudeOfLastGridPointInDegrees_fix_for_global_reduced_grids() },
             { "iDirectionIncrementInDegrees_fix_for_periodic_regular_grids",
@@ -1122,9 +1916,13 @@ bool GribToSpec::get(const std::string& name, double& value) const
               latitudeOfFirstGridPointInDegrees_fix_for_gaussian_grids() },
             { "latitudeOfLastGridPointInDegrees_fix_for_gaussian_grids",
               latitudeOfLastGridPointInDegrees_fix_for_gaussian_grids() },
+            { "longitudeOfFirstGridPointInDegrees_fix_for_regular_gaussian_grids",
+              longitude_fix_for_regular_gaussian_grids("longitudeOfFirstGridPointInDegrees") },
+            { "longitudeOfLastGridPointInDegrees_fix_for_regular_gaussian_grids",
+              longitude_fix_for_regular_gaussian_grids("longitudeOfLastGridPointInDegrees") },
         };
 
-        if (get_value(key, handle_, value, process)) {
+        if (get_value(key, Message(handle_, &fixes_), value, process)) {
             cache_set(cache_, name, value);
             return true;
         }
@@ -1147,6 +1945,10 @@ bool GribToSpec::get(const std::string& /*name*/, std::vector<int>& /*value*/) c
 
 bool GribToSpec::get(const std::string& name, std::vector<long>& value) const
 {
+    if (spec_) {
+        return spec_->get(name, value);
+    }
+
     lock_type lock;
 
     const auto* key = get_key(name, handle_);
@@ -1171,6 +1973,12 @@ bool GribToSpec::get(const std::string& name, std::vector<long>& value) const
 
     // gridType=reduced_ll pl is (assumed) regional, otherwise assumed global
     if (name == "pl" && get_string("gridType") != "reduced_ll") {
+        // a Gaussian row has points (as the legacy iterator, of the number of points)
+        if (auto zero = std::find(value.begin(), value.end(), 0); zero != value.end()) {
+            throw eckit::geo::exception::GridError(
+                "Invalid pl array: entry at index=" + std::to_string(zero - value.begin()) + " is zero", Here());
+        }
+
         pl_expand_to_global(value);
     }
 
@@ -1214,6 +2022,10 @@ bool GribToSpec::get(const std::string& name, std::vector<float>& value) const
 
 bool GribToSpec::get(const std::string& name, std::vector<double>& value) const
 {
+    if (spec_) {
+        return spec_->get(name, value);
+    }
+
     lock_type lock;
 
     if (name == "rotation" && !rotated_) {
@@ -1244,7 +2056,7 @@ bool GribToSpec::get(const std::string& name, std::vector<double>& value) const
               is("gridType", "reduced_rotated_gg")) },
     };
 
-    if (get_value(key, handle_, value, process)) {
+    if (get_value(key, Message(handle_, &fixes_), value, process)) {
         cache_set(cache_, name, value);
         return true;
     }
@@ -1291,7 +2103,7 @@ void GribToSpec::pl_expand_to_global(std::vector<long>& pl) const
 
     const auto increasing = lat1 < lat2;
     const auto& lats(eckit::geo::util::gaussian_latitudes(N, increasing));
-    const auto eps = std::max(eckit::geo::PointLonLat::EPS, get_double("angular_precision"));
+    const auto eps = gaussian_precision(handle_);
 
     auto approx = [=](double a, double b) { return increasing ? a + eps < b : a - eps > b; };
     const auto j = std::distance(lats.begin(), std::lower_bound(lats.begin(), lats.end(), lat1, approx));
@@ -1305,8 +2117,20 @@ void GribToSpec::pl_expand_to_global(std::vector<long>& pl) const
     pl.swap(pl_global);
 }
 
+
+const Spec& GribToSpec::spec(const std::string& name) const
+{
+    return spec_ ? spec_->spec(name) : Spec::spec(name);
+}
+
+
 void GribToSpec::json(eckit::JSON& j) const
 {
+    if (spec_) {
+        spec_->json(j);
+        return;
+    }
+
     j.startObject();
 
     auto* kit = codes_keys_iterator_new(

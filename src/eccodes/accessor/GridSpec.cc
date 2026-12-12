@@ -40,11 +40,17 @@ long GridSpec::get_native_type()
     return GRIB_TYPE_STRING;
 }
 
+size_t GridSpec::string_length()
+{
+    return GRIB_STRING_LENGTH_GRIDSPEC;
+}
+
 
 int GridSpec::pack_string([[maybe_unused]] const char* v, [[maybe_unused]] size_t* len)
 {
 #if defined(HAVE_GEOGRAPHY) && defined(HAVE_ECKIT_GEO)
 
+    // setting it can leave the message modified, on success or failure (e.g. its edition converted)
     auto* h = get_enclosing_handle();
     ECCODES_ASSERT(h);
 
@@ -64,11 +70,11 @@ int GridSpec::pack_string([[maybe_unused]] const char* v, [[maybe_unused]] size_
         if (!result) return GRIB_GEOCALCULUS_PROBLEM;
     }
     catch (eckit::geo::Exception& e) {
-        grib_context_log(context_, GRIB_LOG_ERROR, "GridSpec: geo::Exception thrown (%s)", e.what());
+        grib_context_log(h->context, GRIB_LOG_ERROR, "GridSpec: geo::Exception thrown (%s)", e.what());
         return GRIB_GEOCALCULUS_PROBLEM;
     }
     catch (std::exception& e) {
-        grib_context_log(context_, GRIB_LOG_ERROR, "GridSpec: Exception thrown (%s)", e.what());
+        grib_context_log(h->context, GRIB_LOG_ERROR, "GridSpec: Exception thrown (%s)", e.what());
         return GRIB_GEOCALCULUS_PROBLEM;
     }
 
@@ -99,6 +105,12 @@ int GridSpec::unpack_string([[maybe_unused]] char* v, [[maybe_unused]] size_t* l
 
         std::unique_ptr<const eckit::geo::Grid> grid(eckit::geo::GridFactory::build(*spec));
         ASSERT(grid);
+
+        if (long n = 0; grib_get_long(h, "numberOfDataPoints", &n) == GRIB_SUCCESS && static_cast<size_t>(n) != grid->size()) {
+            grib_context_log(context_, GRIB_LOG_ERROR,
+                             "GridSpec: Wrong number of points: numberOfDataPoints != grid size (%ld!=%zu)", n, grid->size());
+            return GRIB_WRONG_GRID;
+        }
 
         spec_str = grid->spec_str();
     }

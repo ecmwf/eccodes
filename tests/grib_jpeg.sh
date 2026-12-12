@@ -62,8 +62,11 @@ do_tests()
 
     if [ $HAVE_GEOGRAPHY -eq 1 ]; then
         # GRIB-564 nearest 4 neighbours with JPEG packing
-        res=`${tools_dir}/grib_get -l 0,50 $outfile1`
-        [ "$res" = "2.47244 2.47244 2.5115 2.51931 " ]
+        # Not at latitude 0: it is a row of the grid (rows every 0.36 degrees), so after the 2 points of that row the
+        # rows north and south are equally near, and either pair is a right answer; which one is found depends on how
+        # the latitudes round (exactly 0, or 1e-15 off). At latitude 0.2 the row north is nearer, so there is one answer.
+        res=`${tools_dir}/grib_get -l 0.2,50 $outfile1`
+        [ "$res" = "2.5115 2.51931 2.55837 2.58181 " ]
         rm -f $outfile1
     fi
 
