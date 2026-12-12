@@ -634,7 +634,15 @@ jobs:
 
   hermes_server:
     name: hermes-server
-    needs: [ci-approval, context, label-gate, validate, resolve, fdb, metkit, mir]
+    needs:
+      - ci-approval
+      - context
+      - label-gate
+      - validate
+      - resolve
+      - fdb
+      - mars_client_cpp
+      - metkit
     runs-on: ubuntu-latest
     steps:
       - id: mint
@@ -659,6 +667,34 @@ jobs:
           artifact-names: ''
           wait-for-run-conclusion: 'true'
     if: ${{ needs['label-gate'].outputs.run == 'true' && (needs['label-gate'].outputs.depth == 'all' || needs['label-gate'].outputs.depth >= 3) && !contains(needs['label-gate'].outputs.quarantined, ',hermes-server,') }}
+
+  mars_client_cpp:
+    name: mars-client-cpp
+    needs: [ci-approval, context, label-gate, validate, resolve, mir]
+    runs-on: ubuntu-latest
+    steps:
+      - id: mint
+        uses: ecmwf/ci-infrastructure/actions/mint-token@main
+        with:
+          client-id: ${{ vars.CI_DISPATCHER_APP_CLIENT_ID }}
+          private-key: ${{ secrets.CI_DISPATCHER_APP_PRIVATE_KEY }}
+          repositories: mars-client-cpp
+          permissions: actions:write
+      - name: Dispatch mars-client-cpp (private consumer)
+        uses: ecmwf/ci-infrastructure/actions/dispatch-and-wait@main
+        with:
+          consumer-repo: ecmwf/mars-client-cpp
+          ref: develop
+          from-repo: ${{ github.repository }}
+          from-sha: ${{ needs.context.outputs.head-sha }}
+          from-jobs: '["eccodes/build"]'
+          branch: ${{ needs.context.outputs.head-branch }}
+          fallback-ref: develop
+          pin: ${{ needs.resolve.outputs.pins }}
+          token: ${{ steps.mint.outputs.token }}
+          artifact-names: ''
+          wait-for-run-conclusion: 'true'
+    if: ${{ needs['label-gate'].outputs.run == 'true' && (needs['label-gate'].outputs.depth == 'all' || needs['label-gate'].outputs.depth >= 2) && !contains(needs['label-gate'].outputs.quarantined, ',mars-client-cpp,') }}
 
   metkit:
     name: metkit
@@ -700,8 +736,17 @@ jobs:
 
   multio:
     name: multio
-    needs: [ci-approval, context, label-gate, validate, resolve, rebuild-producers, fdb, mir]
-    if: ${{ (!cancelled() && !failure() && needs['validate'].result == 'success' && needs['resolve'].result == 'success' && needs['fdb'].result == 'success' && needs['mir'].result == 'success') && needs['label-gate'].outputs.run == 'true' && (needs['label-gate'].outputs.depth == 'all' || needs['label-gate'].outputs.depth >= 3) && !contains(needs['label-gate'].outputs.quarantined, ',multio,') }}
+    needs:
+      - ci-approval
+      - context
+      - label-gate
+      - validate
+      - resolve
+      - rebuild-producers
+      - fdb
+      - metkit
+      - mir
+    if: ${{ (!cancelled() && !failure() && needs['validate'].result == 'success' && needs['resolve'].result == 'success' && needs['fdb'].result == 'success' && needs['metkit'].result == 'success' && needs['mir'].result == 'success') && needs['label-gate'].outputs.run == 'true' && (needs['label-gate'].outputs.depth == 'all' || needs['label-gate'].outputs.depth >= 3) && !contains(needs['label-gate'].outputs.quarantined, ',multio,') }}
     uses: ecmwf/multio/.github/workflows/cross-repo-trigger.yml@develop
     permissions:
       actions: read
@@ -829,6 +874,7 @@ jobs:
       - fdb
       - gribjump
       - hermes_server
+      - mars_client_cpp
       - metkit
       - mir
       - multio
@@ -846,7 +892,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           state=success
-          for r in ${{ needs.validate.result }} ${{ needs.cfgrib.result }} ${{ needs.eccodes_python.result }} ${{ needs.fdb.result }} ${{ needs.gribjump.result }} ${{ needs.hermes_server.result }} ${{ needs.metkit.result }} ${{ needs.mir.result }} ${{ needs.multio.result }} ${{ needs.pdbufr.result }} ${{ needs.pgen.result }} ${{ needs.polytope.result }} ${{ needs.zfdb.result }}; do
+          for r in ${{ needs.validate.result }} ${{ needs.cfgrib.result }} ${{ needs.eccodes_python.result }} ${{ needs.fdb.result }} ${{ needs.gribjump.result }} ${{ needs.hermes_server.result }} ${{ needs.mars_client_cpp.result }} ${{ needs.metkit.result }} ${{ needs.mir.result }} ${{ needs.multio.result }} ${{ needs.pdbufr.result }} ${{ needs.pgen.result }} ${{ needs.polytope.result }} ${{ needs.zfdb.result }}; do
             if [ "$r" = failure ] || [ "$r" = cancelled ]; then
               state=failure
             fi
