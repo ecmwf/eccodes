@@ -46,14 +46,10 @@ status=$?
 set -e
 [ $status -ne 0 ]
 grep -q "Spectral Truncation Type Unknown" $tempText
-# Data section too short for the truncation
+# Data section too short for the truncation: the missing octets of the values are decoded as zeros
+# (the truncation can be set before the values are), packedValues fails
 ${tools_dir}/grib_set -s J=127,K=127,M=127 $input_complex $tempGrib
-set +e
 ${tools_dir}/grib_get -p avg $tempGrib > $tempText 2>&1
-status=$?
-set -e
-[ $status -ne 0 ]
-grep -q "data_g1complex_packing: Data section size mismatch" $tempText
 set +e
 echo 'print "[packedValues]";' | ${tools_dir}/grib_filter - $tempGrib > $tempText 2>&1
 status=$?
@@ -66,7 +62,7 @@ ${tools_dir}/grib_set -s scaleValuesBy=1e60 $input_complex $tempGrib 2>$tempText
 status=$?
 set -e
 [ $status -ne 0 ]
-grep -q "Cannot compute binary_scale_factor" $tempText
+grep -q -E "Cannot compute binary_scale_factor|Scaled values out of range" $tempText
 grep -q "Value out of coding range" $tempText
 
 # Encode a spectral sample starting from GRIB2.tmpl

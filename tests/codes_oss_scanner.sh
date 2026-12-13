@@ -98,7 +98,7 @@ printf '\001\311\303\200\000[\215\200\000\344\341\300\000\000\000\000\042\004\00
 printf '\000\000\025\005\000\000\000\034\000\000?\200\000\000\000\000\000\000\010\000\000\000\000\012\006\000\377\377\377\374\000\000\000!\007\001\002\003\004\005\006\007\010\011\012\013\014\015' >> $tempIn
 printf '\016\017\020\021\022\023\024\025\026\027\030\031\032\033\0347777' >> $tempIn
 expect_no_crash ${tools_dir}/grib_dump -j $tempIn
-grep -q "does not match bitmap" $tempText
+grep -q "too few coded values for the bitmap" $tempText
 
 # ANT-2026-939LN50J: bi-Fourier field with a short data section
 # -------------------------------------------------------------
@@ -324,7 +324,7 @@ expect_no_crash ${tools_dir}/grib_dump -p values $tempIn
 unset ECCODES_GRIBEX_BOUSTROPHEDONIC
 grep -q "Wrong number of points" $tempText
 
-# ANT-2026-TXS7B6LW: GRIB1 bitmap as a string longer than the buffer
+# ANT-2026-TXS7B6LW: GRIB1 bitmap as a string as long as the default string length
 # ------------------------------------------------------------------
 printf 'GRIB\000\004q\001\000\0004\200b\177\377\300\201d\001\364\006\003\020\014\000\001\000\000\000\000\000\000\025\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000' > $tempIn
 printf '\001\001\002\004\0010001\000\000\000\000\000 \000\377\000\001h\000\265\001_\220\000\000\000\200\201_\220\005zX\003\350\003\350\000\000\000\000\000\000\004\006\000' >> $tempIn
@@ -350,7 +350,12 @@ printf 'UUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUU' >> $tempIn
 printf 'UUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUU' >> $tempIn
 printf 'UUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUU' >> $tempIn
 printf 'UUUUUUUUUUUUUUUUUU\000\000\013\000\200\002D\271}n\0007777' >> $tempIn
-expect_error "Buffer too small for bitmap" ${tools_dir}/grib_get -p bitmap $tempIn
+# The bitmap has 1024 octets (the default string length): it fits in the buffer of the tools
+# (the longest string length) and is printed as it is, with nothing after it
+expect_no_crash ${tools_dir}/grib_get -p bitmap $tempIn
+[ $_status -eq 0 ]
+[ `tr -d '\n' < $tempText | wc -c` -eq 1024 ]
+[ `tr -d 'U\n' < $tempText | wc -c` -eq 0 ]
 
 # ANT-2026-UI25T391: BUFR delayed replication without a replication factor
 # ------------------------------------------------------------------------

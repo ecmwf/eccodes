@@ -9,12 +9,13 @@
  */
 
 /*
- * Description: element access to "values" (GRIB-564: the index relates to codedValues) of a GRIB2
- *              second order packed field and of a boustrophedonic GRIB1 field must fail when the
- *              index is the number of coded values: it read one element past the buffer and
- *              succeeded. The last valid index must succeed and give the last coded value.
+ * Description: element access to "values" of a GRIB2 second order packed field (GRIB-564: the
+ *              index relates to codedValues) and of a boustrophedonic GRIB1 field (the index
+ *              relates to the values, one per grid point) must fail when the index is the number
+ *              of elements: it read one element past the buffer and succeeded. The last valid
+ *              index must succeed and give the last element.
  *              (codes_get_double_elements checks the size of "values" itself.)
- *              usage: grib_element_index_codedvalues <file>
+ *              usage: grib_element_index_codedvalues <file> [key of the array the index relates to]
  */
 #include <stdio.h>
 #include <stdlib.h>
@@ -23,10 +24,11 @@
 int main(int argc, char** argv)
 {
     int err = 0, failures = 0;
-    if (argc != 2) {
-        fprintf(stderr, "usage: %s file\n", argv[0]);
+    if (argc != 2 && argc != 3) {
+        fprintf(stderr, "usage: %s file [key]\n", argv[0]);
         return 1;
     }
+    const char* key = argc == 3 ? argv[2] : "codedValues";
     FILE* f = fopen(argv[1], "rb");
     if (!f) {
         perror(argv[1]);
@@ -39,9 +41,9 @@ int main(int argc, char** argv)
         return 1;
     }
     size_t n = 0;
-    CODES_CHECK(codes_get_size(h, "codedValues", &n), 0);
+    CODES_CHECK(codes_get_size(h, key, &n), 0);
     double* coded = (double*)malloc(n * sizeof(double));
-    CODES_CHECK(codes_get_double_array(h, "codedValues", coded, &n), 0);
+    CODES_CHECK(codes_get_double_array(h, key, coded, &n), 0);
 
     double v = 0;
     err = codes_get_double_element(h, "values", n - 1, &v);
@@ -51,7 +53,7 @@ int main(int argc, char** argv)
     }
     err = codes_get_double_element(h, "values", n, &v);
     if (err == GRIB_SUCCESS) {
-        fprintf(stderr, "FAIL %s: index %zu (the number of coded values) succeeded\n", argv[1], n);
+        fprintf(stderr, "FAIL %s: index %zu (the number of %s) succeeded\n", argv[1], n, key);
         ++failures;
     }
     /* codes_get_double_elements checks the indexes against the size of "values" (with the missing

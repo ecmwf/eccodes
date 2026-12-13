@@ -294,7 +294,7 @@ ${tools_dir}/grib_get -p max $tempData1 > $tempOut 2>&1
 status=$?
 set -e
 [ $status -ne 0 ]
-grep -q "number of coded values does not match bitmap 22 24" $tempOut
+grep -q "too few coded values for the bitmap: codedValues contains 22 value(s)" $tempOut
 
 # Clean up
 rm -f  $tempData1 $tempData2 $temp1 $temp2 $tempRules $tempOut

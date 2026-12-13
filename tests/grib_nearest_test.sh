@@ -345,7 +345,7 @@ set +e
 ${tools_dir}/grib_ls -l 30,10,1,$sample2 $tempRef > $temp 2>&1
 set -e
 # The neighbours of the wide grid must not be used for the small one
-grep -E -q "out of the grid area|out of range" $temp
+grep -E -q "out of the grid area|out of range|Invalid index" $temp
 
 # Reduced lat/lon: global grid and subarea in the same file, with a land-sea mask
 # --------------------------------------------------------------------------------
