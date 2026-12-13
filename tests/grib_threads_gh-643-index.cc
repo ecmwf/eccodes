@@ -20,8 +20,10 @@
 
 #include <atomic>
 #include <cerrno>
+#include <climits>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <string>
 #include <thread>
 #include <vector>
@@ -35,14 +37,40 @@ static std::atomic<bool> builders_done{ false };
 
 // Very long file names (paths) widen the race window of the unlocked filename
 // comparison in grib_file_open() (the file_pool.current fast path) and make the
-// failure reproducible
-static const int DIR_DEPTH = 8;
+// failure reproducible.
+// The depth is limited so that the full path fits within the platform limit
+// (e.g. PATH_MAX is 4096 on Linux but only 1024 on macOS)
+static const int MAX_DIR_DEPTH = 8;
+static const size_t DIR_NAME_LEN = 240;
+static int DIR_DEPTH = MAX_DIR_DEPTH;
+
+static void compute_dir_depth()
+{
+#ifdef PATH_MAX
+    const size_t path_max = PATH_MAX;
+#else
+    const size_t path_max = 1024;
+#endif
+    char cwd[4096] = {0,};
+    if (!getcwd(cwd, sizeof(cwd))) {
+        perror("getcwd");
+        exit(1);
+    }
+    // Room for the cwd, the file's basename and a safety margin
+    const size_t reserved = strlen(cwd) + 64 + 64;
+    if (reserved >= path_max) {
+        fprintf(stderr, "Current directory path too long\n");
+        exit(1);
+    }
+    const int depth = (int)((path_max - reserved) / (DIR_NAME_LEN + 1));
+    DIR_DEPTH       = depth < MAX_DIR_DEPTH ? depth : MAX_DIR_DEPTH;
+}
 
 static std::string dir_name(int depth)
 {
     std::string dir = ".";
     for (int d = 0; d < depth; ++d)
-        dir += "/" + std::string(240, 'a' + d);
+        dir += "/" + std::string(DIR_NAME_LEN, 'a' + d);
     return dir;
 }
 
@@ -164,6 +192,7 @@ int main(int argc, char** argv)
     const int num_iterations = parse_positive_int(argc > 2 ? argv[2] : NULL, 2000);
     int err = 0;
 
+    compute_dir_depth();
     make_dirs();
     for (int i = 0; i <= num_builders; ++i)
         create_data_file(file_name(i), 1 + i * NUM_LEVELS);
