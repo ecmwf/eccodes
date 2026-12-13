@@ -431,12 +431,16 @@ void set_grid_type_unstructured(grib_info& info, const Grid& grid)
         info.extra_set("unstructuredGridSubtype", grid.arrangement().c_str());
     }
     else if (type == "ICON") {
+        // keys not static in the if init-statements: icpc 2023 (EDG) shares function-local statics of the same name
         const auto& catalog = grid.catalog();
-        if (static const std::string key{ "icon_number_of_grid_used" }; catalog.has(key)) {
-            info.extra_set("numberOfGridUsed", static_cast<long>(catalog.get_unsigned(key)));
-        }
-        if (static const std::string key{ "icon_number_of_grid_in_reference" }; catalog.has(key)) {
-            info.extra_set("numberOfGridInReference", static_cast<long>(catalog.get_unsigned(key)));
+        const char* const keys[][2]{
+            { "icon_number_of_grid_used", "numberOfGridUsed" },
+            { "icon_number_of_grid_in_reference", "numberOfGridInReference" },
+        };
+        for (const auto& [catalog_key, grib_key] : keys) {
+            if (catalog.has(catalog_key)) {
+                info.extra_set(grib_key, static_cast<long>(catalog.get_unsigned(catalog_key)));
+            }
         }
     }
 }
