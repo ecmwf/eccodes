@@ -42,7 +42,7 @@ static std::atomic<bool> builders_done{ false };
 // 1024 on macOS). PATH_MAX limits the string passed to the system calls, so the
 // length of the current working directory does not matter for relative paths.
 static const size_t MAX_DIR_DEPTH = 8;
-static const size_t MAX_DIR_NAME_LEN = 240; // below NAME_MAX (255)
+static const size_t MAX_DIR_NAME_LEN = 240;  // below NAME_MAX (255)
 static const char* BASENAME_PREFIX = "/grib_threads_gh-643-index.";
 static std::vector<size_t> dir_name_lens;
 
@@ -60,7 +60,7 @@ static void compute_dir_name_lens()
     while (dir_name_lens.size() < MAX_DIR_DEPTH && budget > 1) {
         const size_t len = budget - 1 < MAX_DIR_NAME_LEN ? budget - 1 : MAX_DIR_NAME_LEN;
         dir_name_lens.push_back(len);
-        budget -= len + 1; // "/" + name
+        budget -= len + 1;  // "/" + name
     }
 }
 
