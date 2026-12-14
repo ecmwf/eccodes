@@ -101,7 +101,7 @@ int IbmFloat::pack_double(const double* val, size_t* len)
     for (i = 0; i < rlen; i++) {
         grib_encode_unsigned_longb(buf, grib_ibm_to_long(val[i]), &off, 32);
     }
-    ret = grib_set_long_internal(get_enclosing_handle(), arg_->get_name(parent_->h, 0), rlen);
+    ret = grib_set_long_internal(get_enclosing_handle(), arg_->get_name(0), rlen);
 
     if (ret == GRIB_SUCCESS)
         grib_buffer_replace(this, buf, buflen, 1, 1);
@@ -127,7 +127,7 @@ int IbmFloat::value_count(long* len)
         *len = 1;
         return 0;
     }
-    return grib_get_long_internal(get_enclosing_handle(), arg_->get_name(parent_->h, 0), len);
+    return grib_get_long_internal(get_enclosing_handle(), arg_->get_name(0), len);
 }
 
 long IbmFloat::byte_offset()
@@ -148,11 +148,10 @@ long IbmFloat::next_offset()
 
 int IbmFloat::nearest_smaller_value(double val, double* nearest)
 {
-    int ret = 0;
-    if (grib_nearest_smaller_ibm_float(val, nearest) == GRIB_INTERNAL_ERROR) {
+    int ret = grib_nearest_smaller_ibm_float(val, nearest);
+    if (ret != GRIB_SUCCESS) {
         grib_context_log(context_, GRIB_LOG_ERROR, "ibm_float:nearest_smaller_value overflow value=%g", val);
         grib_dump_content(get_enclosing_handle(), stderr, "wmo", GRIB_DUMP_FLAG_HEXADECIMAL, 0);
-        ret = GRIB_INTERNAL_ERROR;
     }
     return ret;
 }

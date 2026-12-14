@@ -17,16 +17,15 @@ void DataApplyBoustrophedonicBitmap::init(const long v, grib_arguments* args)
 {
     Gen::init(v, args);
     int n = 0;
-    grib_handle* gh = get_enclosing_handle();
 
-    coded_values_ = args->get_name(gh, n++);
-    bitmap_ = args->get_name(gh, n++);
-    missing_value_ = args->get_name(gh, n++);
-    binary_scale_factor_ = args->get_name(gh, n++);
+    coded_values_ = args->get_name(n++);
+    bitmap_ = args->get_name(n++);
+    missing_value_ = args->get_name(n++);
+    binary_scale_factor_ = args->get_name(n++);
 
-    numberOfRows_ = args->get_name(gh, n++);
-    numberOfColumns_ = args->get_name(gh, n++);
-    numberOfPoints_ = args->get_name(gh, n++);
+    numberOfRows_ = args->get_name(n++);
+    numberOfColumns_ = args->get_name(n++);
+    numberOfPoints_ = args->get_name(n++);
 
     length_ = 0;
 }
@@ -140,16 +139,16 @@ int DataApplyBoustrophedonicBitmap::unpack_double(double* val, size_t* len)
             val[i] = missing_value;
         }
         else {
-            val[i] = coded_vals[j++];
-            if (j > coded_n_vals) {
+            // The bitmap must not ask for more coded values than there are: check before reading
+            if (j >= coded_n_vals) {
                 grib_context_free(context_, coded_vals);
                 grib_context_log(context_, GRIB_LOG_ERROR,
-                                 "grib_accessor_data_apply_boustrophedonic_bitmap [%s]:"
-                                 " unpack_double :  number of coded values does not match bitmap %ld %ld",
-                                 name_, coded_n_vals, n_vals);
-
-                return GRIB_ARRAY_TOO_SMALL;
+                                 "%s %s: too few coded values for the bitmap: %s contains %zu value(s) "
+                                 "but at least %zu of the %zu points in %s are present -- expected at least %zu coded values",
+                                 name_, __func__, coded_values_, coded_n_vals, j + 1, n_vals, bitmap_, j + 1);
+                return GRIB_DECODING_ERROR;
             }
+            val[i] = coded_vals[j++];
         }
     }
 

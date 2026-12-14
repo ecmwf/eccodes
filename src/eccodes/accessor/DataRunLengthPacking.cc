@@ -17,13 +17,12 @@ namespace eccodes::accessor
 void DataRunLengthPacking::init(const long v, grib_arguments* args)
 {
     Values::init(v, args);
-    grib_handle* gh = get_enclosing_handle();
-    number_of_values_ = args->get_name(gh, carg_++);
-    bits_per_value_ = args->get_name(gh, carg_++);
-    max_level_value_ = args->get_name(gh, carg_++);
-    number_of_level_values_ = args->get_name(gh, carg_++);
-    decimal_scale_factor_ = args->get_name(gh, carg_++);
-    level_values_ = args->get_name(gh, carg_++);
+    number_of_values_ = args->get_name(carg_++);
+    bits_per_value_ = args->get_name(carg_++);
+    max_level_value_ = args->get_name(carg_++);
+    number_of_level_values_ = args->get_name(carg_++);
+    decimal_scale_factor_ = args->get_name(carg_++);
+    level_values_ = args->get_name(carg_++);
     flags_ |= GRIB_ACCESSOR_FLAG_DATA;
 }
 
@@ -170,7 +169,7 @@ int DataRunLengthPacking::pack_double(const double* val, size_t* len)
     }
 
     if (bits_per_value == 0) {
-        // TODO(masn): What are we meant to do with constant fields?
+        // TODO(maee): What are we meant to do with constant fields?
         return GRIB_SUCCESS;
     }
 

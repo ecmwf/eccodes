@@ -573,7 +573,7 @@ static int grib_set_string_(grib_handle* h, const char* name, const char* val, s
             if (add_bitmap) {
                 grib_set_long(h, "bitmapPresent", 1);
             }
-            ret = grib_dependency_notify_change(a);
+            ret = grib_dependency_notify_change_h(h, a);  // the accessor may not survive its own packing (ECC-778)
             if (changing_packing_type) {
                 grib_context_set_data_quality_checks(ctx, quality_checks_saved);  // ECC-2141: restore
             }
@@ -698,7 +698,7 @@ static int grib_set_missing_(grib_handle* h, const char* name)
         if (a->flags_ & GRIB_ACCESSOR_FLAG_READ_ONLY)
             return GRIB_READ_ONLY;
 
-        if (grib_accessor_can_be_missing(a, &ret)) {
+        if (grib_accessor_can_be_missing(a)) {
             if (h->context->debug)
                 fprintf(stderr, "ECCODES DEBUG grib_set_missing h=%p %s\n", (void*)h, name);
 
@@ -774,7 +774,7 @@ int grib_accessor_is_missing(grib_accessor* a, int* err)
     }
 }
 
-int grib_accessor_can_be_missing(grib_accessor* a, int* err)
+int grib_accessor_can_be_missing(grib_accessor* a)
 {
     if (a->flags_ & GRIB_ACCESSOR_FLAG_CAN_BE_MISSING) {
         return 1;
@@ -826,11 +826,25 @@ int grib_set_flag(grib_handle* h, const char* name, unsigned long flag)
     return GRIB_SUCCESS;
 }
 
-static int _grib_set_double_array_internal(grib_handle* h, grib_accessor* a,
-                                           const double* val, size_t buffer_len, size_t* encoded_length, int check)
+// The set of an array of doubles or floats: pack_double or pack_float of the accessor. A float array
+// gives the result of the double array with the converted values (the accessors without their
+// own pack_float convert, see Gen::pack_float)
+template <typename T>
+static int pack_array(grib_accessor* a, const T* val, size_t* len)
+{
+    static_assert(std::is_same<T, double>::value || std::is_same<T, float>::value, "double or float");
+    if constexpr (std::is_same<T, double>::value)
+        return a->pack_double(val, len);
+    else
+        return a->pack_float(val, len);
+}
+
+template <typename T>
+static int _grib_set_array_internal(grib_handle* h, grib_accessor* a,
+                                    const T* val, size_t buffer_len, size_t* encoded_length, int check)
 {
     if (a) {
-        int err = _grib_set_double_array_internal(h, a->same_, val, buffer_len, encoded_length, check);
+        int err = _grib_set_array_internal(h, a->same_, val, buffer_len, encoded_length, check);
 
         if (check && (a->flags_ & GRIB_ACCESSOR_FLAG_READ_ONLY))
             return GRIB_READ_ONLY;
@@ -838,7 +852,7 @@ static int _grib_set_double_array_internal(grib_handle* h, grib_accessor* a,
         if (err == GRIB_SUCCESS) {
             size_t len = buffer_len - *encoded_length;
             if (len) {
-                err = a->pack_double(val + *encoded_length, &len);
+                err = pack_array(a, val + *encoded_length, &len);
                 *encoded_length += len;
                 if (err == GRIB_SUCCESS) {
                     // See ECC-778
@@ -858,8 +872,9 @@ static int _grib_set_double_array_internal(grib_handle* h, grib_accessor* a,
     }
 }
 
-static int _grib_set_double_array(grib_handle* h, const char* name,
-                                  const double* val, size_t length, int check)
+template <typename T>
+static int _grib_set_array(grib_handle* h, const char* name,
+                           const T* val, size_t length, int check)
 {
     size_t encoded = 0;
     grib_accessor* a = grib_find_accessor(h, name);
@@ -870,11 +885,11 @@ static int _grib_set_double_array(grib_handle* h, const char* name,
     if (name[0] == '/' || name[0] == '#') {
         if (check && (a->flags_ & GRIB_ACCESSOR_FLAG_READ_ONLY))
             return GRIB_READ_ONLY;
-        err = a->pack_double(val, &length);
+        err = pack_array(a, val, &length);
         encoded = length;
     }
     else
-        err = _grib_set_double_array_internal(h, a, val, length, &encoded, check);
+        err = _grib_set_array_internal(h, a, val, length, &encoded, check);
 
     if (err == GRIB_SUCCESS && length > encoded)
         err = GRIB_ARRAY_TOO_SMALL;
@@ -885,46 +900,52 @@ static int _grib_set_double_array(grib_handle* h, const char* name,
     return err;
 }
 
-int grib_set_double_array_internal(grib_handle* h, const char* name, const double* val, size_t length)
+template <typename T>
+static int grib_set_array_internal(grib_handle* h, const char* name, const T* val, size_t length, const char* func)
 {
     int ret = GRIB_SUCCESS;
 
     if (h->context->debug) {
-        print_debug_info__set_array(h, __func__, name, val, length);
+        print_debug_info__set_array(h, func, name, val, length);
     }
 
     if (length == 0) {
         grib_accessor* a = grib_find_accessor(h, name);
-        ret = a->pack_double(val, &length);
+        ret = pack_array(a, val, &length);
     }
     else {
-        ret = _grib_set_double_array(h, name, val, length, 0);
+        ret = _grib_set_array(h, name, val, length, 0);
     }
 
     if (ret != GRIB_SUCCESS)
-        grib_context_log(h->context, GRIB_LOG_ERROR, "Unable to set double array '%s' (%s)",
-                         name, grib_get_error_message(ret));
-    // if (h->context->debug) fprintf(stderr,"ECCODES DEBUG grib_set_double_array_internal key=%s --DONE\n",name);
+        grib_context_log(h->context, GRIB_LOG_ERROR, "Unable to set %s array '%s' (%s)",
+                         std::is_same<T, double>::value ? "double" : "float", name, grib_get_error_message(ret));
     return ret;
+}
+
+int grib_set_double_array_internal(grib_handle* h, const char* name, const double* val, size_t length)
+{
+    return grib_set_array_internal(h, name, val, length, __func__);
 }
 
 int grib_set_float_array_internal(grib_handle* h, const char* name, const float* val, size_t length)
 {
-    return GRIB_NOT_IMPLEMENTED;
+    return grib_set_array_internal(h, name, val, length, __func__);
 }
 
-static int __grib_set_double_array(grib_handle* h, const char* name, const double* val, size_t length, int check)
+template <typename T>
+static int __grib_set_array(grib_handle* h, const char* name, const T* val, size_t length, int check, const char* func)
 {
     double v = 0;
     size_t i = 0;
 
     if (h->context->debug) {
-        print_debug_info__set_array(h, __func__, name, val, length);
+        print_debug_info__set_array(h, func, name, val, length);
     }
 
     if (length == 0) {
         grib_accessor* a = grib_find_accessor(h, name);
-        return a->pack_double(val, &length);
+        return pack_array(a, val, &length);
     }
 
     /*second order doesn't have a proper representation for constant fields
@@ -942,11 +963,12 @@ static int __grib_set_double_array(grib_handle* h, const char* name, const doubl
         v = missingValue;
         constant = 1;
         for (i = 0; i < length; i++) {
-            if (val[i] != missingValue) {
+            const double vi = val[i];
+            if (vi != missingValue) {
                 if (v == missingValue) {
-                    v = val[i];
+                    v = vi;
                 }
-                else if (v != val[i]) {
+                else if (v != vi) {
                     constant = 0;
                     break;
                 }
@@ -964,26 +986,26 @@ static int __grib_set_double_array(grib_handle* h, const char* name, const doubl
                 !strcmp(packingType, "grid_second_order_SPD3")) {
                 slen = 11; /*length of 'grid_simple' */
                 if (h->context->debug) {
-                    fprintf(stderr, "ECCODES DEBUG __grib_set_double_array: Cannot use second order packing for constant fields. Using simple packing\n");
+                    fprintf(stderr, "ECCODES DEBUG %s: Cannot use second order packing for constant fields. Using simple packing\n", func);
                 }
                 ret = grib_set_string(h, "packingType", "grid_simple", &slen);
                 if (ret != GRIB_SUCCESS) {
                     if (h->context->debug) {
-                        fprintf(stderr, "ECCODES DEBUG __grib_set_double_array: could not switch to simple packing!\n");
+                        fprintf(stderr, "ECCODES DEBUG %s: could not switch to simple packing!\n", func);
                     }
                 }
             }
         }
     }
 
-    return _grib_set_double_array(h, name, val, length, check);
+    return _grib_set_array(h, name, val, length, check);
 }
 
 static int grib_set_force_double_array_(grib_handle* h, const char* name, const double* val, size_t length)
 {
     /* GRIB-285: Same as grib_set_double_array but allows setting of READ-ONLY keys like codedValues */
     /* Use with great caution!! */
-    return __grib_set_double_array(h, name, val, length, /*check=*/0);
+    return __grib_set_array(h, name, val, length, /*check=*/0, "__grib_set_double_array");
 }
 
 // C-API: Ensure all exceptions are converted to error codes
@@ -993,18 +1015,23 @@ int grib_set_force_double_array(grib_handle* h, const char* name, const double* 
     return eccodes::getErrorCode(result);
 }
 
-// C-API: Ensure all exceptions are converted to error codes
-int grib_set_force_float_array(grib_handle* h, const char* name, const float* val, size_t length)
+static int grib_set_force_float_array_(grib_handle* h, const char* name, const float* val, size_t length)
 {
     /* GRIB-285: Same as grib_set_float_array but allows setting of READ-ONLY keys like codedValues */
     /* Use with great caution!! */
-    // return __grib_set_float_array(h, name, val, length, /*check=*/0);
-    return GRIB_NOT_IMPLEMENTED;
+    return __grib_set_array(h, name, val, length, /*check=*/0, "__grib_set_float_array");
+}
+
+// C-API: Ensure all exceptions are converted to error codes
+int grib_set_force_float_array(grib_handle* h, const char* name, const float* val, size_t length)
+{
+    auto result = eccodes::handleExceptions(grib_set_force_float_array_, h, name, val, length);
+    return eccodes::getErrorCode(result);
 }
 
 static int grib_set_double_array_(grib_handle* h, const char* name, const double* val, size_t length)
 {
-    return __grib_set_double_array(h, name, val, length, /*check=*/1);
+    return __grib_set_array(h, name, val, length, /*check=*/1, "__grib_set_double_array");
 }
 
 // C-API: Ensure all exceptions are converted to error codes
@@ -1014,11 +1041,17 @@ int grib_set_double_array(grib_handle* h, const char* name, const double* val, s
     return eccodes::getErrorCode(result);
 }
 
+static int grib_set_float_array_(grib_handle* h, const char* name, const float* val, size_t length)
+{
+    return __grib_set_array(h, name, val, length, /*check=*/1, "__grib_set_float_array");
+}
+
 // C-API: Ensure all exceptions are converted to error codes
+// codes_set_float_array(h, key, v, n) gives the result of codes_set_double_array with (double)v[i]
 int grib_set_float_array(grib_handle* h, const char* name, const float* val, size_t length)
 {
-    // return __grib_set_float_array(h, name, val, length, /*check=*/1);
-    return GRIB_NOT_IMPLEMENTED;
+    auto result = eccodes::handleExceptions(grib_set_float_array_, h, name, val, length);
+    return eccodes::getErrorCode(result);
 }
 
 static int _grib_set_long_array_internal(grib_handle* h, grib_accessor* a, const long* val, size_t buffer_len, size_t* encoded_length, int check)
@@ -1346,7 +1379,7 @@ static int grib_get_double_elements_(const grib_handle* h, const char* name, con
     if (!act)
         return GRIB_NOT_FOUND;
 
-    err = grib_get_size_acc(h, act, &size);
+    err = grib_get_size_acc(act, &size);
 
     if (err != GRIB_SUCCESS) {
         grib_context_log(h->context, GRIB_LOG_ERROR, "%s: Cannot get size of %s", __func__, name);
@@ -1390,7 +1423,7 @@ int grib_get_double_elements(const grib_handle* h, const char* name, const int* 
 }
 
 // C-API: Ensure all exceptions are converted to error codes
-int grib_get_float_elements(const grib_handle* h, const char* name, const int* index_array, long len, float* val_array)
+int grib_get_float_elements(const grib_handle*, const char*, const int*, long, float*)
 {
     return GRIB_NOT_IMPLEMENTED;
 }
@@ -1529,7 +1562,7 @@ int grib_get_native_type(const grib_handle* h, const char* name, int* type)
 // }
 
 template <typename T>
-static int _grib_get_array_internal(const grib_handle* h, grib_accessor* a, T* val, size_t buffer_len, size_t* decoded_length)
+static int _grib_get_array_internal(grib_accessor* a, T* val, size_t buffer_len, size_t* decoded_length)
 {
     static_assert(std::is_floating_point<T>::value, "Requires floating point numbers");
 
@@ -1589,7 +1622,7 @@ static int grib_get_double_array_(const grib_handle* h, const char* name, double
         }
         else {
             *length = 0;
-            return _grib_get_array_internal<double>(h, a, val, len, length);
+            return _grib_get_array_internal<double>(a, val, len, length);
         }
     }
 }
@@ -1615,7 +1648,7 @@ static int grib_get_float_array_(const grib_handle* h, const char* name, float* 
     ECCODES_ASSERT(name[0] != '/');
     ECCODES_ASSERT(name[0] != '#');
     *length = 0;
-    return _grib_get_array_internal<float>(h, a, val, len, length);
+    return _grib_get_array_internal<float>(a, val, len, length);
 }
 
 // C-API: Ensure all exceptions are converted to error codes
@@ -1675,7 +1708,7 @@ int grib_get_string_length(const grib_handle* h, const char* name, size_t* size)
     }
 }
 
-int grib_get_size_acc(const grib_handle* h, grib_accessor* a, size_t* size)
+int grib_get_size_acc(grib_accessor* a, size_t* size)
 {
     long count = 0;
     int err = 0;
@@ -1723,7 +1756,7 @@ static int grib_get_size_(const grib_handle* ch, const char* name, size_t* size)
             return ret;
         }
         else
-            return grib_get_size_acc(h, a, size);
+            return grib_get_size_acc(a, size);
     }
 }
 
@@ -1777,7 +1810,7 @@ int grib_get_offset(const grib_handle* ch, const char* key, size_t* val)
     return eccodes::getErrorCode(result);
 }
 
-static int grib_get_string_array_internal_(const grib_handle* h, grib_accessor* a, char** val, size_t buffer_len, size_t* decoded_length)
+static int grib_get_string_array_internal_(grib_accessor* a, char** val, size_t buffer_len, size_t* decoded_length)
 {
     // Collect the same_ chain into a list to avoid stack overflow from deep recursion
     std::vector<grib_accessor*> chain;
@@ -1819,7 +1852,7 @@ static int grib_get_string_array_(const grib_handle* h, const char* name, char**
         }
         else {
             *length = 0;
-            return grib_get_string_array_internal_(h, a, val, len, length);
+            return grib_get_string_array_internal_(a, val, len, length);
         }
     }
 }
@@ -1831,7 +1864,7 @@ int grib_get_string_array(const grib_handle* h, const char* name, char** val, si
     return eccodes::getErrorCode(result);
 }
 
-static int _grib_get_long_array_internal(const grib_handle* h, grib_accessor* a, long* val, size_t buffer_len, size_t* decoded_length)
+static int _grib_get_long_array_internal(grib_accessor* a, long* val, size_t buffer_len, size_t* decoded_length)
 {
     // Collect the same_ chain into a list to avoid stack overflow from deep recursion
     std::vector<grib_accessor*> chain;
@@ -1884,7 +1917,7 @@ static int grib_get_long_array_(const grib_handle* h, const char* name, long* va
         }
         else {
             *length = 0;
-            return _grib_get_long_array_internal(h, a, val, len, length);
+            return _grib_get_long_array_internal(a, val, len, length);
         }
     }
     return ret;
@@ -2354,7 +2387,7 @@ int codes_copy_key(grib_handle* h1, grib_handle* h2, const char* key, int type)
     }
 }
 
-int codes_compare_key(grib_handle* h1, grib_handle* h2, const char* key, int compare_flags)
+int codes_compare_key(grib_handle* h1, grib_handle* h2, const char* key, int /*compare_flags*/)
 {
     grib_accessor* a1 = grib_find_accessor(h1, key);
     if (!a1) {

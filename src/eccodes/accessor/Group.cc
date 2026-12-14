@@ -92,9 +92,9 @@ int Group::unpack_string(char* val, size_t* len)
     return GRIB_SUCCESS;
 }
 
-int Group::unpack_long(long* v, size_t* len)
+int Group::unpack_long(long* v, size_t* /*len*/)
 {
-    char val[1024] = { 0 };
+    char val[GRIB_STRING_LENGTH] = { 0 };
     size_t l = sizeof(val);
     size_t i = 0;
     char* last = NULL;
@@ -119,9 +119,9 @@ int Group::unpack_long(long* v, size_t* len)
     return GRIB_SUCCESS;
 }
 
-int Group::unpack_double(double* v, size_t* len)
+int Group::unpack_double(double* v, size_t* /*len*/)
 {
-    char val[1024];
+    char val[GRIB_STRING_LENGTH];
     size_t l = sizeof(val);
     char* last = NULL;
     unpack_string(val, &l);
@@ -135,7 +135,7 @@ int Group::unpack_double(double* v, size_t* len)
     return GRIB_NOT_IMPLEMENTED;
 }
 
-int Group::compare(grib_accessor* b)
+int Group::compare(grib_accessor* /*b*/)
 {
     grib_context_log(context_, GRIB_LOG_ERROR, "%s:%s not implemented", __func__, name_);
     return GRIB_NOT_IMPLEMENTED;

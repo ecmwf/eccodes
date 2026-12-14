@@ -24,8 +24,8 @@ int Regular::init(grib_handle* h, grib_arguments* args)
     if ((ret = Gen::init(h, args) != GRIB_SUCCESS))
         return ret;
 
-    Ni_ = args->get_name(h, cargs_++);
-    Nj_ = args->get_name(h, cargs_++);
+    Ni_ = args->get_name(cargs_++);
+    Nj_ = args->get_name(cargs_++);
     i_ = (size_t*)grib_context_malloc(h->context, 2 * sizeof(size_t));
     j_ = (size_t*)grib_context_malloc(h->context, 2 * sizeof(size_t));
     return ret;
@@ -46,7 +46,7 @@ static bool is_rotated_grid(grib_handle* h)
 int Regular::find(grib_handle* h,
                   double inlat, double inlon, unsigned long flags,
                   double* outlats, double* outlons,
-                  double* values, double* distances, int* indexes, size_t* len)
+                  double* values, double* distances, int* indexes, size_t* /*len*/)
 {
     int ret = 0, kk = 0, ii = 0, jj = 0;
     size_t nvalues = 0;
@@ -108,7 +108,7 @@ int Regular::find(grib_handle* h,
             if (ret)
                 return ret;
             /* Rotate the inlat, inlon */
-            rotate(inlat, inlon, angleOfRotation, southPoleLat, southPoleLon, &new_lat, &new_lon);
+            rotate(inlat, inlon, southPoleLat, southPoleLon, &new_lat, &new_lon);
             inlat = new_lat;
             inlon = new_lon;
             /*if(h->context->debug) printf("nearest find: rotated grid: new point=(%g,%g)\n",new_lat,new_lon);*/
@@ -168,15 +168,16 @@ int Regular::find(grib_handle* h,
                 return GRIB_OUT_OF_AREA;
         }
 
+        /* the longitude modulo 360 from the first longitude, as the iterator's longitudes may be of any 360 degree
+           range (e.g. [348, 376] or [180.05, 539.95]) */
         if (lons_[lons_count_ - 1] > lons_[0]) {
             if (inlon < lons_[0] || inlon > lons_[lons_count_ - 1]) {
-                /* try to scale*/
-                if (inlon > 0)
-                    inlon -= 360;
-                else
+                while (inlon < lons_[0])
                     inlon += 360;
+                while (inlon >= lons_[0] + 360)
+                    inlon -= 360;
 
-                if (inlon < lons_[0] || inlon > lons_[lons_count_ - 1]) {
+                if (inlon > lons_[lons_count_ - 1]) {
                     if (lons_[0] + 360 - lons_[lons_count_ - 1] <=
                         lons_[1] - lons_[0]) {
                         /*it's a global field in longitude*/
@@ -191,20 +192,22 @@ int Regular::find(grib_handle* h,
         }
         else {
             if (inlon > lons_[0] || inlon < lons_[lons_count_ - 1]) {
-                /* try to scale*/
-                if (inlon > 0)
+                while (inlon > lons_[0])
                     inlon -= 360;
-                else
+                while (inlon <= lons_[0] - 360)
                     inlon += 360;
-                if (lons_[0] - lons_[lons_count_ - 1] - 360 <=
-                    lons_[0] - lons_[1]) {
-                    /*it's a global field in longitude*/
-                    i_[0] = 0;
-                    i_[1] = lons_count_ - 1;
-                    nearest_lons_found = 1;
+
+                if (inlon < lons_[lons_count_ - 1]) {
+                    if (lons_[0] - lons_[lons_count_ - 1] - 360 <=
+                        lons_[0] - lons_[1]) {
+                        /*it's a global field in longitude*/
+                        i_[0] = 0;
+                        i_[1] = lons_count_ - 1;
+                        nearest_lons_found = 1;
+                    }
+                    else
+                        return GRIB_OUT_OF_AREA;
                 }
-                else if (inlon > lons_[0] || inlon < lons_[lons_count_ - 1])
-                    return GRIB_OUT_OF_AREA;
             }
         }
 

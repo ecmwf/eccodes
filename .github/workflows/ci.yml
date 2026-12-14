@@ -10,10 +10,12 @@ on:
     paths-ignore:
       - "deprecated/**"
   workflow_dispatch:
+  schedule:
+    - cron: "37 0 * * *"
   workflow_call:
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: true
 
 env:
@@ -31,7 +33,7 @@ permissions:
 jobs:
   ci-approval:
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
-    runs-on: ubuntu-slim
+    runs-on: ubuntu-latest
     permissions:
       pull-requests: write
     steps:
@@ -39,7 +41,7 @@ jobs:
 
   pre-commit:
     needs: ci-approval
-    runs-on: ubuntu-slim
+    runs-on: ubuntu-latest
     env:
       FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: 'true'
     steps:
@@ -49,39 +51,133 @@ jobs:
       - uses: ecmwf/ci-infrastructure/actions/pre-commit@main
 
   resolve:
-    needs: [ci-approval, pre-commit]
-    runs-on: arc-runner-normal
-    container:
-      image: eccr.ecmwf.int/public-ci-images/ubuntu24.04-base:latest
+    name: resolve + wait-build
+    needs: ci-approval
+    runs-on: ubuntu-latest
     outputs:
       build-matrix: ${{ steps.r.outputs.matrix-build }}
       build-hpc-matrix: ${{ steps.r.outputs.matrix-build-hpc }}
       rust-matrix: ${{ toJSON(fromJSON(steps.r.outputs.json).rust) }}
       # resolve-deps declares matrix-<kind> outputs only for some kinds; json holds them all.
       fortran-matrix: ${{ toJSON(fromJSON(steps.r.outputs.json).fortran) }}
-      fortran-hpc-matrix: ${{ toJSON(fromJSON(steps.r.outputs.json)['fortran-hpc']) }}
+      # fortran-hpc-matrix: ${{ toJSON(fromJSON(steps.r.outputs.json)['fortran-hpc']) }}
+      lint-matrix: ${{ toJSON(fromJSON(steps.r.outputs.json).lint) }}
     steps:
-      - name: Announce image
-        uses: ecmwf/ci-infrastructure/actions/announce-image@main
       - id: mint
-        uses: actions/create-github-app-token@v3
+        uses: ecmwf/ci-infrastructure/actions/mint-token@main
         with:
-          client-id: ${{ secrets.CI_PERMISSIONS_APP_CLIENT_ID }}
-          private-key: ${{ secrets.CI_PERMISSIONS_APP_PRIVATE_KEY }}
-          owner: ${{ github.repository_owner }}
+          client-id: ${{ vars.CI_READER_APP_CLIENT_ID }}
+          private-key: ${{ secrets.CI_READER_APP_PRIVATE_KEY }}
+          repositories: ecbuild,eccodes,eckit,stack-dependencies
+          permissions: contents:read actions:read
       - uses: ecmwf/ci-infrastructure/actions/checkout-under-test@main
         with:
           allow-unsafe-pr-checkout: ${{ github.event_name == 'pull_request_target' }}
       - id: r
         uses: ecmwf/ci-infrastructure/actions/resolve-deps@main
         with:
-          matrix: build,build-hpc,fortran,fortran-hpc,rust
+          matrix: build,build-hpc,fortran,rust,lint
           token: ${{ steps.mint.outputs.token }}
-          client-id: ${{ secrets.CI_PERMISSIONS_APP_CLIENT_ID }}
-          app-private-key: ${{ secrets.CI_PERMISSIONS_APP_PRIVATE_KEY }}
+      - uses: ecmwf/ci-infrastructure/actions/wait-for-deps@main
+        with:
+          matrix: ${{ steps.r.outputs.matrix-build }}
+          token: ${{ steps.mint.outputs.token }}
+
+  hpc-gate:
+    needs: ci-approval
+    runs-on: ubuntu-latest
+    permissions:
+      pull-requests: read
+      statuses: write
+    outputs:
+      run: ${{ steps.gate.outputs.run }}
+    steps:
+      - id: gate
+        uses: ecmwf/ci-infrastructure/actions/hpc-gate@main
+        with:
+          enabled: ${{ vars.HPC_CI_ENABLED }}
+
+  download-test-data:
+    needs: ci-approval
+    runs-on: ubuntu-latest
+    outputs:
+      key: ${{ steps.key.outputs.key }}
+    steps:
+      - uses: ecmwf/ci-infrastructure/actions/checkout-under-test@main
+        with:
+          allow-unsafe-pr-checkout: ${{ github.event_name == 'pull_request_target' }}
+      - id: key
+        run: echo "key=eccodes-test-data-${{ hashFiles('data/**/*_files.txt', 'data/**/CMakeLists.txt') }}" >> "$GITHUB_OUTPUT"
+      - id: restore
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: .ci-test-data
+          key: ${{ steps.key.outputs.key }}
+          lookup-only: true
+      # A failed download only means the legs fetch the data themselves.
+      - id: download
+        if: steps.restore.outputs.cache-hit != 'true'
+        continue-on-error: true
+        run: .ci/download-test-data.sh .ci-test-data
+      # Not from a fork's code: the cache is shared with the base branch.
+      - if: steps.download.outcome == 'success' && github.event_name != 'pull_request_target'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: .ci-test-data
+          key: ${{ steps.key.outputs.key }}
+
+  wait-build-hpc:
+    needs: [ci-approval, resolve, hpc-gate]
+    if: needs.hpc-gate.outputs.run == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - id: mint
+        uses: ecmwf/ci-infrastructure/actions/mint-token@main
+        with:
+          client-id: ${{ vars.CI_READER_APP_CLIENT_ID }}
+          private-key: ${{ secrets.CI_READER_APP_PRIVATE_KEY }}
+          repositories: ecbuild,eccodes,eckit,stack-dependencies
+          permissions: contents:read actions:read
+      - uses: ecmwf/ci-infrastructure/actions/wait-for-deps@main
+        with:
+          matrix: ${{ needs.resolve.outputs.build-hpc-matrix }}
+          token: ${{ steps.mint.outputs.token }}
+
+  wait-fortran:
+    needs: [ci-approval, resolve]
+    runs-on: ubuntu-latest
+    steps:
+      - id: mint
+        uses: ecmwf/ci-infrastructure/actions/mint-token@main
+        with:
+          client-id: ${{ vars.CI_READER_APP_CLIENT_ID }}
+          private-key: ${{ secrets.CI_READER_APP_PRIVATE_KEY }}
+          repositories: ecbuild,eccodes,eckit,stack-dependencies
+          permissions: contents:read actions:read
+      - uses: ecmwf/ci-infrastructure/actions/wait-for-deps@main
+        with:
+          matrix: ${{ needs.resolve.outputs.fortran-matrix }}
+          token: ${{ steps.mint.outputs.token }}
+
+  # wait-fortran-hpc:
+  #   needs: [ci-approval, resolve, hpc-gate]
+  #   if: needs.hpc-gate.outputs.run == 'true'
+  #   runs-on: ubuntu-latest
+  #   steps:
+  #     - id: mint
+  #       uses: ecmwf/ci-infrastructure/actions/mint-token@main
+  #       with:
+  #         client-id: ${{ vars.CI_READER_APP_CLIENT_ID }}
+  #         private-key: ${{ secrets.CI_READER_APP_PRIVATE_KEY }}
+  #         repositories: ecbuild,eccodes,eckit,stack-dependencies
+  #         permissions: contents:read actions:read
+  #     - uses: ecmwf/ci-infrastructure/actions/wait-for-deps@main
+  #       with:
+  #         matrix: ${{ needs.resolve.outputs.fortran-hpc-matrix }}
+  #         token: ${{ steps.mint.outputs.token }}
 
   build:
-    needs: [ci-approval, resolve]
+    needs: [ci-approval, pre-commit, resolve, download-test-data]
     name: build+test (${{ matrix._resolved['job-name'] }})
     runs-on: ${{ matrix['runs-on'] }}
     container:
@@ -93,14 +189,22 @@ jobs:
       - name: Announce image
         uses: ecmwf/ci-infrastructure/actions/announce-image@main
       - id: mint
-        uses: actions/create-github-app-token@v3
+        uses: ecmwf/ci-infrastructure/actions/mint-token@main
         with:
-          client-id: ${{ secrets.CI_PERMISSIONS_APP_CLIENT_ID }}
-          private-key: ${{ secrets.CI_PERMISSIONS_APP_PRIVATE_KEY }}
-          owner: ${{ github.repository_owner }}
+          client-id: ${{ vars.CI_READER_APP_CLIENT_ID }}
+          private-key: ${{ secrets.CI_READER_APP_PRIVATE_KEY }}
+          repositories: ecbuild,eccodes,eckit,stack-dependencies
+          permissions: contents:read actions:read
       - uses: ecmwf/ci-infrastructure/actions/checkout-under-test@main
         with:
           allow-unsafe-pr-checkout: ${{ github.event_name == 'pull_request_target' }}
+
+      - name: Restore test data
+        if: needs.download-test-data.outputs.key != ''
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: .ci-test-data
+          key: ${{ needs.download-test-data.outputs.key }}
 
       - name: Fetch resolved deps
         id: deps
@@ -143,11 +247,12 @@ jobs:
       - name: Announce image
         uses: ecmwf/ci-infrastructure/actions/announce-image@main
       - id: mint
-        uses: actions/create-github-app-token@v3
+        uses: ecmwf/ci-infrastructure/actions/mint-token@main
         with:
-          client-id: ${{ secrets.CI_PERMISSIONS_APP_CLIENT_ID }}
-          private-key: ${{ secrets.CI_PERMISSIONS_APP_PRIVATE_KEY }}
-          owner: ${{ github.repository_owner }}
+          client-id: ${{ vars.CI_READER_APP_CLIENT_ID }}
+          private-key: ${{ secrets.CI_READER_APP_PRIVATE_KEY }}
+          repositories: ecbuild,eccodes,eckit,stack-dependencies
+          permissions: contents:read actions:read
       - uses: ecmwf/ci-infrastructure/actions/checkout-under-test@main
         with:
           allow-unsafe-pr-checkout: ${{ github.event_name == 'pull_request_target' }}
@@ -175,7 +280,7 @@ jobs:
           resolved: ${{ toJSON(matrix._resolved) }}
 
   fortran:
-    needs: [ci-approval, resolve]
+    needs: [ci-approval, pre-commit, resolve, wait-fortran, download-test-data]
     name: fortran (${{ matrix._resolved['job-name'] }})
     runs-on: ${{ matrix['runs-on'] }}
     container:
@@ -187,14 +292,22 @@ jobs:
       - name: Announce image
         uses: ecmwf/ci-infrastructure/actions/announce-image@main
       - id: mint
-        uses: actions/create-github-app-token@v3
+        uses: ecmwf/ci-infrastructure/actions/mint-token@main
         with:
-          client-id: ${{ secrets.CI_PERMISSIONS_APP_CLIENT_ID }}
-          private-key: ${{ secrets.CI_PERMISSIONS_APP_PRIVATE_KEY }}
-          owner: ${{ github.repository_owner }}
+          client-id: ${{ vars.CI_READER_APP_CLIENT_ID }}
+          private-key: ${{ secrets.CI_READER_APP_PRIVATE_KEY }}
+          repositories: ecbuild,eccodes,eckit,stack-dependencies
+          permissions: contents:read actions:read
       - uses: ecmwf/ci-infrastructure/actions/checkout-under-test@main
         with:
           allow-unsafe-pr-checkout: ${{ github.event_name == 'pull_request_target' }}
+
+      - name: Restore test data
+        if: needs.download-test-data.outputs.key != ''
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: .ci-test-data
+          key: ${{ needs.download-test-data.outputs.key }}
 
       - name: Fetch resolved deps
         id: deps
@@ -224,15 +337,83 @@ jobs:
         with:
           resolved: ${{ toJSON(matrix._resolved) }}
 
-  build-hpc:
+  # Strict warnings, clang-tidy and cppcheck; see [matrix.lint] in .ci/manifest.toml.
+  lint:
     needs: [ci-approval, resolve]
+    name: lint (${{ matrix._resolved['job-name'] }})
+    runs-on: ${{ matrix['runs-on'] }}
+    container:
+      image: ${{ matrix.container || '' }}
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.resolve.outputs.lint-matrix) }}
+    steps:
+      - name: Announce image
+        uses: ecmwf/ci-infrastructure/actions/announce-image@main
+      - id: mint
+        uses: ecmwf/ci-infrastructure/actions/mint-token@main
+        with:
+          client-id: ${{ vars.CI_READER_APP_CLIENT_ID }}
+          private-key: ${{ secrets.CI_READER_APP_PRIVATE_KEY }}
+          repositories: ecbuild,eccodes,eckit,stack-dependencies
+          permissions: contents:read actions:read
+      - uses: ecmwf/ci-infrastructure/actions/checkout-under-test@main
+        with:
+          allow-unsafe-pr-checkout: ${{ github.event_name == 'pull_request_target' }}
+
+      - name: Fetch resolved deps
+        id: deps
+        uses: ecmwf/ci-infrastructure/actions/fetch-deps@main
+        with:
+          deps-json: ${{ toJSON(matrix._resolved.deps) }}
+          token: ${{ steps.mint.outputs.token }}
+
+      # Until the tools are in an image.
+      - name: Install ${{ matrix.apt-packages }}
+        if: matrix.apt-packages
+        env:
+          PACKAGES: ${{ matrix.apt-packages }}
+        run: |
+          sudo=$([ "$(id -u)" -eq 0 ] || echo sudo)
+          $sudo apt-get update
+          # shellcheck disable=SC2086
+          $sudo apt-get install -y --no-install-recommends $PACKAGES
+
+      - name: Run ${{ matrix.options }}
+        id: build
+        uses: ecmwf/ci-infrastructure/actions/run-job-script@main
+        with:
+          job-script: ${{ matrix.job-script }}
+          matrix-leg: ${{ toJSON(matrix) }}
+          package: eccodes-analysis
+          cmake-prefix-path: ${{ steps.deps.outputs.cmake-prefix-path }}
+
+      - name: Upload reports
+        if: always() && steps.build.outputs.build-dir
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
+        with:
+          name: lint-${{ matrix.options }}-${{ matrix['cxx-compiler'] }}
+          path: |
+            ${{ steps.build.outputs.build-dir }}/build.log
+            ${{ steps.build.outputs.build-dir }}/clang-tidy.log
+            ${{ steps.build.outputs.build-dir }}/cppcheck.txt
+          if-no-files-found: ignore
+
+      - name: Print dependency table
+        if: always()
+        uses: ecmwf/ci-infrastructure/actions/print-dep-table@main
+        with:
+          resolved: ${{ toJSON(matrix._resolved) }}
+
+  build-hpc:
+    needs: [ci-approval, pre-commit, resolve, wait-build-hpc]
     name: build-hpc (${{ matrix._resolved['job-name'] }})
     runs-on: ${{ matrix['runs-on'] }}
     container:
       image: ${{ matrix.container }}
       credentials:
-        username: ${{ secrets.ECCR_PULL_ROBOT_NAME }}
-        password: ${{ secrets.ECCR_PULL_ROBOT_TOKEN }}
+        username: ${{ secrets.ECCR_PULL_ATOS_CITESTER_NAME }}
+        password: ${{ secrets.ECCR_PULL_ATOS_CITESTER_TOKEN }}
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.resolve.outputs.build-hpc-matrix) }}
@@ -240,11 +421,12 @@ jobs:
       - name: Announce image
         uses: ecmwf/ci-infrastructure/actions/announce-image@main
       - id: mint
-        uses: actions/create-github-app-token@v3
+        uses: ecmwf/ci-infrastructure/actions/mint-token@main
         with:
-          client-id: ${{ secrets.CI_PERMISSIONS_APP_CLIENT_ID }}
-          private-key: ${{ secrets.CI_PERMISSIONS_APP_PRIVATE_KEY }}
-          owner: ${{ github.repository_owner }}
+          client-id: ${{ vars.CI_READER_APP_CLIENT_ID }}
+          private-key: ${{ secrets.CI_READER_APP_PRIVATE_KEY }}
+          repositories: ecbuild,eccodes,eckit,stack-dependencies
+          permissions: contents:read actions:read
       - uses: ecmwf/ci-infrastructure/actions/checkout-under-test@main
         with:
           allow-unsafe-pr-checkout: ${{ github.event_name == 'pull_request_target' }}
@@ -271,7 +453,6 @@ jobs:
           cmake-prefix-path: ${{ steps.deps.outputs.cmake-prefix-path }}
           work-dir: ${{ vars.HPC_CI_WORK_DIR }}
           remote-work-dir: ${{ vars.HPC_CI_REMOTE_WORK_DIR }}
-          troika-user: ${{ secrets.HPC_CI_SSH_USER }}
 
       - name: Print dependency table
         if: always()
@@ -280,67 +461,81 @@ jobs:
           resolved: ${{ toJSON(matrix._resolved) }}
           own-source: ${{ steps.build.outputs.cache-hit == 'true' && 'artifact' || 'built' }}
 
-  fortran-hpc:
-    needs: [ci-approval, resolve]
-    name: fortran-hpc (${{ matrix._resolved['job-name'] }})
-    runs-on: ${{ matrix['runs-on'] }}
-    container:
-      image: ${{ matrix.container }}
-      credentials:
-        username: ${{ secrets.ECCR_PULL_ROBOT_NAME }}
-        password: ${{ secrets.ECCR_PULL_ROBOT_TOKEN }}
-    strategy:
-      fail-fast: false
-      matrix: ${{ fromJSON(needs.resolve.outputs.fortran-hpc-matrix) }}
+  # fortran-hpc:
+  #   needs: [ci-approval, pre-commit, resolve, wait-fortran-hpc]
+  #   name: fortran-hpc (${{ matrix._resolved['job-name'] }})
+  #   runs-on: ${{ matrix['runs-on'] }}
+  #   container:
+  #     image: ${{ matrix.container }}
+  #     credentials:
+  #       username: ${{ secrets.ECCR_PULL_ROBOT_NAME }}
+  #       password: ${{ secrets.ECCR_PULL_ROBOT_TOKEN }}
+  #   strategy:
+  #     fail-fast: false
+  #     matrix: ${{ fromJSON(needs.resolve.outputs.fortran-hpc-matrix) }}
+  #   steps:
+  #     - name: Announce image
+  #       uses: ecmwf/ci-infrastructure/actions/announce-image@main
+  #     - id: mint
+  #       uses: ecmwf/ci-infrastructure/actions/mint-token@main
+  #       with:
+  #         client-id: ${{ vars.CI_READER_APP_CLIENT_ID }}
+  #         private-key: ${{ secrets.CI_READER_APP_PRIVATE_KEY }}
+  #         repositories: ecbuild,eccodes,eckit,stack-dependencies
+  #         permissions: contents:read actions:read
+  #     - uses: ecmwf/ci-infrastructure/actions/checkout-under-test@main
+  #       with:
+  #         allow-unsafe-pr-checkout: ${{ github.event_name == 'pull_request_target' }}
+  #
+  #     - name: Fetch resolved deps
+  #       id: deps
+  #       uses: ecmwf/ci-infrastructure/actions/fetch-deps@main
+  #       with:
+  #         deps-json: ${{ toJSON(matrix._resolved.deps) }}
+  #         token: ${{ steps.mint.outputs.token }}
+  #         # Stage the dep prefixes for shipment without installing anything
+  #         # here: they are consumed on the compute node, not in this container.
+  #         stage-only: 'true'
+  #
+  #     - name: Build eccodes-fortran on HPC
+  #       id: build
+  #       uses: ecmwf/ci-infrastructure/actions/build-on-hpc@main
+  #       with:
+  #         site: ${{ matrix.site }}
+  #         job-script: ${{ matrix.job-script }}
+  #         # The render context for the .j2 recipe: the toolchain this leg declares.
+  #         matrix-leg: ${{ toJSON(matrix) }}
+  #         artifact-name: ${{ matrix._resolved.own-artifact-name }}
+  #         cmake-prefix-path: ${{ steps.deps.outputs.cmake-prefix-path }}
+  #         work-dir: ${{ vars.HPC_CI_WORK_DIR }}
+  #         remote-work-dir: ${{ vars.HPC_CI_REMOTE_WORK_DIR }}
+  #         troika-user: ${{ secrets.HPC_CI_SSH_USER }}
+  #
+  #     - name: Print dependency table
+  #       if: always()
+  #       uses: ecmwf/ci-infrastructure/actions/print-dep-table@main
+  #       with:
+  #         resolved: ${{ toJSON(matrix._resolved) }}
+  #         own-source: ${{ steps.build.outputs.cache-hit == 'true' && 'artifact' || 'built' }}
+
+  collect-result-hpc:
+    name: collect HPC results
+    if: always() && needs.hpc-gate.outputs.run == 'true'
+    needs: [ci-approval, hpc-gate, wait-build-hpc, build-hpc]
+    runs-on: ubuntu-latest
+    permissions:
+      statuses: write
     steps:
-      - name: Announce image
-        uses: ecmwf/ci-infrastructure/actions/announce-image@main
-      - id: mint
-        uses: actions/create-github-app-token@v3
+      - uses: ecmwf/ci-infrastructure/actions/ci-result@main
         with:
-          client-id: ${{ secrets.CI_PERMISSIONS_APP_CLIENT_ID }}
-          private-key: ${{ secrets.CI_PERMISSIONS_APP_PRIVATE_KEY }}
-          owner: ${{ github.repository_owner }}
-      - uses: ecmwf/ci-infrastructure/actions/checkout-under-test@main
-        with:
-          allow-unsafe-pr-checkout: ${{ github.event_name == 'pull_request_target' }}
-
-      - name: Fetch resolved deps
-        id: deps
-        uses: ecmwf/ci-infrastructure/actions/fetch-deps@main
-        with:
-          deps-json: ${{ toJSON(matrix._resolved.deps) }}
-          token: ${{ steps.mint.outputs.token }}
-          # Stage the dep prefixes for shipment without installing anything
-          # here: they are consumed on the compute node, not in this container.
-          stage-only: 'true'
-
-      - name: Build eccodes-fortran on HPC
-        id: build
-        uses: ecmwf/ci-infrastructure/actions/build-on-hpc@main
-        with:
-          site: ${{ matrix.site }}
-          job-script: ${{ matrix.job-script }}
-          # The render context for the .j2 recipe: the toolchain this leg declares.
-          matrix-leg: ${{ toJSON(matrix) }}
-          artifact-name: ${{ matrix._resolved.own-artifact-name }}
-          cmake-prefix-path: ${{ steps.deps.outputs.cmake-prefix-path }}
-          work-dir: ${{ vars.HPC_CI_WORK_DIR }}
-          remote-work-dir: ${{ vars.HPC_CI_REMOTE_WORK_DIR }}
-          troika-user: ${{ secrets.HPC_CI_SSH_USER }}
-
-      - name: Print dependency table
-        if: always()
-        uses: ecmwf/ci-infrastructure/actions/print-dep-table@main
-        with:
-          resolved: ${{ toJSON(matrix._resolved) }}
-          own-source: ${{ steps.build.outputs.cache-hit == 'true' && 'artifact' || 'built' }}
+          needs: ${{ toJSON(needs) }}
+          context: ci-result/hpc-atos
 
   ci-result:
     name: collect results
     if: always()
-    needs: [ci-approval, pre-commit, resolve, build, rust, fortran, build-hpc, fortran-hpc]
-    runs-on: ubuntu-slim
+    needs: [ci-approval, pre-commit, resolve, build, rust, wait-fortran, fortran, lint]
+    runs-on: ubuntu-latest
     permissions:
       statuses: write
     steps:

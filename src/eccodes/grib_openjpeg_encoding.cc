@@ -31,7 +31,7 @@ static void openjpeg_error(const char* msg, void* client_data)
     grib_context_log((grib_context*)client_data, GRIB_LOG_ERROR, "openjpeg: %s", msg);
 }
 
-static void openjpeg_info(const char* msg, void* client_data)
+static void openjpeg_info(const char* /*msg*/, void* /*client_data*/)
 {
     /* grib_context_log((grib_context*)client_data,GRIB_LOG_INFO,"openjpeg: %s",msg); */
 }
@@ -201,7 +201,7 @@ int grib_openjpeg_decode(grib_context* c, unsigned char* buf, const size_t* bufl
     ECCODES_ASSERT(image->comps[0].prec < sizeof(mask) * 8 - 1);
 
     data = image->comps[0].data;
-    mask = (1 << image->comps[0].prec) - 1;
+    mask = (1UL << image->comps[0].prec) - 1;
 
     count = image->comps[0].w * image->comps[0].h;
 
@@ -523,7 +523,7 @@ int grib_openjpeg_decode(grib_context* c, unsigned char* buf, const size_t* bufl
     ECCODES_ASSERT(image->comps[0].prec < sizeof(mask) * 8 - 1);
 
     data = image->comps[0].data;
-    mask = (1 << image->comps[0].prec) - 1;
+    mask = (1UL << image->comps[0].prec) - 1;
 
     count = image->comps[0].w * image->comps[0].h;
 
@@ -551,13 +551,13 @@ cleanup:
 
 #else /* No OpenJPEG */
 
-int grib_openjpeg_decode(grib_context* c, unsigned char* buf, const size_t* buflen, double* val, const size_t* n_vals)
+int grib_openjpeg_decode(grib_context* c, unsigned char* /*buf*/, const size_t* /*buflen*/, double* /*val*/, const size_t* /*n_vals*/)
 {
     grib_context_log(c, GRIB_LOG_ERROR, "grib_openjpeg_decode: OpenJPEG JPEG support not enabled.");
     return GRIB_FUNCTIONALITY_NOT_ENABLED;
 }
 
-int grib_openjpeg_encode(grib_context* c, j2k_encode_helper* helper)
+int grib_openjpeg_encode(grib_context* c, j2k_encode_helper* /*helper*/)
 {
     grib_context_log(c, GRIB_LOG_ERROR, "grib_openjpeg_encode: OpenJPEG JPEG support not enabled.");
     return GRIB_FUNCTIONALITY_NOT_ENABLED;

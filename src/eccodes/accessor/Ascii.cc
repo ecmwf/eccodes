@@ -81,7 +81,7 @@ int Ascii::pack_string(const char* val, size_t* len)
             hand->buffer->data[offset_ + i] = 0;
     }
 
-    // TODO(masn): Make this an error.
+    // TODO(maee): Make this an error.
     // But we have to allow this case unfortunately as returning an error breaks
     // clients e.g. grib1 local def 40 has marsDomain of 2 bytes but local def 21
     // has the same key with 1 byte! Legacy stuff that cannot be changed easily.
@@ -104,21 +104,21 @@ int Ascii::pack_string(const char* val, size_t* len)
     return GRIB_SUCCESS;
 }
 
-int Ascii::pack_long(const long* v, size_t* len)
+int Ascii::pack_long(const long* /*v*/, size_t* /*len*/)
 {
     grib_context_log(this->context_, GRIB_LOG_ERROR, "Should not pack %s as long (It's a string)", name_);
     return GRIB_NOT_IMPLEMENTED;
 }
 
-int Ascii::pack_double(const double* v, size_t* len)
+int Ascii::pack_double(const double* /*v*/, size_t* /*len*/)
 {
     grib_context_log(this->context_, GRIB_LOG_ERROR, "Should not pack %s as double (It's a string)", name_);
     return GRIB_NOT_IMPLEMENTED;
 }
 
-int Ascii::unpack_long(long* v, size_t* len)
+int Ascii::unpack_long(long* v, size_t* /*len*/)
 {
-    char val[1024] = { 0 };
+    char val[GRIB_STRING_LENGTH] = { 0 };
     size_t l = sizeof(val);
     size_t i = 0;
     char* last = NULL;
@@ -143,9 +143,9 @@ int Ascii::unpack_long(long* v, size_t* len)
     return GRIB_SUCCESS;
 }
 
-int Ascii::unpack_double(double* v, size_t* len)
+int Ascii::unpack_double(double* v, size_t* /*len*/)
 {
-    char val[1024] = { 0 };
+    char val[GRIB_STRING_LENGTH] = { 0 };
     size_t l = sizeof(val);
     char* last = NULL;
 

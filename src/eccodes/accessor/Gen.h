@@ -72,6 +72,11 @@ public:
     grib_accessor* make_clone(grib_section*, int*) override;
     grib_accessor* next_accessor() override;  // TODO: Implement
 
+protected:
+    // Packs the floats as the converted doubles (pack_double with (double)v[i]): the default
+    // pack_float, also for subclasses that must not use the float packing of a base class
+    int pack_float_as_double(const float* v, size_t* len);
+
 private:
     enum
     {
@@ -87,7 +92,7 @@ private:
     std::bitset<8> is_overridden_ = 0b11111111;
 
     template <typename T>
-    int unpack_helper(grib_accessor* a, T* v, size_t* len);
+    int unpack_helper(grib_accessor* a, T* v);
 
 public:
     static constexpr AccessorType accessor_type_{ "gen" };
@@ -95,7 +100,7 @@ public:
 
 
 template <typename T>
-int Gen::unpack_helper(grib_accessor* a, T* v, size_t* len)
+int Gen::unpack_helper(grib_accessor* a, T* v)
 {
     static_assert(std::is_floating_point<T>::value, "Requires floating point numbers");
     int type = GRIB_TYPE_UNDEFINED;
@@ -120,7 +125,7 @@ int Gen::unpack_helper(grib_accessor* a, T* v, size_t* len)
     }
 
     if (is_overridden_[UNPACK_STRING]) {
-        char val[1024];
+        char val[GRIB_STRING_LENGTH];
         size_t l = sizeof(val);
         char* last = NULL;
         a->unpack_string(val, &l);

@@ -159,8 +159,8 @@ void Codetable::init(const long len, grib_arguments* params)
     if (tablename_ == NULL) {
         grib_context_log(context_, GRIB_LOG_FATAL, "%s: codetable table is invalid", name_);
     }
-    masterDir_ = params->get_name(hand, n++); /* can be NULL */
-    localDir_ = params->get_name(hand, n++);  /* can be NULL */
+    masterDir_ = params->get_name(n++); /* can be NULL */
+    localDir_ = params->get_name(n++);  /* can be NULL */
 
     /*if (flags_ & GRIB_ACCESSOR_FLAG_STRING_TYPE)
     printf("-------- %s type string (%ld)\n",a->name,flags_ );*/
@@ -183,8 +183,8 @@ void Codetable::init(const long len, grib_arguments* params)
             long l;
             int ret = 0;
             double d;
-            char tmp[1024];
-            grib_expression* expression = act->default_value_->get_expression(hand, 0);
+            char tmp[GRIB_STRING_LENGTH];
+            grib_expression* expression = act->default_value_->get_expression(0);
             int type = expression->native_type(hand);
             switch (type) {
                 case GRIB_TYPE_DOUBLE:
@@ -262,14 +262,14 @@ grib_codetable* Codetable::load_table()
     char recomposed[1024] = { 0 };
     char localRecomposed[1024] = { 0 };
     const char* localFilename = 0;
-    char masterDir[1024] = { 0 };
-    char localDir[1024] = { 0 };
-    size_t len = 1024;
+    char masterDir[GRIB_STRING_LENGTH] = { 0 };
+    char localDir[GRIB_STRING_LENGTH] = { 0 };
+    size_t len = GRIB_STRING_LENGTH;
 
     if (masterDir_ != NULL)
         grib_get_string(h, masterDir_, masterDir, &len);
 
-    len = 1024;
+    len = GRIB_STRING_LENGTH;
     if (localDir_ != NULL)
         grib_get_string(h, localDir_, localDir, &len);
 
@@ -653,8 +653,8 @@ int Codetable::pack_string(const char* buffer, size_t* len)
             long l = 0;
             int ret = 0;
             double d = 0;
-            char tmp[1024] = { 0 };
-            grib_expression* expression = act->default_value_->get_expression(get_enclosing_handle(), 0);
+            char tmp[GRIB_STRING_LENGTH] = { 0 };
+            grib_expression* expression = act->default_value_->get_expression(0);
             int type = expression->native_type(get_enclosing_handle());
             switch (type) {
                 case GRIB_TYPE_DOUBLE:
@@ -712,7 +712,7 @@ int Codetable::pack_expression(grib_expression* e)
         ret = pack_long(&lval, &len);
     }
     else {
-        char tmp[1024];
+        char tmp[GRIB_STRING_LENGTH];
         len = sizeof(tmp);
         cval = e->evaluate_string(hand, tmp, &len, &ret);
         if (ret != GRIB_SUCCESS) {

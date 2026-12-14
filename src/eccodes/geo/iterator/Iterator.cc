@@ -17,6 +17,8 @@
 #include "eccodes/geo/eckit.h"
 
 #if defined(HAVE_ECKIT_GEO)
+    #include <memory>
+
     #include "eckit/geo/Exceptions.h"
 
     #include "geo/GeoIterator.h"
@@ -35,7 +37,7 @@
 namespace eccodes::geo_iterator
 {
 
-int Iterator::init(grib_handle* h, grib_arguments* args)
+int Iterator::init(grib_handle* h, grib_arguments* /*args*/)
 {
     h_ = h;
     return GRIB_SUCCESS;
@@ -132,13 +134,6 @@ int grib_iterator_previous(grib_iterator* i, double* lat, double* lon, double* v
     return eccodes::getErrorCode(result);
 }
 
-int grib_iterator_destroy(grib_context* c, grib_iterator* i)
-{
-    int ret = i->iterator->destroy();
-    delete i;
-    return ret;
-}
-
 #if defined(HAVE_GEOGRAPHY)
 static grib_iterator* grib_iterator_new_(const grib_handle* ch, unsigned long flags, int* error)
 {
@@ -158,35 +153,32 @@ static grib_iterator* grib_iterator_new_(const grib_handle* ch, unsigned long fl
     if (eccodes::geo::eckit_geo_use_for_iterator(ch)) {
         eccodes::geo::eckit_main_init();
         try {
-            if (i->iterator = new eccodes::geo_iterator::GeoIterator(const_cast<grib_handle*>(ch), flags);
-                i->iterator != nullptr) {
-                *error = i->iterator->init(const_cast<grib_handle*>(ch), nullptr);
-                if (*error) {
-                    grib_context_log(ch->context, GRIB_LOG_ERROR, "Geoiterator: Error instantiating iterator (%s)",
-                                     grib_get_error_message(*error));
-                    return nullptr;
-                }
-                return i;
+            std::unique_ptr<eccodes::geo_iterator::Iterator, decltype(&eccodes::geo_iterator::gribIteratorDelete)> it(
+                new eccodes::geo_iterator::GeoIterator(const_cast<grib_handle*>(ch), flags),
+                &eccodes::geo_iterator::gribIteratorDelete);
+            if (*error = it->init(const_cast<grib_handle*>(ch), nullptr); *error == GRIB_SUCCESS) {
+                i->iterator = it.release();
+            }
+            else {
+                grib_context_log(ch->context, GRIB_LOG_ERROR, "Geoiterator: Error instantiating iterator (%s)",
+                                 grib_get_error_message(*error));
             }
         }
         catch (eckit::geo::exception::GridUnknownError&) {
             *error = GRIB_NOT_IMPLEMENTED;
-            return nullptr;
         }
         catch (eckit::geo::exception::GridError& e) {
             grib_context_log(ch->context, GRIB_LOG_ERROR, "grib_iterator_new: geo::Exception thrown (%s)", e.what());
             *error = GRIB_WRONG_GRID;
-            return nullptr;
         }
         catch (eckit::geo::Exception& e) {
             grib_context_log(ch->context, GRIB_LOG_ERROR, "grib_iterator_new: geo::Exception thrown (%s)", e.what());
+            *error = GRIB_GEOCALCULUS_PROBLEM;
         }
         catch (std::exception& e) {
             grib_context_log(ch->context, GRIB_LOG_ERROR, "grib_iterator_new: Exception thrown (%s)", e.what());
+            *error = GRIB_GEOCALCULUS_PROBLEM;
         }
-
-        *error = GRIB_GEOCALCULUS_PROBLEM;
-        return nullptr;
     }
     else
     #endif

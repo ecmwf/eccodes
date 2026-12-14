@@ -44,15 +44,20 @@ EOF
 ${tools_dir}/grib_filter -o $tempGrib $tempFilt $sample
 # ${tools_dir}/grib_ls -j -n geography $tempGrib
 
+# the last longitude is 179.95, modulo 360 (the iterator's longitudes may be of any 360 degree range)
 cat > $tempFilt <<EOF
   meta last_elem element(distinctLongitudes, 3599);
-  # print "[last_elem:d]";
-  if ( last_elem - 179.95 > 0.001 ) {
-    print "Error: last longitude is [last_elem:d] but should be 179.95";
-    assert(0);
-  }
+  print "[last_elem:d]";
 EOF
-${tools_dir}/grib_filter $tempFilt $tempGrib
+last=$(${tools_dir}/grib_filter $tempFilt $tempGrib)
+awk -v x="$last" 'BEGIN { d = (x - 179.95) % 360; if (d < 0) d += 360;
+    if (d > 0.001 && d < 360 - 0.001) { print "Error: last longitude is " x " but should be 179.95 (modulo 360)"; exit 1 } }'
+
+# nearest of a point of the grid, of a longitude in either 360 degree range (row 899, column 800)
+for lon in -99.95 260.05; do
+    ${tools_dir}/grib_ls -l 0.05,$lon,1 $tempGrib > $tempOut
+    grep -q "Grid Point chosen #[0-9] index=3237200 " $tempOut
+done
 
 # ${tools_dir}/grib_get_data $tempGrib > $tempOut
 # cat $tempOut

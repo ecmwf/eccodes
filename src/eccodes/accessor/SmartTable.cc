@@ -50,17 +50,17 @@ static eccodes::sync::Mutex mutex;
 
 static int grib_load_smart_table(grib_context* c, const char* filename, const char* recomposed_name, size_t size, grib_smart_table* t);
 
-void SmartTable::init(const long len, grib_arguments* params)
+void SmartTable::init(const long /*len*/, grib_arguments* params)
 {
     int n = 0;
     grib_handle* hand = get_enclosing_handle();
 
-    values_ = params->get_name(hand, n++);
+    values_ = params->get_name(n++);
     tablename_ = params->get_string(hand, n++);
-    masterDir_ = params->get_name(hand, n++);
-    localDir_ = params->get_name(hand, n++);
+    masterDir_ = params->get_name(n++);
+    localDir_ = params->get_name(n++);
     widthOfCode_ = params->get_long(hand, n++);
-    extraDir_ = params->get_name(hand, n++);
+    extraDir_ = params->get_name(n++);
     extraTable_ = params->get_string(hand, n++);
 
     Unsigned::length_ = 0;
@@ -85,21 +85,21 @@ grib_smart_table* SmartTable::load_table()
     char* localFilename = 0;
     char extraRecomposed[1024] = { 0 };
     char* extraFilename = 0;
-    char masterDir[1024] = { 0 };
-    char localDir[1024] = { 0 };
-    char extraDir[1024] = { 0 };
-    size_t len = 1024;
+    char masterDir[GRIB_STRING_LENGTH] = { 0 };
+    char localDir[GRIB_STRING_LENGTH] = { 0 };
+    char extraDir[GRIB_STRING_LENGTH] = { 0 };
+    size_t len = GRIB_STRING_LENGTH;
 
     if (masterDir_ != NULL) {
         grib_get_string(h, masterDir_, masterDir, &len);
     }
 
-    len = 1024;
+    len = GRIB_STRING_LENGTH;
     if (localDir_ != NULL) {
         grib_get_string(h, localDir_, localDir, &len);
     }
 
-    len = 1024;
+    len = GRIB_STRING_LENGTH;
     if (extraDir_ != NULL && extraTable_ != NULL) {
         grib_get_string(h, extraDir_, extraDir, &len);
     }

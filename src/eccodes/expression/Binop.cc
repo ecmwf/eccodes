@@ -97,7 +97,7 @@ int Binop::evaluate_double(grib_handle* h, double* dres) const
 void Binop::print(grib_context* c, grib_handle* f, FILE* out) const
 {
     // Cover a subset of the most commonly used functions
-    // TODO(masn): Can be done in a much better way!
+    // TODO(maee): Can be done in a much better way!
     //             e.g., the yacc parser passing in the functions name
     if (long_func_ && long_func_.target<std::equal_to<long>>()) {
         fprintf(out, "equals(");
@@ -134,8 +134,7 @@ void Binop::add_dependency(grib_accessor* observer)
     right_->add_dependency(observer);
 }
 
-Binop::Binop(grib_context* c,
-             BinopLongProc long_func,
+Binop::Binop(BinopLongProc long_func,
              BinopDoubleProc double_func,
              Expression* left, Expression* right)
 {
@@ -158,9 +157,9 @@ int Binop::native_type(grib_handle* h) const
 }  // namespace eccodes::expression
 
 
-grib_expression* new_binop_expression(grib_context* c, grib_binop_long_proc long_func, grib_binop_double_proc double_func, grib_expression* left, grib_expression* right)
+grib_expression* new_binop_expression(grib_binop_long_proc long_func, grib_binop_double_proc double_func, grib_expression* left, grib_expression* right)
 {
-    return new eccodes::expression::Binop(c, long_func, double_func, left, right);
+    return new eccodes::expression::Binop(long_func, double_func, left, right);
 }
 
 // grib_expression* new_binop_expression(grib_context* c,

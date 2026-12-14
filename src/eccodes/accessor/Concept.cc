@@ -449,7 +449,7 @@ static int grib_concept_apply(grib_accessor* a, const char* name)
     int err = 0;
     int count = 0;
     grib_concept_condition* e = NULL;
-    grib_values values[1024] = { 0 };  // key/value pair array
+    grib_values values[1024] = {};  // key/value pair array
     grib_sarray* sa = NULL;
     grib_concept_value* c = NULL;
     grib_concept_value* concepts = action_concept_get_concept(a);
@@ -516,12 +516,12 @@ static int grib_concept_apply(grib_accessor* a, const char* name)
     return err;
 }
 
-int Concept::pack_double(const double* val, size_t* len)
+int Concept::pack_double(const double* /*val*/, size_t* /*len*/)
 {
     return GRIB_NOT_IMPLEMENTED;
 }
 
-int Concept::pack_long(const long* val, size_t* len)
+int Concept::pack_long(const long* val, size_t* /*len*/)
 {
     char buf[80] = { 0 };
     size_t s;
@@ -667,7 +667,7 @@ int Concept::unpack_string(char* val, size_t* len)
     return GRIB_SUCCESS;
 }
 
-int Concept::pack_string(const char* val, size_t* len)
+int Concept::pack_string(const char* val, size_t* /*len*/)
 {
     return grib_concept_apply(this, val);
 }

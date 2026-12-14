@@ -29,9 +29,9 @@ GRIB_INLINE static int grib_inline_strcmp(const char* a, const char* b)
 int StringCompare::evaluate_long(grib_handle* h, long* lres) const
 {
     int ret = 0;
-    char b1[1024] = { 0 };
+    char b1[GRIB_STRING_LENGTH_MAX];
     size_t l1 = sizeof(b1);
-    char b2[1024] = { 0 };
+    char b2[GRIB_STRING_LENGTH_MAX];
     size_t l2 = sizeof(b2);
     const char* v1 = NULL;
     const char* v2 = NULL;
@@ -88,21 +88,21 @@ void StringCompare::add_dependency(grib_accessor* observer)
     right_->add_dependency(observer);
 }
 
-StringCompare::StringCompare(grib_context* c, Expression* left, Expression* right, int eq)
+StringCompare::StringCompare(Expression* left, Expression* right, int eq)
 {
     left_ = left;
     right_ = right;
     eq_ = eq;
 }
 
-int StringCompare::native_type(grib_handle* h) const
+int StringCompare::native_type(grib_handle* /*h*/) const
 {
     return GRIB_TYPE_LONG;
 }
 
 }  // namespace eccodes::expression
 
-grib_expression* new_string_compare_expression(grib_context* c, grib_expression* left, grib_expression* right, int eq)
+grib_expression* new_string_compare_expression(grib_expression* left, grib_expression* right, int eq)
 {
-    return new eccodes::expression::StringCompare(c, left, right, eq);
+    return new eccodes::expression::StringCompare(left, right, eq);
 }

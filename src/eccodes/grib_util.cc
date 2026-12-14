@@ -18,7 +18,8 @@
 typedef enum
 {
     eROUND_ANGLE_UP,
-    eROUND_ANGLE_DOWN
+    eROUND_ANGLE_DOWN,
+    eROUND_ANGLE_NEAREST
 } RoundingPolicy;
 
 #define SET_LONG_VALUE(n, v)                 \
@@ -185,7 +186,7 @@ int grib_get_header_length(FILE* f, size_t* result)
     return GRIB_SUCCESS;
 }
 
-static void set_total_length(unsigned char* buffer, long* section_length, const long* section_offset, int edition, size_t totalLength)
+static void set_total_length(unsigned char* buffer, const long* section_offset, int edition, size_t totalLength)
 {
     long off;
     switch (edition) {
@@ -286,7 +287,7 @@ static grib_handle* grib_sections_copy_internal(grib_handle* hfrom, grib_handle*
         memcpy(buffer + 15, ((unsigned char*)buffer_to) + 15, 1);
     }
 
-    set_total_length(buffer, section_length, section_offset, edition, totalLength);
+    set_total_length(buffer, section_offset, edition, totalLength);
 
     h = grib_handle_new_from_message(hfrom->context, buffer, totalLength);
 
@@ -637,8 +638,10 @@ static double adjust_angle(const double angle, const RoundingPolicy policy, cons
     result = angle * angle_subdivisions;
     if (policy == eROUND_ANGLE_UP)
         result = round(result + 0.5);
-    else
+    else if (policy == eROUND_ANGLE_DOWN)
         result = round(result - 0.5);
+    else
+        result = round(result);
     result = result / angle_subdivisions;
     return result;
 }
@@ -659,22 +662,48 @@ static int expand_bounding_box(const grib_handle* h, grib_values* values, const 
     if ((ret = grib_get_long(h, "angleSubdivisions", &angle_subdivisions)) != 0)
         return ret;
 
+    // outwards: the first/last grid points are west/east and north/south, unless scanning in the other direction; a
+    // first grid point alone (of projected grids) is not of a bounding box, so it is the nearest
+    bool iScansNegatively = false;
+    bool jScansPositively = false;
+    bool lastGridPoint = false;
+    for (i = 0; i < count; i++) {
+        if (values[i].type == GRIB_TYPE_LONG && strcmp(values[i].name, "iScansNegatively") == 0) {
+            iScansNegatively = values[i].long_value != 0;
+        }
+        else if (values[i].type == GRIB_TYPE_LONG && strcmp(values[i].name, "jScansPositively") == 0) {
+            jScansPositively = values[i].long_value != 0;
+        }
+        else if (strcmp(values[i].name, "latitudeOfLastGridPointInDegrees") == 0) {
+            lastGridPoint = true;
+        }
+    }
+
+    const RoundingPolicy lon1 = !lastGridPoint ? eROUND_ANGLE_NEAREST : iScansNegatively ? eROUND_ANGLE_UP
+                                                                                         : eROUND_ANGLE_DOWN;
+    const RoundingPolicy lon2 = !lastGridPoint ? eROUND_ANGLE_NEAREST : iScansNegatively ? eROUND_ANGLE_DOWN
+                                                                                         : eROUND_ANGLE_UP;
+    const RoundingPolicy lat1 = !lastGridPoint ? eROUND_ANGLE_NEAREST : jScansPositively ? eROUND_ANGLE_DOWN
+                                                                                         : eROUND_ANGLE_UP;
+    const RoundingPolicy lat2 = !lastGridPoint ? eROUND_ANGLE_NEAREST : jScansPositively ? eROUND_ANGLE_UP
+                                                                                         : eROUND_ANGLE_DOWN;
+
     for (i = 0; i < count; i++) {
         int is_angle = 0;
         if (strcmp(values[i].name, "longitudeOfFirstGridPointInDegrees") == 0) {
-            roundingPolicy = eROUND_ANGLE_DOWN;
+            roundingPolicy = lon1;
             is_angle = 1;
         }
         else if (strcmp(values[i].name, "longitudeOfLastGridPointInDegrees") == 0) {
-            roundingPolicy = eROUND_ANGLE_UP;
+            roundingPolicy = lon2;
             is_angle = 1;
         }
         else if (strcmp(values[i].name, "latitudeOfFirstGridPointInDegrees") == 0) {
-            roundingPolicy = eROUND_ANGLE_UP;
+            roundingPolicy = lat1;
             is_angle = 1;
         }
         else if (strcmp(values[i].name, "latitudeOfLastGridPointInDegrees") == 0) {
-            roundingPolicy = eROUND_ANGLE_DOWN;
+            roundingPolicy = lat2;
             is_angle = 1;
         }
 
@@ -721,7 +750,7 @@ static int check_values(const double* data_values, size_t data_values_count)
     return GRIB_SUCCESS;
 }*/
 
-static int check_geometry(grib_handle* handle, const grib_util_grid_spec* spec,
+static int check_geometry(const grib_util_grid_spec* spec,
                           size_t data_values_count, bool specified_as_global)
 {
     int err = 0;
@@ -965,7 +994,7 @@ static int write_out_error_data_file(const double* data_values, size_t data_valu
         lcount++;
     }
     fprintf(ferror, "%g }", data_values[data_values_count - 1]);
-    fclose(ferror);
+    if (fclose(ferror) != 0) return GRIB_IO_PROBLEM;
     return GRIB_SUCCESS;
 }
 
@@ -983,7 +1012,7 @@ static long get_bitsPerValue_for_packingType(const int specPackingType, const lo
     return specBitsPerValue;  // original
 }
 
-static int get_grib_sample_name(grib_handle* h, long editionNumber,
+static int get_grib_sample_name(long editionNumber,
                                 const grib_util_grid_spec* spec, const char* grid_type, char* sample_name)
 {
     const size_t sample_name_len = 1024;
@@ -1026,7 +1055,7 @@ static int get_grib_sample_name(grib_handle* h, long editionNumber,
 int grib_set_from_grid_spec(grib_handle* h, const grib_util_grid_spec* spec, const grib_util_packing_spec* packing_spec)
 {
     int err = 0;
-    grib_values values[1024] = { 0 };
+    grib_values values[1024] = {};
     const grib_context* c = grib_context_get_default();
     const char* grid_type = NULL;
     char input_grid_type[100];
@@ -1067,6 +1096,13 @@ int grib_set_from_grid_spec(grib_handle* h, const grib_util_grid_spec* spec, con
         return GRIB_INVALID_ARGUMENT;
     }
 
+    // ECC-2336: Reset the direction increments given flags, flags will be set correctly later when a direction increment is actually set.
+    // The values are applied after gridType is changed, so decide on the output grid type and not on the input handle:
+    // spectral and unstructured grids do not have the resolutionAndComponentFlags key
+    if (spec->grid_type != GRIB_UTIL_GRID_SPEC_SH && spec->grid_type != GRIB_UTIL_GRID_SPEC_UNSTRUCTURED) {
+        SET_LONG_VALUE("resolutionAndComponentFlags", 0);
+    }
+
     // Set grid keys
     switch (spec->grid_type) {
         case GRIB_UTIL_GRID_SPEC_REGULAR_LL:
@@ -1076,14 +1112,15 @@ int grib_set_from_grid_spec(grib_handle* h, const grib_util_grid_spec* spec, con
             if (spec->missingValue)
                 COPY_SPEC_DOUBLE(missingValue);
 
-            SET_LONG_VALUE("ijDirectionIncrementGiven", 1);
             if (editionNumber == 1) {
                 // GRIB-863: GRIB1 cannot represent increments less than a millidegree
                 if (!angle_can_be_encoded(h, spec->iDirectionIncrementInDegrees) ||
                     !angle_can_be_encoded(h, spec->jDirectionIncrementInDegrees)) {
                     grib1_high_resolution_fix = true;
-                    // Set flag to compute the increments
-                    SET_LONG_VALUE("ijDirectionIncrementGiven", 0);
+                }
+                else {
+                    // ECC-2336: GRIB1 has one flag for both increments, which setting the increments does not set
+                    SET_LONG_VALUE("ijDirectionIncrementGiven", 1);
                 }
             }
 
@@ -1105,7 +1142,13 @@ int grib_set_from_grid_spec(grib_handle* h, const grib_util_grid_spec* spec, con
 
             COPY_SPEC_LONG(bitmapPresent);
             if (spec->missingValue) COPY_SPEC_DOUBLE(missingValue);
-            SET_LONG_VALUE("ijDirectionIncrementGiven", 1);
+            if (editionNumber == 1) {
+                // ECC-2336: GRIB1 has one flag for both increments, which setting the increment does not set
+                SET_LONG_VALUE("ijDirectionIncrementGiven", 1);
+            }
+
+            COPY_SPEC_LONG(iScansNegatively);
+            COPY_SPEC_LONG(jScansPositively);
 
             COPY_SPEC_LONG(Ni);
             COPY_SPEC_DOUBLE(iDirectionIncrementInDegrees);
@@ -1120,7 +1163,6 @@ int grib_set_from_grid_spec(grib_handle* h, const grib_util_grid_spec* spec, con
         case GRIB_UTIL_GRID_SPEC_REDUCED_LL:
             COPY_SPEC_LONG(bitmapPresent);
             if (spec->missingValue) COPY_SPEC_DOUBLE(missingValue);
-            SET_LONG_VALUE("ijDirectionIncrementGiven", 0);
             SET_LONG_VALUE("iDirectionIncrement", GRIB_MISSING_LONG);
             SET_LONG_VALUE("Ni", GRIB_MISSING_LONG);
             COPY_SPEC_LONG(Nj);
@@ -1169,7 +1211,7 @@ int grib_set_from_grid_spec(grib_handle* h, const grib_util_grid_spec* spec, con
         case GRIB_UTIL_GRID_SPEC_UNSTRUCTURED:
             COPY_SPEC_LONG(bitmapPresent);
             if (spec->missingValue) COPY_SPEC_DOUBLE(missingValue);
-            // TODO(masn): Other keys
+            // TODO(maee): Other keys
             break;
         case GRIB_UTIL_GRID_SPEC_LAMBERT_CONFORMAL:
             COPY_SPEC_LONG(bitmapPresent);
@@ -1191,7 +1233,7 @@ int grib_set_from_grid_spec(grib_handle* h, const grib_util_grid_spec* spec, con
 
             // Note: DxInMetres and DyInMetres
             // should be 'double' and not integer. WMO GRIB2 uses millimetres!
-            // TODO(masn): Add other keys like Latin1, LoV etc
+            // TODO(maee): Add other keys like Latin1, LoV etc
             break;
         case GRIB_UTIL_GRID_SPEC_HEALPIX:
             COPY_SPEC_LONG(bitmapPresent);
@@ -1205,7 +1247,6 @@ int grib_set_from_grid_spec(grib_handle* h, const grib_util_grid_spec* spec, con
 
             COPY_SPEC_LONG(bitmapPresent);
             if (spec->missingValue) COPY_SPEC_DOUBLE(missingValue);
-            SET_LONG_VALUE("ijDirectionIncrementGiven", 0);
             SET_LONG_VALUE("iDirectionIncrement", GRIB_MISSING_LONG);
             SET_LONG_VALUE("Ni", GRIB_MISSING_LONG);
             COPY_SPEC_LONG(Nj);
@@ -1412,8 +1453,30 @@ int grib_set_from_grid_spec(grib_handle* h, const grib_util_grid_spec* spec, con
         }
     }
 
+    // In place (unlike from a sample of the grid type), the grid keys of gridded data aren't defined for spectral data
+    // and vice versa, so changing between them changes the data representation first
+    if (const bool spectralInput = strncmp(input_packing_type, "spectral_", 9) == 0,
+        spectralOutput = spec->grid_type == GRIB_UTIL_GRID_SPEC_SH;
+        spectralInput != spectralOutput) {
+        const char* packingType = spectralOutput ? "spectral_complex" : "grid_simple";
+        size_t packingTypeLen = strlen(packingType);
+        if ((err = grib_set_string(h, "packingType", packingType, &packingTypeLen)) != 0) {
+            grib_context_log(c, GRIB_LOG_ERROR, "%s: Cannot set packingType=%s: %s", __func__, packingType,
+                             grib_get_error_message(err));
+            return err;
+        }
+    }
+
     if ((err = grib_set_values(h, values, count)) != 0) {
         grib_context_log(c, GRIB_LOG_ERROR, "%s: Cannot set key values: %s", __func__, grib_get_error_message(err));
+        return err;
+    }
+
+    // In place, the flags of the input's grid stay, so vector components are set relative to the grid of the spec (the
+    // input's grid isn't), as by a sample of the grid type; the increments given are reset above (ECC-2336)
+    if (grib_is_defined(h, "uvRelativeToGrid") &&
+        (err = grib_set_long(h, "uvRelativeToGrid", spec->uvRelativeToGrid)) != 0) {
+        grib_context_log(c, GRIB_LOG_ERROR, "%s: Cannot set uvRelativeToGrid: %s", __func__, grib_get_error_message(err));
         return err;
     }
 
@@ -1471,7 +1534,7 @@ int grib_set_from_grid_spec(grib_handle* h, const grib_util_grid_spec* spec, con
     return GRIB_SUCCESS;
 }
 #else
-int grib_set_from_grid_spec(grib_handle* h, const grib_util_grid_spec* spec, const grib_util_packing_spec* packing_spec)
+int grib_set_from_grid_spec(grib_handle* /*h*/, const grib_util_grid_spec* /*spec*/, const grib_util_packing_spec* /*packing_spec*/)
 {
     return GRIB_NOT_IMPLEMENTED;
 }
@@ -1481,12 +1544,11 @@ int grib_set_from_grid_spec(grib_handle* h, const grib_util_grid_spec* spec, con
 static grib_handle* grib_util_set_spec_(grib_handle* h,
                                         const grib_util_grid_spec* spec,
                                         const grib_util_packing_spec* packing_spec,
-                                        int flags,
                                         const double* data_values,  // can be NULL
                                         size_t data_values_count,
                                         int* err)
 {
-    grib_values values[1024] = { 0 };
+    grib_values values[1024] = {};
     const grib_context* c = grib_context_get_default();
     grib_handle* h_out = NULL;
     grib_handle* h_sample = NULL;
@@ -1560,7 +1622,7 @@ static grib_handle* grib_util_set_spec_(grib_handle* h,
     SET_STRING_VALUE("gridType", grid_type);
 
     // The "pl" is given from the template, but "section_copy" will take care of setting the right headers
-    if (get_grib_sample_name(h, editionNumber, spec, grid_type, sample_name) != GRIB_SUCCESS) {
+    if (get_grib_sample_name(editionNumber, spec, grid_type, sample_name) != GRIB_SUCCESS) {
         goto cleanup;
     }
 
@@ -1578,6 +1640,13 @@ static grib_handle* grib_util_set_spec_(grib_handle* h,
         return NULL;
     }
 
+    // ECC-2336: Reset the direction increments given flags, flags will be set correctly later when a direction increment is actually set.
+    // The values are applied after gridType is changed, so decide on the output grid type and not on the input handle:
+    // spectral and unstructured grids do not have the resolutionAndComponentFlags key
+    if (spec->grid_type != GRIB_UTIL_GRID_SPEC_SH && spec->grid_type != GRIB_UTIL_GRID_SPEC_UNSTRUCTURED) {
+        SET_LONG_VALUE("resolutionAndComponentFlags", 0);
+    }
+
     // Set grid
     switch (spec->grid_type) {
         case GRIB_UTIL_GRID_SPEC_REGULAR_LL:
@@ -1587,14 +1656,15 @@ static grib_handle* grib_util_set_spec_(grib_handle* h,
             if (spec->missingValue)
                 COPY_SPEC_DOUBLE(missingValue);
 
-            SET_LONG_VALUE("ijDirectionIncrementGiven", 1);
             if (editionNumber == 1) {
                 // GRIB-863: GRIB1 cannot represent increments less than a millidegree
                 if (!angle_can_be_encoded(h, spec->iDirectionIncrementInDegrees) ||
                     !angle_can_be_encoded(h, spec->jDirectionIncrementInDegrees)) {
                     grib1_high_resolution_fix = true;
-                    // Set flag to compute the increments
-                    SET_LONG_VALUE("ijDirectionIncrementGiven", 0);
+                }
+                else {
+                    // ECC-2336: GRIB1 has one flag for both increments, which setting the increments does not set
+                    SET_LONG_VALUE("ijDirectionIncrementGiven", 1);
                 }
             }
 
@@ -1621,9 +1691,12 @@ static grib_handle* grib_util_set_spec_(grib_handle* h,
 
             COPY_SPEC_LONG(bitmapPresent);
             if (spec->missingValue) COPY_SPEC_DOUBLE(missingValue);
-            SET_LONG_VALUE("ijDirectionIncrementGiven", 1);
+            if (editionNumber == 1) {
+                // ECC-2336: GRIB1 has one flag for both increments, which setting the increment does not set
+                SET_LONG_VALUE("ijDirectionIncrementGiven", 1);
+            }
 
-            // TODO(masn): add ECCODES_ASSERT
+            // TODO(maee): add ECCODES_ASSERT
             COPY_SPEC_LONG(Ni);
             COPY_SPEC_DOUBLE(iDirectionIncrementInDegrees);
             COPY_SPEC_LONG(Nj);
@@ -1639,7 +1712,6 @@ static grib_handle* grib_util_set_spec_(grib_handle* h,
         case GRIB_UTIL_GRID_SPEC_REDUCED_LL:
             COPY_SPEC_LONG(bitmapPresent);
             if (spec->missingValue) COPY_SPEC_DOUBLE(missingValue);
-            SET_LONG_VALUE("ijDirectionIncrementGiven", 0);
             SET_LONG_VALUE("iDirectionIncrement", GRIB_MISSING_LONG);
             SET_LONG_VALUE("Ni", GRIB_MISSING_LONG);
             COPY_SPEC_LONG(Nj);
@@ -1682,7 +1754,7 @@ static grib_handle* grib_util_set_spec_(grib_handle* h,
             COPY_SPEC_LONG(iScansNegatively);
             COPY_SPEC_LONG(jScansPositively);
 
-            // TODO(masn): pass in extra keys e.g. Dx, Dy, standardParallel and centralLongitude
+            // TODO(maee): pass in extra keys e.g. Dx, Dy, standardParallel and centralLongitude
             // COPY_SPEC_LONG(DxInMetres);
             // COPY_SPEC_LONG(DyInMetres);
             // COPY_SPEC_LONG(xDirectionGridLengthInMillimetres);
@@ -1716,7 +1788,7 @@ static grib_handle* grib_util_set_spec_(grib_handle* h,
 
             // Note: DxInMetres and DyInMetres
             // should be 'double' and not integer. WMO GRIB2 uses millimetres!
-            // TODO(masn): Add other keys like Latin1, LoV etc
+            // TODO(maee): Add other keys like Latin1, LoV etc
             break;
         case GRIB_UTIL_GRID_SPEC_HEALPIX:
             COPY_SPEC_LONG(bitmapPresent);
@@ -1730,7 +1802,6 @@ static grib_handle* grib_util_set_spec_(grib_handle* h,
 
             COPY_SPEC_LONG(bitmapPresent);
             if (spec->missingValue) COPY_SPEC_DOUBLE(missingValue);
-            SET_LONG_VALUE("ijDirectionIncrementGiven", 0);
             SET_LONG_VALUE("iDirectionIncrement", GRIB_MISSING_LONG);
             SET_LONG_VALUE("Ni", GRIB_MISSING_LONG);
             COPY_SPEC_LONG(Nj);
@@ -2128,7 +2199,7 @@ static grib_handle* grib_util_set_spec_(grib_handle* h,
         grib_set_long(h_out, "deleteLocalDefinition", 1);
     }
 
-    if ((*err = check_geometry(h_out, spec, data_values_count, false)) != GRIB_SUCCESS) {
+    if ((*err = check_geometry(spec, data_values_count, false)) != GRIB_SUCCESS) {
         fprintf(stderr, "%s: Geometry check failed: %s\n", __func__, grib_get_error_message(*err));
         if (h->context->write_on_fail)
             grib_write_message(h_out, "error.grib", "w");
@@ -2158,12 +2229,12 @@ cleanup:
 grib_handle* grib_util_set_spec(grib_handle* h,
                                 const grib_util_grid_spec* spec,
                                 const grib_util_packing_spec* packing_spec,
-                                int flags,
+                                int,
                                 const double* data_values,  // can be NULL
                                 size_t data_values_count,
                                 int* err)
 {
-    auto result = eccodes::handleExceptions(grib_util_set_spec_, h, spec, packing_spec, flags, data_values, data_values_count, err);
+    auto result = eccodes::handleExceptions(grib_util_set_spec_, h, spec, packing_spec, data_values, data_values_count, err);
     return eccodes::updateErrorAndReturnValue(result, err);
 }
 

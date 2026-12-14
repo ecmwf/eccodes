@@ -29,7 +29,7 @@ void Variable::init(const long length, grib_arguments* args)
 
     grib_handle* hand = get_enclosing_handle();
     grib_expression* expression = nullptr;
-    if (args) expression = args->get_expression(hand, 0);
+    if (args) expression = args->get_expression(0);
 
     const char* p = 0;
     size_t len = 1;
@@ -58,7 +58,7 @@ void Variable::init(const long length, grib_arguments* args)
                 break;
 
             default: {
-                char tmp[1024];
+                char tmp[GRIB_STRING_LENGTH_MAX];
                 len = sizeof(tmp);
                 p = expression->evaluate_string(hand, tmp, &len, &ret);
                 if (ret != GRIB_SUCCESS) {
@@ -251,7 +251,7 @@ int Variable::unpack_string(char* val, size_t* len)
     return GRIB_SUCCESS;
 }
 
-int Variable::pack_string(const char* val, size_t* len)
+int Variable::pack_string(const char* val, size_t* /*len*/)
 {
     const grib_context* c = context_;
 
