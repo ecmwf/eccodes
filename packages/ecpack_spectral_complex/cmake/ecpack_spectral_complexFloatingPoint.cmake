@@ -142,6 +142,13 @@ function(ecpack_spectral_complex_floating_point_flags)
     else()
       message(STATUS "ecpack_spectral_complex: the compiler does not accept -fno-fast-math: not added")
     endif()
+    # Never silently: without such an option, these compilers compute other values
+    if(NOT safety AND CMAKE_CXX_COMPILER_ID MATCHES "^(IntelLLVM|Intel)$" AND NOT CMAKE_CXX_FLAGS MATCHES "-fp-model|-fno-fast-math")
+      message(FATAL_ERROR "ecpack_spectral_complex: ${CMAKE_CXX_COMPILER_ID}, whose default floating-point model is fast, accepts none "
+                          "of the options that turn it off (-fno-fast-math; icc: -fp-model=precise): the results may differ "
+                          "and the tests fail. Set a floating-point model in CMAKE_CXX_FLAGS (e.g. -fp-model=precise), or "
+                          "configure with -DECPACK_SPECTRAL_COMPLEX_NO_FAST_MATH=OFF to build without one.")
+    endif()
     ecpack_spectral_complex_check_flags(ECPACK_SPECTRAL_COMPLEX_LINKER_HAS_NO_FAST_MATH LINK -fno-fast-math)
     if(ECPACK_SPECTRAL_COMPLEX_LINKER_HAS_NO_FAST_MATH)
       set(link_flags -fno-fast-math)
