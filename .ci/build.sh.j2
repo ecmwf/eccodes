@@ -7,6 +7,9 @@
   -DCMAKE_CXX_FLAGS={{ cxx_flags | default("") | quote }} \
 {% endif %}
   -DENABLE_FORTRAN={{ "ON" if "eccodes-fortran" in ci_packages else "OFF" }} \
+{% if execution == "hpc-atos" %}
+  -DENABLE_MEMFS=ON \
+{% endif %}
 {% endblock %}
 {% block test %}
 # From the download-test-data job; ctest's download tests then skip the files present.
