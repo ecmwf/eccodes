@@ -320,6 +320,13 @@ int BufrDataArray::pack_double(const double* /*val*/, size_t* /*len*/)
     return process_elements(PROCESS_ENCODE, 0, 0, 0);
 }
 
+// Like pack_double: the values are not used, the data section is encoded
+int BufrDataArray::pack_float(const float* /*val*/, size_t* /*len*/)
+{
+    do_decode_ = 1;
+    return process_elements(PROCESS_ENCODE, 0, 0, 0);
+}
+
 grib_vsarray* BufrDataArray::accessor_bufr_data_array_get_stringValues()
 {
     process_elements(PROCESS_DECODE, 0, 0, 0);
@@ -3252,7 +3259,20 @@ int BufrDataArray::value_count(long* count)
     return err;
 }
 
-int BufrDataArray::unpack_double(double* val, size_t* len)
+// Values are stored as double and converted value by value to the client's precision
+// (no intermediate double array). GRIB_MISSING_DOUBLE becomes GRIB_MISSING_FLOAT.
+static inline int to_client_precision(double d, double* out)
+{
+    *out = d;
+    return GRIB_SUCCESS;
+}
+static inline int to_client_precision(double d, float* out)
+{
+    return codes_double_to_float(d, out) == GRIB_SUCCESS ? GRIB_SUCCESS : GRIB_OUT_OF_RANGE;
+}
+
+template <typename T>
+int BufrDataArray::unpack(T* val, size_t* len)
 {
     int err = 0, i, k, ii;
     int proc_flag = PROCESS_DECODE;
@@ -3288,7 +3308,9 @@ int BufrDataArray::unpack_double(double* val, size_t* len)
         }
         for (k = 0; k < numberOfSubsets; k++) {
             for (i = 0; i < l; i++) {
-                val[ii++] = numericValues_->v[i]->n > 1 ? numericValues_->v[i]->v[k] : numericValues_->v[i]->v[0];
+                const double d = numericValues_->v[i]->n > 1 ? numericValues_->v[i]->v[k] : numericValues_->v[i]->v[0];
+                if ((err = to_client_precision(d, &val[ii++])) != GRIB_SUCCESS)
+                    return err;
             }
         }
     }
@@ -3297,12 +3319,24 @@ int BufrDataArray::unpack_double(double* val, size_t* len)
         for (k = 0; k < numberOfSubsets; k++) {
             elementsInSubset = grib_iarray_used_size(elementsDescriptorsIndex_->v[k]);
             for (i = 0; i < elementsInSubset; i++) {
-                val[ii++] = numericValues_->v[k]->v[i];
+                if ((err = to_client_precision(numericValues_->v[k]->v[i], &val[ii++])) != GRIB_SUCCESS)
+                    return err;
             }
         }
     }
 
     return GRIB_SUCCESS;
+}
+
+int BufrDataArray::unpack_double(double* val, size_t* len)
+{
+    return unpack<double>(val, len);
+}
+
+int BufrDataArray::unpack_float(float* val, size_t* len)
+{
+    return unpack<float>(val, len);
+
 }
 
 void BufrDataArray::destroy(grib_context* c)

@@ -23,15 +23,22 @@ public:
     const AccessorType& accessor_type() const override { return accessor_type_; }
     long get_native_type() override;
     int pack_double(const double* val, size_t* len) override;
+    int pack_float(const float* val, size_t* len) override;
     int pack_long(const long* val, size_t* len) override;
     int unpack_bytes(unsigned char*, size_t* len) override;
     int unpack_double(double* val, size_t* len) override;
+    int unpack_float(float* val, size_t* len) override;
     int unpack_long(long* val, size_t* len) override;
     int unpack_string(char*, size_t* len) override;
     long byte_count() override;
     void init(const long, grib_arguments*) override;
 
 private:
+    template <typename T>
+    int unpack_real(T* val, size_t* len);
+    template <typename T>
+    int pack_real(const T* val, size_t* len);
+
     const char* argument_ = nullptr;
     long start_ = 0;
     long len_ = 0;
