@@ -64,3 +64,13 @@ if(ECPACK_SIMPLE_INSTALL AND NOT CMAKE_CROSSCOMPILING)
                    -P ${CMAKE_CURRENT_SOURCE_DIR}/install/install_test.cmake)
   set_tests_properties(${ECPACK_SIMPLE_TEST_PREFIX}install PROPERTIES LABELS "install;ecpack_simple" TIMEOUT 300)
 endif()
+
+# The compiler flag probes with a compiler that warns about another option on every call (the
+# compiler is a shell script; the project is configured for the build machine)
+if(UNIX AND NOT CMAKE_CROSSCOMPILING)
+  add_test(NAME ${ECPACK_SIMPLE_TEST_PREFIX}flag_probes
+           COMMAND ${CMAKE_COMMAND} -S ${CMAKE_CURRENT_SOURCE_DIR}/flag_probes -B ${CMAKE_CURRENT_BINARY_DIR}/flag_probes
+                   -G ${CMAKE_GENERATOR} -DCMAKE_CXX_COMPILER=${CMAKE_CURRENT_SOURCE_DIR}/flag_probes/compiler.sh)
+  set_tests_properties(${ECPACK_SIMPLE_TEST_PREFIX}flag_probes PROPERTIES
+                       ENVIRONMENT "ECPACK_TEST_CXX=${CMAKE_CXX_COMPILER}" LABELS "regression;ecpack_simple" TIMEOUT 300)
+endif()
