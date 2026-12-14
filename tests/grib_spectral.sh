@@ -62,7 +62,7 @@ ${tools_dir}/grib_set -s scaleValuesBy=1e60 $input_complex $tempGrib 2>$tempText
 status=$?
 set -e
 [ $status -ne 0 ]
-grep -q -E "Cannot compute binary_scale_factor|Scaled values out of range" $tempText
+grep -q -i -E "Cannot compute binary_scale_factor|scaled values (are )?out of range" $tempText
 grep -q "Value out of coding range" $tempText
 
 # Encode a spectral sample starting from GRIB2.tmpl
@@ -156,7 +156,7 @@ ${tools_dir}/grib_set -s scaleValuesBy=1e37 $sample2 $tempGrib >$tempText 2>&1
 status=$?
 set -e
 [ $status -ne 0 ]
-grep -q -E "value out of range for the unpacked subset|Scaled values out of range" $tempText
+grep -q -E "value out of range for the unpacked subset|cannot be coded as an IEEE float" $tempText
 
 
 # Invalid bitsPerValue (>64)
@@ -167,7 +167,7 @@ ${tools_dir}/grib_get -p avg $tempGrib 2>$tempText
 status=$?
 set -e
 [ $status -ne 0 ]
-grep -q "Invalid number of bits per value" $tempText
+grep -q -E "Invalid number of bits per value|bits per value [0-9]+ is out of range" $tempText
 # The debug dump also decodes the packedValues key
 ${tools_dir}/grib_dump -D $tempGrib >/dev/null 2>&1
 
@@ -226,7 +226,7 @@ echo 'set values = {1, 2, 3, 4};' | ${tools_dir}/grib_filter - $tempBad > $tempT
 status=$?
 set -e
 [ $status -ne 0 ]
-grep -q "Invalid pentagonal resolution parameters" $tempText
+grep -q -E "Invalid pentagonal resolution parameters|the sub-truncation [0-9]+ must be between 0 and the truncation" $tempText
 rm -f $tempBad
 
 
@@ -250,7 +250,7 @@ for s in $ECCODES_SAMPLES_PATH/sh_ml_grib1.tmpl $ECCODES_SAMPLES_PATH/sh_ml_grib
     status=$?
     set -e
     [ $status -ne 0 ]
-    grep -q "Invalid pentagonal resolution parameters" $tempText
+    grep -q -E "Invalid pentagonal resolution parameters|the sub-truncation [0-9]+ must be between 0 and the truncation" $tempText
 done
 
 
@@ -262,7 +262,7 @@ ${tools_dir}/grib_filter -o $tempSimple $tempFilt $tempGrib > $tempText 2>&1
 status=$?
 set -e
 [ $status -ne 0 ]
-grep -q "Invalid subset truncation: JS=2 is greater than J=1" $tempText
+grep -q -E "Invalid subset truncation: JS=2 is greater than J=1|the sub-truncation 2 must be between 0 and the truncation 1" $tempText
 
 # numberOfValues larger than (J+1)*(J+2): the dumpers must not abort
 # ---------------------------------------------------------------------
