@@ -522,7 +522,11 @@ printf 'AA\000\021AAAAAA\000\021AAAAAA\000\021AAAAAA\000\021AAAAAA\000\021AAAAAA
 printf 'AA\000\021AAAAAA\000\021AAAAAA\000\021AAAAAA\000\021AAAAAA\000\021AAAAAA\000\021AAAA' >> $tempIn
 printf 'AA\000\021AAAAAA\000\021AAAAAA\000\021AAAAAA\000\021AAAAAA\000\021AAAAAA\000\021AAAA' >> $tempIn
 printf 'AA\000\021AAAAAA\000\021AAAAAA\000\021AAAAAA7777' >> $tempIn
-expect_error "numberOfPoints != size(values)" ${tools_dir}/grib_get_data $tempIn
+if [ $ECKIT_GEO_IN_USE -eq 0 ]; then
+    expect_error "numberOfPoints != size(values)" ${tools_dir}/grib_get_data $tempIn
+else
+    expect_error "Grid description is wrong or inconsistent" ${tools_dir}/grib_get_data $tempIn
+fi
 
 # ANT-2026-6AS3564K: GRIB1 bitmap with more unused bits than the bitmap has
 # -------------------------------------------------------------------------
@@ -594,7 +598,12 @@ printf '\000\000\036\007\377\377\377\377\377\000\377\377\377\377\000\377\377\377
 printf '\000\230\226\200\000@\377\377\377\376\377\377\377\376\000\000\000\000\000\000\000\000\000\000\000\042\004\000\000\000\000\000\000\002\377\377\000\000\000\001\000\000\000\000\001\377\377\377' >> $tempIn
 printf '\377\377\377\377\377\377\377\377\000\000\000\025\005\000\000\000\014\000\000C\210\200\000\000\000\000\000\000\000\000\000\000\006\006\377\000\000\000\005\0077777' >> $tempIn
 expect_no_crash ${test_dir}/codes_oss_scanner_api string $tempIn grib projString 128
-grep -q "projString: Passed buffer is too small" $tempText
+if [ $ECKIT_GEO_IN_USE -eq 0 ]; then
+    grep -q "projString: Passed buffer is too small" $tempText
+else
+    # eckit::geo rejects the figure of the earth (minor axis greater than the major one)
+    grep -q "projString: Problem with calculation of geographic attributes" $tempText
+fi
 
 # ANT-2026-9JDQ6QCR: METAR station name into a buffer which is too small
 # ----------------------------------------------------------------------

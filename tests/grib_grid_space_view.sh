@@ -93,8 +93,13 @@ set +e
 ${tools_dir}/grib_get_data -s longitudeOfSubSatellitePoint=2147483647 $tempGrib2 > $tempOut 2>&1
 status=$?
 set -e
-[ $status -ne 0 ]
-grep -q "Key longitudeOfSubSatellitePointInDegrees cannot be 'missing'" $tempOut
+if [ $ECKIT_GEO_IN_USE -eq 0 ]; then
+    [ $status -ne 0 ]
+    grep -q "Key longitudeOfSubSatellitePointInDegrees cannot be 'missing'" $tempOut
+else
+    # eckit::geo: the raw value is a valid angle (modulo 360)
+    [ $status -eq 0 ]
+fi
 
 rm -f $tempGrib2 $tempOut
 

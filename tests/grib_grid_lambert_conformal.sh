@@ -140,7 +140,11 @@ ${tools_dir}/grib_get_data $tempGrib2 > $tempOut 2>&1
 status=$?
 set -e
 [ $status -ne 0 ]
-grep -q "Failed to compute the latitude angle" $tempOut
+if [ $ECKIT_GEO_IN_USE -eq 0 ]; then
+    grep -q "Failed to compute the latitude angle" $tempOut
+else
+    grep -q "OblateSpheroid::R requires 0 < b <= a" $tempOut
+fi
 # The failed iterator must be released cleanly (no double free)
 grib_check_key_equals $tempGrib2 isMessageValid 0
 

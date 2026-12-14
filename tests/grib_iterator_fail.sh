@@ -47,7 +47,11 @@ ${tools_dir}/grib_get_data $tempGrib > $tempText 2>&1
 status=$?
 set -e
 [ $status -ne 0 ]
-grep -q "Invalid pl array: entry at index=1" $tempText
+if [ $ECKIT_GEO_IN_USE -eq 0 ]; then
+    grep -q "Invalid pl array: entry at index=1" $tempText
+else
+    grep -q "Wrong number of points" $tempText
+fi
 rm -f $tempFilt
 
 # Reduced Gaussian with an empty pl array
@@ -70,7 +74,11 @@ for sets in "N=8" "N=8,latitudeOfFirstGridPointInDegrees=0"; do
     status=$?
     set -e
     [ $status -ne 0 ]
-    grep -q "Invalid pl array" $tempText
+    if [ $ECKIT_GEO_IN_USE -eq 0 ]; then
+        grep -q "Invalid pl array" $tempText
+    else
+        grep -q "Grid description is wrong or inconsistent" $tempText
+    fi
 done
 
 
@@ -90,7 +98,11 @@ ${tools_dir}/grib_get_data $tempGrib > $tempText 2>&1
 status=$?
 set -e
 [ $status -ne 0 ]
-grep -q "Sum of pl array" $tempText
+if [ $ECKIT_GEO_IN_USE -eq 0 ]; then
+    grep -q "Sum of pl array" $tempText
+else
+    grep -q "Wrong number of points" $tempText
+fi
 rm -f $tempFilt
 
 
@@ -124,9 +136,10 @@ grep -q "Error instantiating iterator latlon_reduced" $tempText
 
 
 # Regular Gaussian grid: N too large (2*N does not fit in 32 bits)
+# The ecCodes geoiterator: eckit::geo computes the 2N Gaussian latitudes of the grid (tens of GB)
 ${tools_dir}/grib_set -s N=2147483652 $samp_dir/regular_gg_sfc_grib2.tmpl $tempGrib
 set +e
-${tools_dir}/grib_get_data $tempGrib > $tempText 2>&1
+ECCODES_ECKIT_GEO=0 ${tools_dir}/grib_get_data $tempGrib > $tempText 2>&1
 status=$?
 set -e
 [ $status -ne 0 ]
@@ -140,8 +153,13 @@ set +e
 ${tools_dir}/grib_get_data $tempGrib > $tempText 2>&1
 status=$?
 set -e
-[ $status -ne 0 ]
-grep -q "Failed to find index for latitude" $tempText
+if [ $ECKIT_GEO_IN_USE -eq 0 ]; then
+    [ $status -ne 0 ]
+    grep -q "Failed to find index for latitude" $tempText
+else
+    # eckit::geo: the area is cropped to the Gaussian latitudes, all of them
+    [ $status -eq 0 ]
+fi
 
 # Regular Gaussian: first latitude south of all the Gaussian latitudes
 ${tools_dir}/grib_set -s latitudeOfFirstGridPointInDegrees=-90 $samp_dir/regular_gg_sfc_grib2.tmpl $tempGrib
@@ -150,7 +168,11 @@ ${tools_dir}/grib_get_data $tempGrib > $tempText 2>&1
 status=$?
 set -e
 [ $status -ne 0 ]
-grep -q "Failed to find index for latitude" $tempText
+if [ $ECKIT_GEO_IN_USE -eq 0 ]; then
+    grep -q "Failed to find index for latitude" $tempText
+else
+    grep -q "Grid description is wrong or inconsistent" $tempText
+fi
 
 
 set +e
@@ -173,7 +195,11 @@ grep -q "Problem with calculation of geographic attributes" $tempText
 # Iterator without decoding the values
 grib_check_key_equals $tempGrib isMessageValid 0
 ${tools_dir}/grib_get -p isMessageValid $tempGrib 2>$tempText
-grep -q "Error instantiating iterator gaussian (Problem with calculation of geographic attributes)" $tempText
+if [ $ECKIT_GEO_IN_USE -eq 0 ]; then
+    grep -q "Error instantiating iterator gaussian (Problem with calculation of geographic attributes)" $tempText
+else
+    grep -q "Error instantiating iterator (Problem with calculation of geographic attributes)" $tempText
+fi
 
 # ------------------------
 # non-existing key

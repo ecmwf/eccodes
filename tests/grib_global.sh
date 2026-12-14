@@ -137,7 +137,11 @@ do
         status=$?
         set -e
         [ $status -ne 0 ]
-        grep -q "Invalid longitudes" $tempText
+        if [ $ECKIT_GEO_IN_USE -eq 0 ]; then
+            grep -q "Invalid longitudes" $tempText
+        else
+            grep -q -E "Problem with calculation of geographic attributes|Grid description is wrong or inconsistent" $tempText
+        fi
     fi
 done
 

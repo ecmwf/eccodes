@@ -185,7 +185,9 @@ grep -q "Grid Point chosen #1 index=43089 " $temp
 # Regular grid with a single column (Ni=1)
 # ----------------------------------------
 for sample1 in regular_ll_sfc_grib1.tmpl regular_gg_sfc_grib1.tmpl; do
-    ${tools_dir}/grib_set -s Ni=1 $ECCODES_SAMPLES_PATH/$sample1 $tempGrib
+    # The last longitude is the first one, as eckit::geo checks the grid against the area
+    lon1=`${tools_dir}/grib_get -p longitudeOfFirstGridPointInDegrees $ECCODES_SAMPLES_PATH/$sample1`
+    ${tools_dir}/grib_set -s Ni=1,longitudeOfLastGridPointInDegrees=$lon1 $ECCODES_SAMPLES_PATH/$sample1 $tempGrib
     grib_check_key_equals $tempGrib Ni 1
     ${tools_dir}/grib_ls -l 10,20,1 $tempGrib > $temp
     grep -q "Grid Point chosen #1 index=" $temp
@@ -230,8 +232,14 @@ set +e
 ${tools_dir}/grib_ls -l 10,20 $tempGrib > $temp 2>&1
 status=$?
 set -e
-[ $status -ne 0 ]
-grep -q "Grid has 64 distinct latitudes and 1 distinct longitudes" $temp
+if [ $ECKIT_GEO_IN_USE -eq 0 ]; then
+    [ $status -ne 0 ]
+    grep -q "Grid has 64 distinct latitudes and 1 distinct longitudes" $temp
+else
+    # eckit::geo: a global grid, from 370 to 10 degrees
+    [ $status -eq 0 ]
+    grep -q "Grid Point chosen #1 index=3708 latitude=9.77 " $temp
+fi
 
 # Repeated coordinates (zero increment): regular lat/lon, all latitudes equal
 sample2=$ECCODES_SAMPLES_PATH/regular_ll_sfc_grib2.tmpl
@@ -241,7 +249,11 @@ ${tools_dir}/grib_ls -l 10,20 $tempGrib > $temp 2>&1
 status=$?
 set -e
 [ $status -ne 0 ]
-grep -q "Grid has 1 distinct latitudes and 16 distinct longitudes" $temp
+if [ $ECKIT_GEO_IN_USE -eq 0 ]; then
+    grep -q "Grid has 1 distinct latitudes and 16 distinct longitudes" $temp
+else
+    grep -q "Wrong number of points" $temp
+fi
 
 
 # Reduced grids: number of grid points out-of-sync with the Data Section or the pl array
