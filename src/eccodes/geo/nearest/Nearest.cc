@@ -154,25 +154,29 @@ int Nearest::grib_nearest_find_generic(
             free(neighbours);
             return ret;
         }
-        /* First pass: collect all latitudes and longitudes */
+        /* First pass: collect all latitudes and longitudes.
+         * A grid point outside the domain of the projection (e.g. not visible in a space view) has NaN
+         * coordinates: it cannot be a neighbour, and NaNs cannot be sorted or compared */
         while (grib_iterator_next(iter, &lat, &lon, &the_value)) {
             ++the_index;
-            if (!std::isfinite(lat) || !std::isfinite(lon)) {
-                /* e.g., grid point outside the domain of the projection. NaNs cannot be sorted or compared */
-                grib_context_log(h->context, GRIB_LOG_ERROR,
-                                 "Nearest: Invalid grid point coordinates (lat=%g, lon=%g)", lat, lon);
-                grib_iterator_delete(iter);
-                free(neighbours);
-                return GRIB_GEOCALCULUS_PROBLEM;
-            }
+            if (!std::isfinite(lat) || !std::isfinite(lon))
+                continue;
             ECCODES_ASSERT(ilat < *out_lats_count);
             ECCODES_ASSERT(ilon < *out_lons_count);
             (*out_lats)[ilat++] = lat;
             (*out_lons)[ilon++] = lon;
         }
+        if (ilat == 0) {
+            grib_context_log(h->context, GRIB_LOG_ERROR, "Nearest: No grid point with valid coordinates");
+            grib_iterator_delete(iter);
+            free(neighbours);
+            return GRIB_GEOCALCULUS_PROBLEM;
+        }
+        *out_lats_count = ilat;
+        *out_lons_count = ilon;
 
         /* See between which 2 latitudes our point lies */
-        qsort(*out_lats, nvalues, sizeof(double), &compare_doubles_ascending);
+        qsort(*out_lats, *out_lats_count, sizeof(double), &compare_doubles_ascending);
         grib_binary_search(*out_lats, *out_lats_count - 1, inlat, &idx_upper, &idx_lower);
         lat2 = (*out_lats)[idx_upper];
         lat1 = (*out_lats)[idx_lower];
@@ -183,7 +187,10 @@ int Nearest::grib_nearest_find_generic(
         the_index = 0;
         i = 0;
         while (grib_iterator_next(iter, &lat, &lon, &the_value)) {
-            if (lat > lat2 + LAT_DELTA || lat < lat1 - LAT_DELTA) {
+            if (!std::isfinite(lat) || !std::isfinite(lon)) {
+                /* Ignore grid points outside the domain of the projection (see above) */
+            }
+            else if (lat > lat2 + LAT_DELTA || lat < lat1 - LAT_DELTA) {
                 /* Ignore latitudes too far from our point */
             }
             else {
