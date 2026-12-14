@@ -22,12 +22,15 @@ done
 
 # Coded values of various packings (the index must be checked against their number)
 temp=temp.grib_array_elements.grib
-files="boustrophedonic.grib1 constant_width_bitmap.grib gen_ext_spd_2.grib"
+files="constant_width_bitmap.grib gen_ext_spd_2.grib"
 # grid_second_order (general extended)
 files="$files gen_ext.grib gen_ext_spd_3.grib gen_ext_boust.grib"
 for f in $files; do
     $EXEC ${test_dir}/grib_array_elements ${data_dir}/$f values
 done
+# Boustrophedonic ordering with a bitmap: the index of an element of the values relates to the
+# coded values (GRIB-564)
+$EXEC ${test_dir}/grib_array_elements ${data_dir}/boustrophedonic.grib1 codedValues
 ${tools_dir}/grib_set -r -s packingType=grid_complex ${data_dir}/regular_latlon_surface.grib2 $temp
 $EXEC ${test_dir}/grib_array_elements $temp codedValues
 if [ $HAVE_PNG -eq 1 ]; then
