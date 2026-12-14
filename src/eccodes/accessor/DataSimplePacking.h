@@ -32,6 +32,10 @@ public:
     int unpack_double_subarray(double* val, size_t start, size_t len) override;
 
 protected:
+    // true: use the ecpack_simple library (packages/ecpack_simple), false: the legacy code.
+    // The legacy code is the default; ECCODES_USE_ECPACK_SIMPLE=1 selects the library.
+    static bool use_new_simple_packing();
+
     int edition_ = 0;
     const char* units_factor_ = nullptr;
     const char* units_bias_ = nullptr;

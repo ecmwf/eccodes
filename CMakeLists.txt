@@ -15,7 +15,7 @@
 #       -DCMAKE_INSTALL_PREFIX=/path/to/install
 #
 #       -DCMAKE_MODULE_PATH=/path/to/ecbuild/cmake
-cmake_minimum_required( VERSION 3.12 FATAL_ERROR )
+cmake_minimum_required( VERSION 3.18 FATAL_ERROR )
 
 find_package( ecbuild 3.7 HINTS ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_CURRENT_SOURCE_DIR}/../ecbuild)
 if(NOT ecbuild_FOUND)
@@ -179,6 +179,15 @@ ecbuild_add_option( FEATURE AEC
     DESCRIPTION "Support for Adaptive Entropy Coding (WMO GRIB CCSDS)"
     DEFAULT ON
     CONDITION libaec_FOUND )
+
+# CCSDS: ecpack_ccsds (packages/ecpack_ccsds) is always built. Without AEC it is the only implementation;
+# with AEC libaec is the default and ECCODES_USE_ECPACK_CCSDS=1 selects ecpack_ccsds at runtime.
+# Simple packing: the legacy code and the ecpack_simple library (packages/ecpack_simple) are
+# both built. The legacy code is the default; ECCODES_USE_ECPACK_SIMPLE=1 selects the library.
+# Spectral complex packing: the legacy code and the ecpack_spectral_complex library
+# (packages/ecpack_spectral_complex) are both built. The legacy code is the default; ECCODES_USE_ECPACK_SPECTRAL_COMPLEX=1
+# selects the library. ECCODES_ECPACK_SPECTRAL_COMPLEX_OPERATOR=optimal selects the library with the laplacian operator
+# of the smallest expected error (ECC-2393) instead of the fit of legacy ecCodes.
 
 ecbuild_find_python( VERSION 3.6 NO_LIBS )
 # find_package( NumPy )
@@ -478,6 +487,16 @@ include_directories(
 
 add_subdirectory( definitions ) # must be before memfs
 add_subdirectory( memfs )
+# Standalone libraries, also buildable and installable on their own (see packages/*/CMakeLists.txt)
+set( ECPACK_CCSDS_BUILD_TESTS ${ENABLE_TESTS} )
+set( ECPACK_CCSDS_INSTALL OFF )
+add_subdirectory( packages/ecpack_ccsds )
+set( ECPACK_SIMPLE_BUILD_TESTS ${ENABLE_TESTS} )
+set( ECPACK_SIMPLE_INSTALL OFF )
+add_subdirectory( packages/ecpack_simple )
+set( ECPACK_SPECTRAL_COMPLEX_BUILD_TESTS ${ENABLE_TESTS} )
+set( ECPACK_SPECTRAL_COMPLEX_INSTALL OFF )
+add_subdirectory( packages/ecpack_spectral_complex )
 add_subdirectory( src )
 if( HAVE_BUILD_TOOLS )
     add_subdirectory( tools )
