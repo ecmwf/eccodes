@@ -154,9 +154,15 @@ int Bitmap::unpack_float(float* val, size_t* len)
 int Bitmap::unpack_double_element(size_t idx, double* val)
 {
     long pos = offset_ * 8;
-    int err = check_bitmap_size(this, static_cast<long>(idx) + 1);
+    long tlen = 0;
+    int err = value_count(&tlen);
     if (err)
         return err;
+    if ((err = check_bitmap_size(this, tlen)) != GRIB_SUCCESS)
+        return err;
+    // The index is unsigned: a negative one is a very large one
+    if (tlen < 0 || idx >= static_cast<size_t>(tlen))
+        return GRIB_INVALID_ARGUMENT;
 
     pos += idx;
     *val = (double)grib_decode_unsigned_long(this->get_enclosing_handle()->buffer->data, &pos, 1);
