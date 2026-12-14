@@ -20,8 +20,10 @@
 
 #include <atomic>
 #include <cerrno>
+#include <climits>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <string>
 #include <thread>
 #include <vector>
@@ -35,25 +37,49 @@ static std::atomic<bool> builders_done{ false };
 
 // Very long file names (paths) widen the race window of the unlocked filename
 // comparison in grib_file_open() (the file_pool.current fast path) and make the
-// failure reproducible
-static const int DIR_DEPTH = 8;
+// failure reproducible.
+// The path is as long as the platform allows (PATH_MAX is 4096 on Linux but only
+// 1024 on macOS). PATH_MAX limits the string passed to the system calls, so the
+// length of the current working directory does not matter for relative paths.
+static const size_t MAX_DIR_DEPTH = 8;
+static const size_t MAX_DIR_NAME_LEN = 240;  // below NAME_MAX (255)
+static const char* BASENAME_PREFIX = "/grib_threads_gh-643-index.";
+static std::vector<size_t> dir_name_lens;
 
-static std::string dir_name(int depth)
+static void compute_dir_name_lens()
+{
+#ifdef PATH_MAX
+    const size_t path_max = PATH_MAX;
+#else
+    const size_t path_max = 1024;
+#endif
+    // Room for the terminating NUL, the leading ".", the basename (prefix, file number and
+    // ".grib") and a safety margin
+    const size_t reserved = 1 + 1 + strlen(BASENAME_PREFIX) + 16 + 16;
+    size_t budget = path_max > reserved ? path_max - reserved : 0;
+    while (dir_name_lens.size() < MAX_DIR_DEPTH && budget > 1) {
+        const size_t len = budget - 1 < MAX_DIR_NAME_LEN ? budget - 1 : MAX_DIR_NAME_LEN;
+        dir_name_lens.push_back(len);
+        budget -= len + 1;  // "/" + name
+    }
+}
+
+static std::string dir_name(size_t depth)
 {
     std::string dir = ".";
-    for (int d = 0; d < depth; ++d)
-        dir += "/" + std::string(240, 'a' + d);
+    for (size_t d = 0; d < depth; ++d)
+        dir += "/" + std::string(dir_name_lens[d], (char)('a' + d));
     return dir;
 }
 
 static std::string file_name(int i)
 {
-    return dir_name(DIR_DEPTH) + "/grib_threads_gh-643-index." + std::to_string(i) + ".grib";
+    return dir_name(dir_name_lens.size()) + BASENAME_PREFIX + std::to_string(i) + ".grib";
 }
 
 static void make_dirs()
 {
-    for (int d = 1; d <= DIR_DEPTH; ++d) {
+    for (size_t d = 1; d <= dir_name_lens.size(); ++d) {
         if (mkdir(dir_name(d).c_str(), 0755) != 0 && errno != EEXIST) {
             perror(dir_name(d).c_str());
             exit(1);
@@ -63,7 +89,7 @@ static void make_dirs()
 
 static void remove_dirs()
 {
-    for (int d = DIR_DEPTH; d >= 1; --d) {
+    for (size_t d = dir_name_lens.size(); d >= 1; --d) {
         if (rmdir(dir_name(d).c_str()) != 0)
             perror(dir_name(d).c_str());
     }
@@ -164,6 +190,7 @@ int main(int argc, char** argv)
     const int num_iterations = parse_positive_int(argc > 2 ? argv[2] : NULL, 2000);
     int err = 0;
 
+    compute_dir_name_lens();
     make_dirs();
     for (int i = 0; i <= num_builders; ++i)
         create_data_file(file_name(i), 1 + i * NUM_LEVELS);
@@ -185,7 +212,8 @@ int main(int argc, char** argv)
 
     codes_index_delete(index);
 
-    printf("GitHub #643: builders=%d iterations=%d failures=%ld\n", num_builders, num_iterations, num_failures.load());
+    printf("GitHub #643: builders=%d iterations=%d path_length=%zu failures=%ld\n", num_builders, num_iterations,
+           file_name(0).size(), num_failures.load());
     for (int i = 0; i <= num_builders; ++i)
         if (remove(file_name(i).c_str()) != 0)
             perror(file_name(i).c_str());

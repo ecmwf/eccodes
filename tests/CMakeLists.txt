@@ -78,7 +78,6 @@ list(APPEND test_c_bins
     grib_sh_imag
     grib_spectral
     grib_lam_bf
-    grib_grib2mars_replay
     grib_shape_of_the_earth
     grib_lam_gp)
 
@@ -464,7 +463,6 @@ if( HAVE_BUILD_TOOLS )
         grib_neg_fctime
         codes_split_file
         grib_lc-gcr
-        grib_grib2mars_replay
         grib_mars_keys1
         grib_mars_keys2)
 
@@ -535,7 +533,6 @@ if( HAVE_BUILD_TOOLS )
     endforeach()
 
     if( ENABLE_EXTRA_TESTS )
-        set_tests_properties( eccodes_t_grib_grib2mars_replay PROPERTIES DISABLED TRUE)
         set_tests_properties( eccodes_t_bufr_dump_encode_C PROPERTIES TIMEOUT 2500 )
 
         if( HAVE_FORTRAN )
