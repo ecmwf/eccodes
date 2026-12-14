@@ -20,14 +20,3 @@ ctest --test-dir "$build" --output-on-failure -L download_data -j 6 --repeat unt
 cp "$CI_SOURCE_DIR/.ci/ctest-cost-data.txt" "$build/Testing/Temporary/CTestCostData.txt"
 ECCODES_ECKIT_GEO={{ eckit_geo_env }} ctest --test-dir "$build" --output-on-failure -LE download_data -j "$jobs"
 {% endblock %}
-{% block install %}
-{% if execution == "hpc-atos" %}
-# ~24k small definition files: installing straight onto shared scratch is
-# metadata-bound (7 to >35 min), so stage on node-local SSD and tar from there.
-stage="${TMPDIR:-/tmp}/stage"
-DESTDIR="$stage" cmake --install "$build"
-install_root="$stage$CI_INSTALL_PREFIX"
-{% else %}
-{{ super() }}
-{% endif %}
-{% endblock %}

@@ -116,6 +116,14 @@ options = "static"
 container = "eccr.ecmwf.int/public-ci-images/ubuntu24.04-gcc13-gfortran13:latest"
 platform = "ubuntu-24.04"
 
+# The definitions and samples as installed files; every other leg has them in MEMFS.
+[[matrix.build.include]]
+cxx-compiler = "g++-13"
+c-compiler = "gcc-13"
+options = "no-memfs"
+container = "eccr.ecmwf.int/public-ci-images/ubuntu24.04-gcc13-gfortran13:latest"
+platform = "ubuntu-24.04"
+
 # ARC runners off: legs on other platforms disabled until they are back.
 # [[matrix.build.include]]
 # runs-on = "arc-runner-very-large"

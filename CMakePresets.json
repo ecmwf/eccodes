@@ -33,6 +33,13 @@
       }
     },
     {
+      "name": "no-memfs",
+      "inherits": "ci",
+      "cacheVariables": {
+        "ENABLE_MEMFS": "OFF"
+      }
+    },
+    {
       "name": "strict",
       "description": "The trailing -Wno-* flags are the warnings not yet fixed; each fix drops its flag",
       "inherits": "ci",
