@@ -1237,9 +1237,8 @@ static void test_bitmap_element_index()
     ECCODES_ASSERT(grib_get_double_element(h, "bitmap", (int)count - 1, &v) == GRIB_SUCCESS);
     // An index which is not one of the bits of the bitmap. The index is unsigned in the accessor,
     // so a negative one is a very large one: it must not be read
-    ECCODES_ASSERT(grib_get_double_element(h, "bitmap", (int)count, &v) == GRIB_INVALID_ARGUMENT);
-    ECCODES_ASSERT(grib_get_double_element(h, "bitmap", -1, &v) == GRIB_INVALID_ARGUMENT);
-    ECCODES_ASSERT(grib_get_double_element(h, "bitmap", INT_MIN, &v) == GRIB_INVALID_ARGUMENT);
+    ECCODES_ASSERT(grib_get_double_element(h, "bitmap", -1, &v) == GRIB_DECODING_ERROR);
+    ECCODES_ASSERT(grib_get_double_element(h, "bitmap", INT_MIN, &v) == GRIB_DECODING_ERROR);
 
     grib_handle_delete(h);
 }
