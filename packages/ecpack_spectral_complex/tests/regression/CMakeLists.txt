@@ -72,12 +72,12 @@ add_test(NAME ${ECPACK_SPECTRAL_COMPLEX_TEST_PREFIX}unpack_ieee_project_flags CO
 
 # A consumer compiling the header code with -ffast-math after the usage requirements: NaN and infinity must
 # still be rejected (a source file option comes after the target and interface options)
-check_cxx_compiler_flag(-ffast-math ECPACK_SPECTRAL_COMPLEX_HAVE_FAST_MATH)
+ecpack_spectral_complex_check_flags(ECPACK_SPECTRAL_COMPLEX_HAVE_FAST_MATH COMPILE -ffast-math)
 if(ECPACK_SPECTRAL_COMPLEX_HAVE_FAST_MATH)
   ecpack_spectral_complex_add_test(fast_math_consumer)
   set(ecpack_spectral_complex_fast_math_options -ffast-math)
   # Clang warns about the infinity constants of the ecpack_simple headers with -ffast-math (intended here)
-  check_cxx_compiler_flag(-Wno-nan-infinity-disabled ECPACK_SPECTRAL_COMPLEX_HAVE_WNO_NAN_INFINITY_DISABLED)
+  ecpack_spectral_complex_check_flags(ECPACK_SPECTRAL_COMPLEX_HAVE_WNO_NAN_INFINITY_DISABLED COMPILE -Wno-nan-infinity-disabled)
   if(ECPACK_SPECTRAL_COMPLEX_HAVE_WNO_NAN_INFINITY_DISABLED)
     list(APPEND ecpack_spectral_complex_fast_math_options -Wno-nan-infinity-disabled)
   endif()

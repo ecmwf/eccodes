@@ -116,12 +116,12 @@ add_test(NAME ${ECPACK_SIMPLE_TEST_PREFIX}bit_packing_reference COMMAND ecpack_s
 # README, "Floating-point compiler options"): copies of these tests that compile the library
 # sources so check that this suffices for the validation of the values and parameters. Not the tests of denormal values: linking with
 # -ffast-math makes the CPU flush them to zero, which a library cannot prevent.
-check_cxx_compiler_flag(-ffast-math ECPACK_SIMPLE_HAVE_FAST_MATH)
-check_cxx_compiler_flag(-fno-fast-math ECPACK_SIMPLE_HAVE_NO_FAST_MATH)  # not icc
+ecpack_simple_check_flags(ECPACK_SIMPLE_HAVE_FAST_MATH COMPILE -ffast-math)
+ecpack_simple_check_flags(ECPACK_SIMPLE_HAVE_NO_FAST_MATH COMPILE -fno-fast-math)  # not icc
 # Clang 14 reports that -fno-fast-math after -ffast-math resets the contraction: as intended here
 set(ecpack_simple_no_overriding_option "")
 if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
-  check_cxx_compiler_flag(-Wno-overriding-t-option ECPACK_SIMPLE_HAVE_WNO_OVERRIDING_T_OPTION)
+  ecpack_simple_check_flags(ECPACK_SIMPLE_HAVE_WNO_OVERRIDING_T_OPTION COMPILE -Wno-overriding-t-option)
   if(ECPACK_SIMPLE_HAVE_WNO_OVERRIDING_T_OPTION)
     set(ecpack_simple_no_overriding_option -Wno-overriding-t-option)
   endif()

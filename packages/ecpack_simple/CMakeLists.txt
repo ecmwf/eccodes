@@ -69,10 +69,10 @@ include(GNUInstallDirs)
 # Optimisation flags for the packing loops (also used for the tests): -O3, the floating-point
 # options that this compiler needs (cmake/ecpack_simpleFloatingPoint.cmake: AUTO, ON or OFF per
 # option, with their measured performance impact) and -march=native (ECPACK_SIMPLE_NATIVE_ARCH)
-include(CheckCXXCompilerFlag)
+include(${PROJECT_SOURCE_DIR}/cmake/ecpack_simpleCheckFlags.cmake)
 set(ECPACK_SIMPLE_ARCH_FLAGS "")
 if(ECPACK_SIMPLE_NATIVE_ARCH AND NOT CMAKE_CROSSCOMPILING)
-  check_cxx_compiler_flag("-march=native" ECPACK_SIMPLE_HAVE_MARCH_NATIVE)
+  ecpack_simple_check_flags(ECPACK_SIMPLE_HAVE_MARCH_NATIVE COMPILE -march=native)
   if(ECPACK_SIMPLE_HAVE_MARCH_NATIVE)
     set(ECPACK_SIMPLE_ARCH_FLAGS -march=native -mtune=native)
   endif()

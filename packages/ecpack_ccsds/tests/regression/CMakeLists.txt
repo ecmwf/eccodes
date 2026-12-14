@@ -24,13 +24,12 @@ ecpack_ccsds_add_test(encode_byte_order)
 
 # A user who compiles with -ffast-math must add -fno-fast-math after it (ECPACK_CCSDS_NO_FAST_MATH=ON; README,
 # "Floating-point compiler options"): copies of these tests compiled so check that this suffices
-include(CheckCXXCompilerFlag)
-check_cxx_compiler_flag(-ffast-math ECPACK_CCSDS_HAVE_FAST_MATH)
-check_cxx_compiler_flag(-fno-fast-math ECPACK_CCSDS_HAVE_NO_FAST_MATH)  # not icc
+ecpack_ccsds_check_flags(ECPACK_CCSDS_HAVE_FAST_MATH COMPILE -ffast-math)
+ecpack_ccsds_check_flags(ECPACK_CCSDS_HAVE_NO_FAST_MATH COMPILE -fno-fast-math)  # not icc
 # Clang 14 reports that -fno-fast-math after -ffast-math resets the contraction: as intended here
 set(ecpack_ccsds_no_overriding_option "")
 if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
-  check_cxx_compiler_flag(-Wno-overriding-t-option ECPACK_CCSDS_HAVE_WNO_OVERRIDING_T_OPTION)
+  ecpack_ccsds_check_flags(ECPACK_CCSDS_HAVE_WNO_OVERRIDING_T_OPTION COMPILE -Wno-overriding-t-option)
   if(ECPACK_CCSDS_HAVE_WNO_OVERRIDING_T_OPTION)
     set(ecpack_ccsds_no_overriding_option -Wno-overriding-t-option)
   endif()
@@ -91,8 +90,8 @@ add_test(NAME ${ECPACK_CCSDS_TEST_PREFIX}consumer_threads COMMAND consumer_threa
 # Translation units compiled for different instruction sets in one program (x86-64: -mavx2 and the
 # baseline): each must use its own instances of the functions (One Definition Rule)
 if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD64|amd64)$" AND NOT CMAKE_CROSSCOMPILING)
-  check_cxx_compiler_flag(-mavx2 ECPACK_CCSDS_HAVE_MAVX2)
-  check_cxx_compiler_flag(-march=x86-64 ECPACK_CCSDS_HAVE_MARCH_X86_64)  # not icc, nvc++
+  ecpack_ccsds_check_flags(ECPACK_CCSDS_HAVE_MAVX2 COMPILE -mavx2)
+  ecpack_ccsds_check_flags(ECPACK_CCSDS_HAVE_MARCH_X86_64 COMPILE -march=x86-64)  # not icc, nvc++
   if(ECPACK_CCSDS_HAVE_MAVX2 AND ECPACK_CCSDS_HAVE_MARCH_X86_64)
     add_executable(isa_odr ${CMAKE_CURRENT_SOURCE_DIR}/isa_odr.cc ${CMAKE_CURRENT_SOURCE_DIR}/isa_odr_avx2.cc)
     target_link_libraries(isa_odr PRIVATE ecpack::ccsds)

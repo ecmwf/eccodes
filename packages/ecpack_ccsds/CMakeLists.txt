@@ -58,10 +58,10 @@ include(GNUInstallDirs)
 # Optimisation flags for the coder (tests; ecCodes uses them for its CCSDS accessor): -O3, the
 # floating-point options that this compiler needs (cmake/ecpack_ccsdsFloatingPoint.cmake: AUTO, ON or OFF
 # per option, with their measured performance impact) and -march=native (ECPACK_CCSDS_NATIVE_ARCH)
-include(CheckCXXCompilerFlag)
+include(${PROJECT_SOURCE_DIR}/cmake/ecpack_ccsdsCheckFlags.cmake)
 set(ECPACK_CCSDS_ARCH_FLAGS "")
 if(ECPACK_CCSDS_NATIVE_ARCH AND NOT CMAKE_CROSSCOMPILING)
-  check_cxx_compiler_flag("-march=native" ECPACK_CCSDS_HAVE_MARCH_NATIVE)
+  ecpack_ccsds_check_flags(ECPACK_CCSDS_HAVE_MARCH_NATIVE COMPILE -march=native)
   if(ECPACK_CCSDS_HAVE_MARCH_NATIVE)
     set(ECPACK_CCSDS_ARCH_FLAGS -march=native -mtune=native)
   endif()
