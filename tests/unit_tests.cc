@@ -14,6 +14,7 @@
 #include "ExceptionHandler.h"
 
 #include <cfloat>
+#include <climits>
 #include <cmath>
 #include <iostream>
 #include <limits>
@@ -1220,6 +1221,29 @@ static void test_accessor_store()
     store.release();
 }
 
+static void test_bitmap_element_index()
+{
+    printf("Running %s ...\n", __func__);
+
+    grib_handle* h = grib_handle_new_from_samples(NULL, "GRIB2");
+    ECCODES_ASSERT(h);
+    ECCODES_ASSERT(grib_set_long(h, "bitmapPresent", 1) == GRIB_SUCCESS);
+    size_t count = 0;
+    ECCODES_ASSERT(grib_get_size(h, "bitmap", &count) == GRIB_SUCCESS);
+    ECCODES_ASSERT(count > 0);
+
+    double v = -1;
+    ECCODES_ASSERT(grib_get_double_element(h, "bitmap", 0, &v) == GRIB_SUCCESS);
+    ECCODES_ASSERT(grib_get_double_element(h, "bitmap", (int)count - 1, &v) == GRIB_SUCCESS);
+    // An index which is not one of the bits of the bitmap. The index is unsigned in the accessor,
+    // so a negative one is a very large one: it must not be read
+    ECCODES_ASSERT(grib_get_double_element(h, "bitmap", (int)count, &v) == GRIB_INVALID_ARGUMENT);
+    ECCODES_ASSERT(grib_get_double_element(h, "bitmap", -1, &v) == GRIB_INVALID_ARGUMENT);
+    ECCODES_ASSERT(grib_get_double_element(h, "bitmap", INT_MIN, &v) == GRIB_INVALID_ARGUMENT);
+
+    grib_handle_delete(h);
+}
+
 void test_grib_is_all_bits_one()
 {
     printf("Running %s ...\n", __func__);
@@ -1450,6 +1474,7 @@ int main(int /*argc*/, char** argv)
 
     test_stl_exceptions();
     test_accessor_store();
+    test_bitmap_element_index();
 
     printf("\n\nProgram %s finished\n", argv[0]);
     return 0;
