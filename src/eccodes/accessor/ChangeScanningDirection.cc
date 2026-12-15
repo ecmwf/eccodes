@@ -90,8 +90,7 @@ int ChangeScanningDirection::pack_long(const long* val, size_t* /*len*/)
         return err;
     }
 
-    ECCODES_ASSERT(axis_);
-    ECCODES_ASSERT(strcmp(axis_, "x") == 0 || strcmp(axis_, "y") == 0);
+    ECCODES_ASSERT(axis_ && (strcmp(axis_, "x") == 0 || strcmp(axis_, "y") == 0));
 
     if (axis_[0] == 'x') {
         theEnd = Ni / 2;
