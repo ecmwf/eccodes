@@ -139,4 +139,4 @@ int grib_encode_unsigned_longb(unsigned char* p, unsigned long val, long* bitp, 
     return GRIB_SUCCESS;
 }
 
-#include "grib_bits_ibmpow_opt.cc"
+#include "grib_bits_ibmpow_opt.cc"  // NOLINT(bugprone-suspicious-include)

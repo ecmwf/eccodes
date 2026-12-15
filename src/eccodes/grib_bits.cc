@@ -187,11 +187,11 @@ int grib_encode_signed_longb(unsigned char* p, long val, long* bitp, long nb)
 }
 
 #if GRIB_IBMPOWER67_OPT
-    #include "grib_bits_ibmpow.cc"
+    #include "grib_bits_ibmpow.cc"  // NOLINT(bugprone-suspicious-include)
 #else
     #if FAST_BIG_ENDIAN
-        #include "grib_bits_fast_big_endian.cc"
+        #include "grib_bits_fast_big_endian.cc"  // NOLINT(bugprone-suspicious-include)
     #else
-        #include "grib_bits_any_endian.cc"
+        #include "grib_bits_any_endian.cc"  // NOLINT(bugprone-suspicious-include)
     #endif
 #endif

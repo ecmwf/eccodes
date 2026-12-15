@@ -445,9 +445,9 @@ int grib_encode_size_tb(unsigned char* p, size_t val, long* bitp, long nb)
 }
 
 #if OMP_PACKING
-    #include "grib_bits_any_endian_omp.cc"
+    #include "grib_bits_any_endian_omp.cc"  // NOLINT(bugprone-suspicious-include)
 #elif VECTOR
-    #include "grib_bits_any_endian_vector.cc" /* Experimental */
+    #include "grib_bits_any_endian_vector.cc" /* Experimental */  // NOLINT(bugprone-suspicious-include)
 #else
-    #include "grib_bits_any_endian_simple.cc"
+    #include "grib_bits_any_endian_simple.cc"  // NOLINT(bugprone-suspicious-include)
 #endif
