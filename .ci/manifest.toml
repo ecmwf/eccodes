@@ -375,7 +375,7 @@ deps-build-type = "RelWithDebInfo"
 runs-on = "ubuntu-latest"
 cxx-compiler = "g++-13"
 c-compiler = "gcc-13"
-container = "eccr.ecmwf.int/public-ci-images/ubuntu24.04-gcc13-clang18-analysis:latest"
+container = "eccr.ecmwf.int/public-ci-images/ubuntu24.04-gcc13-analysis:latest"
 platform = "ubuntu-24.04"
 tests = false
 
@@ -386,11 +386,13 @@ options = "strict"
 options = "strict"
 cxx-compiler = "clang++-18"
 c-compiler = "clang-18"
+container = "eccr.ecmwf.int/public-ci-images/ubuntu24.04-clang18-analysis:latest"
 
 [[matrix.lint.include]]
 options = "clang-tidy"
 cxx-compiler = "clang++-18"
 c-compiler = "clang-18"
+container = "eccr.ecmwf.int/public-ci-images/ubuntu24.04-clang18-analysis:latest"
 
 [[matrix.lint.include]]
 options = "cppcheck"
@@ -410,7 +412,7 @@ deps-build-type = "RelWithDebInfo"
 runs-on = "ubuntu-latest"
 cxx-compiler = "g++-13"
 c-compiler = "gcc-13"
-container = "eccr.ecmwf.int/public-ci-images/ubuntu24.04-gcc13-clang18-analysis:latest"
+container = "eccr.ecmwf.int/public-ci-images/ubuntu24.04-gcc13-analysis:latest"
 platform = "ubuntu-24.04"
 
 [[matrix.analysis.include]]
