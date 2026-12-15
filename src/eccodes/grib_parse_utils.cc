@@ -905,6 +905,8 @@ int grib_type_to_int(char id)
             return GRIB_TYPE_LONG;
         case 's':
             return GRIB_TYPE_STRING;
+        default:
+            break;
     }
     return GRIB_TYPE_UNDEFINED;
 }

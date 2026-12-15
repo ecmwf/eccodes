@@ -535,6 +535,8 @@ void Json::dump_attributes(grib_accessor* a)
             case GRIB_TYPE_STRING:
                 dump_string_array(a->attributes_[i], 0);
                 break;
+            default:
+                break;
         }
         a->attributes_[i]->flags_ = flags;
         i++;

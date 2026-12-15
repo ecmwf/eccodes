@@ -2273,6 +2273,8 @@ void grib_print_values(const char* title, const grib_values* values, FILE* out, 
             case GRIB_TYPE_STRING:
                 fprintf(out, "%s", aVal.string_value);
                 break;
+            default:
+                break;
         }
         fprintf(out, " (type=%s)", grib_get_type_name(aVal.type));
         if (aVal.error)

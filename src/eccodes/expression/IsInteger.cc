@@ -68,6 +68,8 @@ const char* IsInteger::evaluate_string(grib_handle* h, char* buf, size_t* /*size
             *err = evaluate_double(h, &dresult);
             snprintf(buf, 32, "%g", dresult);
             break;
+        default:
+            break;
     }
     return buf;
 }

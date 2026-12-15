@@ -22,7 +22,6 @@ Checks: >
   -bugprone-not-null-terminated-result,
   -bugprone-reserved-identifier,
   -bugprone-signed-char-misuse,
-  -bugprone-switch-missing-default-case,
   -clang-analyzer-core.BitwiseShift,
   -clang-analyzer-core.UndefinedBinaryOperatorResult,
   -clang-analyzer-deadcode.DeadStores,

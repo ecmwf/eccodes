@@ -414,6 +414,8 @@ int DataG1SecondOrderGeneralExtendedPacking::unpack(double* dvalues, float* fval
                 X[i] = w;
             }
             break;
+        default:
+            break;
     }
 
     if (dvalues) {  // double-precision
@@ -802,6 +804,8 @@ int DataG1SecondOrderGeneralExtendedPacking::pack_double(const double* val, size
             for (i = numberOfValues - 1; i > 2; i--) {
                 X[i] -= 3 * (X[i - 1] - X[i - 2]) + X[i - 3];
             }
+            break;
+        default:
             break;
     }
     if (orderOfSPD) {

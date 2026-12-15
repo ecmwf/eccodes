@@ -155,6 +155,8 @@ void Dictionary::dump(eccodes::Dumper* dumper)
         case GRIB_TYPE_DOUBLE:
             dumper->dump_double(this, NULL);
             break;
+        default:
+            break;
     }
 }
 

@@ -720,6 +720,8 @@ int ExpandedDescriptors::unpack_long(long* val, size_t* len)
             for (i = 0; i < *len; i++)
                 val[i] = expanded_->v[i]->type;
             break;
+        default:
+            break;
     }
 
     return GRIB_SUCCESS;

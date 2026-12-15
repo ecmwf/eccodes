@@ -212,6 +212,8 @@ static void set_total_length(unsigned char* buffer, const long* section_offset, 
             off = 64;
             grib_encode_unsigned_long(buffer, (unsigned long)totalLength, &off, 64);
             break;
+        default:
+            break;
     }
 }
 
@@ -366,6 +368,8 @@ static grib_handle* grib_sections_copy_internal(grib_handle* hfrom, grib_handle*
                 grib_set_long(h, "discipline", discipline);
             }
             break;
+        default:
+            break;
     }
 
     return h;
@@ -414,6 +418,8 @@ static grib_handle* grib_util_sections_copy_(grib_handle* hfrom, grib_handle* ht
             case 2:
                 sections_to_copy[3] = 1;
                 break;
+            default:
+                break;
         }
     }
 
@@ -428,6 +434,8 @@ static grib_handle* grib_util_sections_copy_(grib_handle* hfrom, grib_handle* ht
                 sections_to_copy[6] = 1;
                 sections_to_copy[7] = 1;
                 break;
+            default:
+                break;
         }
     }
 
@@ -438,6 +446,8 @@ static grib_handle* grib_util_sections_copy_(grib_handle* hfrom, grib_handle* ht
                 break;
             case 2:
                 sections_to_copy[2] = 1;
+                break;
+            default:
                 break;
         }
     }
@@ -455,6 +465,8 @@ static grib_handle* grib_util_sections_copy_(grib_handle* hfrom, grib_handle* ht
                 sections_to_copy[1] = 1;
                 sections_to_copy[4] = 1;
                 break;
+            default:
+                break;
         }
     }
 
@@ -465,6 +477,8 @@ static grib_handle* grib_util_sections_copy_(grib_handle* hfrom, grib_handle* ht
                 break;
             case 2:
                 sections_to_copy[6] = 1;
+                break;
+            default:
                 break;
         }
     }
@@ -540,6 +554,8 @@ static void print_values(const grib_context* c,
                 break;
             case GRIB_TYPE_STRING:
                 fprintf(stderr, "ECCODES DEBUG %s: => %s = \"%s\";\n", title, keyval_pairs[i].name, keyval_pairs[i].string_value);
+                break;
+            default:
                 break;
         }
     }
@@ -1670,6 +1686,8 @@ static grib_handle* grib_util_set_spec_(grib_handle* h,
 
     // Set grid
     switch (spec->grid_type) {
+        default:
+            break;
         case GRIB_UTIL_GRID_SPEC_REGULAR_LL:
         case GRIB_UTIL_GRID_SPEC_ROTATED_LL:
 
@@ -1892,6 +1910,8 @@ static grib_handle* grib_util_set_spec_(grib_handle* h,
             COPY_SPEC_DOUBLE(latitudeOfSouthernPoleInDegrees);
             COPY_SPEC_DOUBLE(longitudeOfSouthernPoleInDegrees);
             COPY_SPEC_DOUBLE(angleOfRotationInDegrees);
+            break;
+        default:
             break;
     }
 
@@ -2441,6 +2461,8 @@ static void set_value(grib_values* value, char* str, int equal)
                     value->has_value = 1;
                 }
             }
+            break;
+        default:
             break;
     }
 }

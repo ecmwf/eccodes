@@ -1780,6 +1780,8 @@ grib_accessor* BufrDataArray::create_attribute_variable(const char* name, grib_s
             len = 0;
             a->pack_string(sval, &len);
             break;
+        default:
+            break;
     }
 
     return a;
@@ -2072,6 +2074,8 @@ grib_accessor* BufrDataArray::create_accessor_from_descriptor(grib_accessor* att
                 accessor->add_attribute(attribute, 0);
             }
             break;
+        default:
+            break;
     }
 
     return accessor;
@@ -2221,6 +2225,8 @@ static int bitmap_ref_skip(grib_accessors_list* al, int* err)
         case 31001:
         case 31002:
             return 1;
+        default:
+            break;
     }
     return 0;
 }
@@ -2255,6 +2261,8 @@ static int is_bitmap_start_descriptor(grib_accessors_list* al, int* err)
                 // anindex->unpack_long(index,&l);
                 return 1;
             }
+        default:
+            break;
     }
     return 0;
 }

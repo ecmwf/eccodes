@@ -93,6 +93,8 @@ void BufrDataElement::dump(eccodes::Dumper* dumper)
         case GRIB_TYPE_STRING:
             dumper->dump_string_array(this, NULL);
             break;
+        default:
+            break;
     }
 }
 
@@ -499,6 +501,8 @@ long BufrDataElement::get_native_type()
         case BUFR_DESCRIPTOR_TYPE_TABLE:
         case BUFR_DESCRIPTOR_TYPE_FLAG:
             ret = GRIB_TYPE_LONG;
+            break;
+        default:
             break;
     }
 
