@@ -165,7 +165,7 @@ typedef struct grib_key_value_list grib_key_value_list;
 
 typedef struct grib_values grib_values;
 
-struct grib_values
+struct grib_values /* NOLINT(clang-analyzer-optin.performance.Padding): public ABI */
 {
     const char* name;
     int type;
