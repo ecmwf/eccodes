@@ -36,7 +36,6 @@ Checks: >
   -clang-analyzer-unix.Malloc,
   -concurrency-mt-unsafe,
   -performance-enum-size,
-  -performance-inefficient-vector-operation,
   -performance-unnecessary-value-param
 WarningsAsErrors: '*'
 CheckOptions:
