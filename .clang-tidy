@@ -15,7 +15,6 @@ Checks: >
   -bugprone-branch-clone,
   -bugprone-easily-swappable-parameters,
   -bugprone-implicit-widening-of-multiplication-result,
-  -bugprone-inc-dec-in-conditions,
   -bugprone-incorrect-roundings,
   -bugprone-integer-division,
   -bugprone-macro-parentheses,

@@ -2508,10 +2508,10 @@ int parse_keyval_string(const char* grib_tool,
                 value = p;
                 equal = 1;
             }
-            else if (*p == '!' && *(++p) == '=') {
+            else if (*p == '!' && *(p + 1) == '=') {
                 *p = '\0';
-                *(p - 1) = '\0';
-                p++;
+                *(p + 1) = '\0';
+                p += 2;
                 value = p;
                 equal = 0;
             }
