@@ -216,6 +216,15 @@ int grib_buffer_replace(grib_accessor* a, const unsigned char* data,
                      "grib_buffer_replace %s offset=%ld oldsize=%ld newsize=%ld message_length=%ld update_paddings=%d",
                      a->name_, (long)offset, oldsize, (long)newsize, (long)message_length, update_paddings);
 
+    /* The data being replaced must lie inside the message: the length of a section comes from the */
+    /* message itself (or the handle can be partial), so it can extend beyond the end of the buffer */
+    if (oldsize < 0 || offset > message_length || (size_t)oldsize > message_length - offset) {
+        grib_context_log(a->context_, GRIB_LOG_ERROR,
+                         "%s: Cannot replace %s (offset=%zu, length=%ld): beyond the end of the message (%zu)",
+                         __func__, a->name_, offset, oldsize, message_length);
+        return GRIB_INVALID_MESSAGE;
+    }
+
     grib_buffer_set_ulength(a->context_,
                             buffer,
                             buffer->ulength + increase);

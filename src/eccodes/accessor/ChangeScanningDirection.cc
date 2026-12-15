@@ -76,7 +76,7 @@ int ChangeScanningDirection::pack_long(const long* val, size_t* /*len*/)
     if ((err = grib_get_size(h, values_, &size)) != GRIB_SUCCESS)
         return err;
 
-    if (size > (size_t)Ni * Nj) {
+    if (Ni < 0 || Nj < 0 || size != (size_t)Ni * (size_t)Nj) {
         grib_context_log(c, GRIB_LOG_ERROR, "%s: Wrong values size!=Ni*Nj (%ld!=%ld*%ld)", accessor_type().c_str(), size, Ni, Nj);
         return GRIB_WRONG_ARRAY_SIZE;
     }

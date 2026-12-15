@@ -125,6 +125,12 @@ int PolarStereographic::init(grib_handle* h, grib_arguments* args)
     if ((ret = grib_get_long_internal(h, s_alternativeRowScanning, &alternativeRowScanning)) != GRIB_SUCCESS)
         return ret;
 
+    if (centralLongitudeInDegrees == GRIB_MISSING_DOUBLE) {
+        /* Raw value 0x7fffffff is decoded as 'missing' (-1e100): the longitude normalisation below would never end */
+        grib_context_log(h->context, GRIB_LOG_ERROR, "%s: Key %s cannot be 'missing'", ITER, s_centralLongitude);
+        return GRIB_GEOCALCULUS_PROBLEM;
+    }
+
     centralLongitude = centralLongitudeInDegrees * DEG2RAD;
     centralLatitude = centralLatitudeInDegrees * DEG2RAD;
     lonFirst = lonFirstInDegrees * DEG2RAD;
@@ -216,10 +222,7 @@ int PolarStereographic::init(grib_handle* h, grib_arguments* args)
             }
             *lats = *lats * RAD2DEG;
             *lons = *lons * RAD2DEG;
-            while (*lons < 0)
-                *lons += 360;
-            while (*lons > 360)
-                *lons -= 360;
+            *lons = normalise_longitude_in_degrees(*lons);
             lons++;
             lats++;
 

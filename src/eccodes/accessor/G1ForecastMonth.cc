@@ -137,7 +137,7 @@ int G1ForecastMonth::unpack_long_edition1(long* val)
         if (check) {
             grib_context_log(context_, GRIB_LOG_ERROR, "%s=%ld (%s-%s)=%ld", fcmonth_,
                              gribForecastMonth, base_date_, verification_yearmonth_, fcmonth);
-            ECCODES_ASSERT(gribForecastMonth == fcmonth);
+            return GRIB_DECODING_ERROR;
         }
         else {
             *val = gribForecastMonth;

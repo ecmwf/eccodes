@@ -190,6 +190,17 @@ void ExpandedDescriptors::__expand(bufr_descriptors_array* unexpanded, bufr_desc
                     *err = GRIB_DECODING_ERROR;
                     return;
                 }
+                /* The descriptor straight after the delayed replication is decoded/encoded as the
+                 * number of repetitions, so it must be a replication factor i.e., class 31 */
+                u0 = grib_bufr_descriptors_array_get(unexpanded, 0);
+                if (u0->F != 0 || u0->X != 31) {
+                    grib_context_log(c, GRIB_LOG_ERROR,
+                                     "Delayed replication: %06ld: expected a replication factor (e.g. 31001) but found %06ld",
+                                     u->code, u0->code);
+                    grib_bufr_descriptors_array_delete(inner_unexpanded);
+                    *err = GRIB_DECODING_ERROR;
+                    goto cleanup;
+                }
                 for (j = 0; j < us->X + 1; j++) {
                     DESCRIPTORS_POP_FRONT_OR_RETURN(unexpanded, u0);
                     grib_bufr_descriptors_array_push(inner_unexpanded, u0);
@@ -248,33 +259,35 @@ void ExpandedDescriptors::__expand(bufr_descriptors_array* unexpanded, bufr_desc
                     printf("+++ pop  %06ld [%s]\n", ur[j]->code, descriptor_type_name(ur[j]->type));
 #endif
                 }
-                inner_unexpanded = grib_bufr_descriptors_array_new(DESC_SIZE_INIT, DESC_SIZE_INCR);
-                for (j = 0; j < us->X; j++) {
-                    urc = grib_bufr_descriptor_clone(ur[j]);
-                    grib_bufr_descriptors_array_push(inner_unexpanded, urc);
-                }
-                for (k = 1; k < us->Y; k++) {
+                /* Expand each of the Y copies of the X replicated descriptors on its own.
+                 * If the copies were joined into one list first, a replication inside one copy could take
+                 * its descriptors from the next copy and the list to expand would never get shorter
+                 * (e.g. 101002 101002 recursed until the stack was exhausted) */
+                size = 0;
+                for (k = 0; k < us->Y; k++) {
+                    inner_unexpanded = grib_bufr_descriptors_array_new(DESC_SIZE_INIT, DESC_SIZE_INCR);
                     for (j = 0; j < us->X; j++) {
                         urc = grib_bufr_descriptor_clone(ur[j]);
                         grib_bufr_descriptors_array_push(inner_unexpanded, urc);
                     }
+                    inner_expanded = do_expand(inner_unexpanded, ccp, err);
+                    grib_bufr_descriptors_array_delete(inner_unexpanded);
+                    if (*err)
+                        break;
+#if MYDEBUG
+                    for (i = 0; i < inner_expanded->n; i++) {
+                        for (idepth = 0; idepth < global_depth; idepth++)
+                            printf("\t");
+                        printf("+++ push %06ld\n", inner_expanded->v[i]->code);
+                    }
+#endif
+                    size += BUFR_DESCRIPTORS_ARRAY_USED_SIZE(inner_expanded);
+                    grib_bufr_descriptors_array_append(expanded, inner_expanded);
                 }
                 for (i = 0; i < us->X; i++)
                     grib_bufr_descriptor_delete(ur[i]);
-
-                inner_expanded = do_expand(inner_unexpanded, ccp, err);
                 if (*err)
-                    return;
-                grib_bufr_descriptors_array_delete(inner_unexpanded);
-#if MYDEBUG
-                for (i = 0; i < inner_expanded->n; i++) {
-                    for (idepth = 0; idepth < global_depth; idepth++)
-                        printf("\t");
-                    printf("+++ push %06ld\n", inner_expanded->v[i]->code);
-                }
-#endif
-                size = BUFR_DESCRIPTORS_ARRAY_USED_SIZE(inner_expanded);
-                grib_bufr_descriptors_array_append(expanded, inner_expanded);
+                    goto cleanup;
             }
             break;
 
@@ -317,6 +330,15 @@ void ExpandedDescriptors::__expand(bufr_descriptors_array* unexpanded, bufr_desc
                 }
                 else {
                     u->width += ccp->extraWidth;
+                    if (u->width < 0) {
+                        /* Operator 201YYY can reduce the width by up to 127 bits */
+                        grib_context_log(c, GRIB_LOG_ERROR,
+                                         "Descriptor %6.6ld: change of data width by %d gives invalid bit width %ld",
+                                         u->code, ccp->extraWidth, u->width);
+                        grib_bufr_descriptor_delete(u);
+                        *err = GRIB_DECODING_ERROR;
+                        goto cleanup;
+                    }
                     u->reference *= ccp->referenceFactor;
                     grib_bufr_descriptor_set_scale(u, u->scale + ccp->extraScale);
                 }
@@ -479,7 +501,7 @@ int ExpandedDescriptors::expand()
     int i;
     long* u = 0;
     char key[50] = { 0 };
-    long centre, masterTablesVersionNumber, localTablesVersionNumber, masterTablesNumber;
+    long centre, subCentre, masterTablesVersionNumber, localTablesVersionNumber, masterTablesNumber;
     change_coding_params ccp;
     bufr_descriptors_array* unexpanded = NULL;
     bufr_descriptors_array* unexpanded_copy = NULL;
@@ -489,7 +511,8 @@ int ExpandedDescriptors::expand()
     int operator206yyy_width = 0; /* width specified by operator 206YYY */
 
     if (!do_expand_) {
-        return err;
+        /* A previous expansion may have failed, e.g. invalid descriptors */
+        return expanded_ ? GRIB_SUCCESS : GRIB_DECODING_ERROR;
     }
     do_expand_ = 0;
     if (rank_ != 0) {
@@ -518,6 +541,12 @@ int ExpandedDescriptors::expand()
     err = grib_get_long(h, "bufrHeaderCentre", &centre);
     if (err)
         return err;
+    /* The local tables depend on the sub-centre too (see tablesLocalDir) */
+    err = grib_get_long(h, "bufrHeaderSubCentre", &subCentre);
+    if (err == GRIB_NOT_FOUND)
+        subCentre = -1; /* BUFR edition 1 has no sub-centre */
+    else if (err)
+        return err;
     err = grib_get_long(h, "masterTablesVersionNumber", &masterTablesVersionNumber);
     if (err)
         return err;
@@ -528,7 +557,7 @@ int ExpandedDescriptors::expand()
     if (err)
         return err;
 
-    snprintf(key, sizeof(key), "%ld_%ld_%ld_%ld_%ld", centre, masterTablesVersionNumber, localTablesVersionNumber, masterTablesNumber, u[0]);
+    snprintf(key, sizeof(key), "%ld_%ld_%ld_%ld_%ld_%ld", centre, subCentre, masterTablesVersionNumber, localTablesVersionNumber, masterTablesNumber, u[0]);
     expanded = grib_context_expanded_descriptors_list_get(c, key, u, unexpandedSize);
     if (expanded) {
         expanded_ = expanded;
@@ -738,8 +767,11 @@ int ExpandedDescriptors::value_count(long* rlen)
     if (err) {
         grib_context_log(context_, GRIB_LOG_ERROR, "%s unable to compute size", name_);
         grib_bufr_descriptors_array_delete(expanded_);
+        expanded_ = NULL;
         return err;
     }
+    if (!expanded_)
+        return GRIB_DECODING_ERROR;
     *rlen = BUFR_DESCRIPTORS_ARRAY_USED_SIZE(expanded_);
     return err;
 }

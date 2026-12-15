@@ -10,6 +10,8 @@
 
 #include "Bitmap.h"
 
+#include <limits>
+
 namespace eccodes::accessor
 {
 
@@ -25,8 +27,8 @@ void Bitmap::compute_size()
     if (slen == 0) {
         grib_accessor* seclen;
         size_t size;
-        /* Assume reparsing */
-        ECCODES_ASSERT(hand->loader != 0);
+        /* A zero length is expected when reparsing (the loader is set). */
+        /* Otherwise it was decoded from an invalid message: the bitmap is then empty (see below) */
         if (hand->loader != 0) {
             seclen = grib_find_accessor(hand, sLength_);
             ECCODES_ASSERT(seclen);
@@ -154,7 +156,9 @@ int Bitmap::unpack_float(float* val, size_t* len)
 int Bitmap::unpack_double_element(size_t idx, double* val)
 {
     long pos = offset_ * 8;
-    int err = check_bitmap_size(this, static_cast<long>(idx) + 1);
+    // The index is unsigned: a negative one is a very large one, beyond any bitmap
+    const long maxBits = std::numeric_limits<long>::max();
+    int err = check_bitmap_size(this, idx < static_cast<size_t>(maxBits) ? static_cast<long>(idx) + 1 : maxBits);
     if (err)
         return err;
 
@@ -186,7 +190,7 @@ size_t Bitmap::string_length()
 int Bitmap::unpack_string(char* val, size_t* len)
 {
     grib_handle* hand = this->get_enclosing_handle();
-    const size_t l = length_;
+    const size_t l = length_ + 1;  // +1 for the terminating NUL
 
     if (*len < l) {
         grib_context_log(context_, GRIB_LOG_ERROR,
@@ -199,6 +203,7 @@ int Bitmap::unpack_string(char* val, size_t* len)
     for (long i = 0; i < length_; i++) {
         val[i] = hand->buffer->data[offset_ + i];
     }
+    val[length_] = 0;
 
     *len = length_;
 

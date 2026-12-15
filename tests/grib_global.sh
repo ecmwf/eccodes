@@ -86,5 +86,64 @@ if [ $HAVE_GEOGRAPHY -eq 1 ]; then
     grep -q "Invalid pl array: entry at index=3 is zero" $tempText
 fi
 
+# Invalid size of the pl array: Nj is a signed key in GRIB1
+# -----------------------------------------------
+${tools_dir}/grib_set -s Nj=-1 $sample1 $tempGrib
+for key in numberOfDataPoints global isOctahedral; do
+    set +e
+    ${tools_dir}/grib_get -p $key $tempGrib > $tempText 2>&1
+    status=$?
+    set -e
+    [ $status -ne 0 ]
+    grep -q "pl: Invalid number of elements -1" $tempText
+done
+${tools_dir}/grib_dump $tempGrib > $tempText 2>&1
+# Insert a one into the pl array (a parallel with a single point)
+cat > $tempFilt <<EOF
+ meta pli element(pl, 3);
+ set pli = 1;
+ write;
+EOF
+
+for sample in $sample1 $sample2; do
+    ${tools_dir}/grib_filter -o $tempGrib $tempFilt $sample
+    set +e
+    ${tools_dir}/grib_get -p numberOfDataPointsExpected $tempGrib > $tempText 2>&1
+    status=$?
+    set -e
+    [ $status -ne 0 ]
+    grep -q "Invalid pl array: entry at index=3 is 1" $tempText
+done
+
+# Invalid longitudes in a Gaussian sub-area:
+# a missing longitude, or one scaled by a huge basic angle
+# ---------------------------------------------------------
+input=${data_dir}/reduced_gaussian_sub_area.grib2
+for kv in longitudeOfFirstGridPoint=2147483647 \
+          longitudeOfLastGridPoint=2147483647 \
+          basicAngleOfTheInitialProductionDomain=15000000
+do
+    ${tools_dir}/grib_set -s $kv $input $tempGrib
+    set +e
+    ${tools_dir}/grib_get -p numberOfDataPointsExpected $tempGrib > $tempText 2>&1
+    status=$?
+    set -e
+    [ $status -ne 0 ]
+    grep -q "Invalid longitudes" $tempText
+
+    if [ $HAVE_GEOGRAPHY -eq 1 ]; then
+        set +e
+        ${tools_dir}/grib_get_data $tempGrib > $tempText 2>&1
+        status=$?
+        set -e
+        [ $status -ne 0 ]
+        if [ $ECKIT_GEO_IN_USE -eq 0 ]; then
+            grep -q "Invalid longitudes" $tempText
+        else
+            grep -q -E "Problem with calculation of geographic attributes|Grid description is wrong or inconsistent" $tempText
+        fi
+    fi
+done
+
 # Clean up
 rm -f $tempGrib $tempText $tempFilt

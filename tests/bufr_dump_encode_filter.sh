@@ -100,5 +100,53 @@ file=uegabe.bufr
 ${tools_dir}/bufr_dump -Efilter ${data_dir}/bufr/$file > $fRules 2>$fLog
 grep -q "Cannot generate code for section 2" $fLog
 
+# String values with a quote or a backslash: these are special in the filter language
+# and must remain part of the value in the generated rules
+sample=$ECCODES_SAMPLES_PATH/BUFR4.tmpl
+fBufrTmp2=temp2.${label}".bufr"
+# Compressed data: array of strings
+cat > $fRules <<'EOF'
+ set numberOfSubsets = 2;
+ set compressedData = 1;
+ set unexpandedDescriptors = { 1015 };
+ set stationOrSiteName = { 'Quote"};write;#', 'Back\\slash\\' };
+ set pack = 1;
+ write;
+EOF
+${tools_dir}/codes_bufr_filter -o $fBufrTmp $fRules $sample
+${tools_dir}/bufr_dump -Efilter $fBufrTmp > $fRules
+${tools_dir}/codes_bufr_filter -o $fBufrTmp2 $fRules $sample
+${tools_dir}/bufr_compare $fBufrTmp $fBufrTmp2
+[ `${tools_dir}/bufr_count $fBufrTmp2` -eq 1 ]
+
+# Uncompressed data: single strings
+cat > $fRules <<'EOF'
+ set unexpandedDescriptors = { 1015, 1015 };
+ set #1#stationOrSiteName = 'Back\\slash\\';
+ set #2#stationOrSiteName = ';write;#';
+ set pack = 1;
+ write;
+EOF
+${tools_dir}/codes_bufr_filter -o $fBufrTmp $fRules $sample
+${tools_dir}/bufr_dump -Efilter $fBufrTmp > $fRules
+${tools_dir}/codes_bufr_filter -o $fBufrTmp2 $fRules $sample
+${tools_dir}/bufr_compare $fBufrTmp $fBufrTmp2
+[ `${tools_dir}/bufr_count $fBufrTmp2` -eq 1 ]
+rm -f $fBufrTmp2
+# String values with characters which would end or alter the string in the rules
+fBufrStrings=temp.${label}.strings.bufr
+cat > $fRules <<EOF
+    set numberOfSubsets = 2;
+    set compressedData = 1;
+    set unexpandedDescriptors = { 1015 };
+    set stationOrSiteName = { 'Has "quotes"', 'Has \\\\ and ??/' };
+    set pack = 1;
+    write;
+EOF
+${tools_dir}/codes_bufr_filter -o $fBufrStrings $fRules $samp_dir/BUFR4.tmpl
+${tools_dir}/bufr_dump -Efilter $fBufrStrings > $fRules
+${tools_dir}/codes_bufr_filter -o $fBufrTmp $fRules $fBufrStrings
+${tools_dir}/bufr_compare $fBufrTmp $fBufrStrings
+
 # Clean up
-rm -f $fLog $fBufrTmp $fRules
+rm -f $fLog $fBufrTmp $fRules $fBufrStrings

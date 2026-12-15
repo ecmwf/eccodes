@@ -110,6 +110,22 @@ tempSrc=temp.$label.$file.c
 ${tools_dir}/bufr_dump -EC ${data_dir}/bufr/$file > $tempSrc 2>$fLog
 grep -q "Cannot generate code for section 2" $fLog
 
+# String values with characters which would end or alter the C string literal
+tempRules=temp.$label.filter
+tempSrc=temp.$label.strings.c
+cat > $tempRules <<EOF
+    set numberOfSubsets = 2;
+    set compressedData = 1;
+    set unexpandedDescriptors = { 1015 };
+    set stationOrSiteName = { 'Has "quotes"', 'Has \\\\ and ??/' };
+    set pack = 1;
+    write;
+EOF
+${tools_dir}/codes_bufr_filter -o $tempBufr $tempRules $samp_dir/BUFR4.tmpl
+${tools_dir}/bufr_dump -EC $tempBufr > $tempSrc
+grep -q -F 'svalues[0]="Has \"quotes\"";' $tempSrc
+grep -q -F 'svalues[1]="Has \\ and ?\?/";' $tempSrc
+
 # Clean up
 cd $test_dir
 rm -fr $tempDir

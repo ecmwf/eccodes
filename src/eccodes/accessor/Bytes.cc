@@ -38,6 +38,12 @@ int Bytes::compare(grib_accessor* b)
     return retval;
 }
 
+size_t Bytes::string_length()
+{
+    /* See unpack_string: two hex digits per byte */
+    return 2 * (size_t)byte_count();
+}
+
 int Bytes::unpack_string(char* v, size_t* len)
 {
     const unsigned char* p = NULL;
@@ -45,16 +51,18 @@ int Bytes::unpack_string(char* v, size_t* len)
     const long length = byte_count();
     const long slength = 2 * length;
 
-    if (*len < (size_t)slength) {
-        *len = slength;
+    /* Two hex digits per byte plus the terminating NUL */
+    if (*len < (size_t)slength + 1) {
+        *len = slength + 1;
         return GRIB_BUFFER_TOO_SMALL;
     }
 
     p = get_enclosing_handle()->buffer->data + byte_offset();
     for (long i = 0; i < length; i++) {
-        snprintf(s, INT_MAX, "%02x", *(p++));
+        snprintf(s, 3, "%02x", *(p++));
         s += 2;
     }
+    *s = 0; /* Needed when there are no bytes e.g., empty padding */
 
     *len = slength;
 

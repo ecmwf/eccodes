@@ -98,10 +98,10 @@ static void binary_search(const double xx[], const unsigned long n, double x, lo
 /* Use legacy way to compute the iterator latitude/longitude values */
 int GaussianReduced::iterate_reduced_gaussian_subarea_legacy(grib_handle* h,
                                                              double lat_first, double lon_first, double lon_last,
-                                                             double* lats, long* pl, size_t plsize)
+                                                             double* lats, long* pl, size_t plsize, size_t numlats)
 {
     int err = 0;
-    int l = 0;
+    size_t l = 0;
     size_t j = 0;
     long row_count = 0;
     double d = 0;
@@ -116,8 +116,15 @@ int GaussianReduced::iterate_reduced_gaussian_subarea_legacy(grib_handle* h,
 
     /*find starting latitude */
     d = fabs(lats[0] - lats[1]);
-    while (fabs(lat_first - lats[l]) > d) {
+    while (l < numlats && fabs(lat_first - lats[l]) > d) {
         l++;
+    }
+    /* Each entry of pl is one row: the rows from the starting latitude must fit in the 2N Gaussian latitudes */
+    if (plsize > numlats - l) {
+        grib_context_log(h->context, GRIB_LOG_ERROR,
+                         "%s (sub-area legacy): Invalid pl array: size=%zu, but only %zu Gaussian latitudes from the first latitude",
+                         ITER, plsize, numlats - l);
+        return GRIB_WRONG_GRID;
     }
 
     e_ = 0;
@@ -168,6 +175,15 @@ int GaussianReduced::iterate_reduced_gaussian_subarea(grib_handle* h,
     double olon_first, olon_last;
     get_reduced_row_proc get_reduced_row = &grib_get_reduced_row;
 
+    /* Check the whole array first: grib_get_reduced_row needs at least two points */
+    /* on a parallel and count_subarea_points (below) visits every row */
+    for (j = 0; j < plsize; j++) {
+        if (pl[j] < 2) {
+            grib_context_log(h->context, GRIB_LOG_ERROR, "%s: Invalid pl array: entry at index=%zu", ITER, j);
+            return GRIB_WRONG_GRID;
+        }
+    }
+
     if (h->context->debug) {
         const size_t np = count_subarea_points(h, get_reduced_row, pl, lon_first, lon_last);
         fprintf(stderr, "ECCODES DEBUG grib_iterator_class_gaussian_reduced: sub-area num points=%zu\n", np);
@@ -176,6 +192,13 @@ int GaussianReduced::iterate_reduced_gaussian_subarea(grib_handle* h,
     /* Find starting latitude */
     binary_search(lats, numlats - 1, lat_first, &l);
     ECCODES_ASSERT(l < numlats);
+    /* Each entry of pl is one row: the rows from the starting latitude must fit in the 2N Gaussian latitudes */
+    if (plsize > numlats - l) {
+        grib_context_log(h->context, GRIB_LOG_ERROR,
+                         "%s (sub-area): Invalid pl array: size=%zu, but only %zu Gaussian latitudes from the first latitude",
+                         ITER, plsize, numlats - l);
+        return GRIB_WRONG_GRID;
+    }
 
     //     for(il=0; il<numlats; ++il) {
     //         const double diff = fabs(lat_first-lats[il]);
@@ -187,10 +210,6 @@ int GaussianReduced::iterate_reduced_gaussian_subarea(grib_handle* h,
 
     e_ = 0;
     for (j = 0; j < plsize; j++) {
-        if (pl[j] <= 0) {
-            grib_context_log(h->context, GRIB_LOG_ERROR, "%s: Invalid pl array: entry at index=%zu", ITER, j);
-            return GRIB_WRONG_GRID;
-        }
         const double delta = 360.0 / pl[j];
         row_count = 0;
         grib_get_reduced_row_p(pl[j], lon_first, lon_last, &row_count, &olon_first, &olon_last);
@@ -215,7 +234,7 @@ int GaussianReduced::iterate_reduced_gaussian_subarea(grib_handle* h,
         const size_t legacy_count = count_subarea_points(h, grib_get_reduced_row_legacy, pl, lon_first, lon_last);
         if (nv_ == legacy_count) {
             /* Legacy (produced by PRODGEN/LIBEMOS) */
-            return iterate_reduced_gaussian_subarea_legacy(h, lat_first, lon_first, lon_last, lats, pl, plsize);
+            return iterate_reduced_gaussian_subarea_legacy(h, lat_first, lon_first, lon_last, lats, pl, plsize, numlats);
         }
         else {
             /* TODO: A gap exists! Not all values can be mapped. Inconsistent grid or error in calculating num. points! */
@@ -274,6 +293,11 @@ int GaussianReduced::init(grib_handle* h, grib_arguments* args)
         return ret;
     if ((ret = grib_get_double_internal(h, slon_last, &lon_last)) != GRIB_SUCCESS)
         return ret;
+    if (!grib_reduced_row_longitudes_are_valid(lon_first, lon_last)) {
+        grib_context_log(h->context, GRIB_LOG_ERROR, "%s: Invalid longitudes: %s=%g, %s=%g",
+                         ITER, slon_first, lon_first, slon_last, lon_last);
+        return GRIB_WRONG_GRID;
+    }
 
     if ((ret = grib_get_long_internal(h, sorder, &order)) != GRIB_SUCCESS)
         return ret;
@@ -299,7 +323,11 @@ int GaussianReduced::init(grib_handle* h, grib_arguments* args)
     if ((ret = grib_get_size(h, spl, &plsize)) != GRIB_SUCCESS)
         return ret;
 
-    ECCODES_ASSERT(plsize);
+    if (plsize == 0) {
+        grib_context_log(h->context, GRIB_LOG_ERROR, "%s: Invalid grid: pl array cannot be empty!", ITER);
+        grib_context_free(h->context, lats);
+        return GRIB_WRONG_GRID;
+    }
     pl = (long*)grib_context_malloc(c, sizeof(long) * plsize);
     if (!pl)
         return GRIB_OUT_OF_MEMORY;
@@ -313,10 +341,10 @@ int GaussianReduced::init(grib_handle* h, grib_arguments* args)
     if (!lons_)
         return GRIB_OUT_OF_MEMORY;
 
-    while (lon_last < 0)
-        lon_last += 360;
-    while (lon_first < 0)
-        lon_first += 360;
+    if (lon_last < 0)
+        lon_last = normalise_longitude_in_degrees(lon_last);
+    if (lon_first < 0)
+        lon_first = normalise_longitude_in_degrees(lon_first);
 
     /* Find the maximum element of "pl" array, do not assume it's 4*N! */
     /* This could be an Octahedral Gaussian Grid */
@@ -337,6 +365,14 @@ int GaussianReduced::init(grib_handle* h, grib_arguments* args)
         if (h->context->debug) {
             const size_t np = count_global_points(pl, plsize);
             fprintf(stderr, "ECCODES DEBUG grib_iterator_class_gaussian_reduced: global num points=%zu\n", np);
+        }
+
+        /* Each entry of pl is one row: there cannot be more rows than the 2N Gaussian latitudes */
+        if (plsize > numlats) {
+            grib_context_log(h->context, GRIB_LOG_ERROR,
+                             "%s: Invalid pl array: size=%zu, but only %zu Gaussian latitudes", ITER, plsize, numlats);
+            ret = GRIB_WRONG_GRID;
+            goto finalise;
         }
 
         for (j = 0; j < plsize; j++) {

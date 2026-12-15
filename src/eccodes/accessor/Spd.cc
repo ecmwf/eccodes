@@ -70,8 +70,22 @@ int Spd::unpack_long(long* val, size_t* len)
     ret = grib_get_long(get_enclosing_handle(), numberOfBits_, &numberOfBits);
     if (ret)
         return ret;
-    if (numberOfBits > 64) {
+    if (numberOfBits < 0 || numberOfBits > 64) {
         grib_context_log(context_, GRIB_LOG_ERROR, "Invalid number of bits: %ld", numberOfBits);
+        return GRIB_DECODING_ERROR;
+    }
+    if (numberOfBits == 0) {
+        // Nothing is stored: do not read the sign bit of the last element
+        for (long i = 0; i < rlen; i++)
+            val[i] = 0;
+        *len = rlen;
+        return GRIB_SUCCESS;
+    }
+
+    // The keys may have changed since length_ was computed: never read beyond our own bytes
+    if (rlen > (length_ * 8) / numberOfBits) {
+        grib_context_log(context_, GRIB_LOG_ERROR, "%s: %ld values of %ld bits do not fit in %ld bytes",
+                         name_, rlen, numberOfBits, length_);
         return GRIB_DECODING_ERROR;
     }
 

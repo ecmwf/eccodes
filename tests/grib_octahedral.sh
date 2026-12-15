@@ -39,5 +39,17 @@ grib_check_key_equals $input isOctahedral 0
 result=$( $tools_dir/grib_get -s Ni=missing -p isOctahedral $input )
 [ $result -eq 0 ]
 
+# Reduced Gaussian with an empty pl array (Nj=0)
+for s in reduced_gg_pl_32_grib1.tmpl reduced_gg_pl_32_grib2.tmpl; do
+    for key in global isOctahedral gridName; do
+        set +e
+        ${tools_dir}/grib_get -s Nj=0 -p $key $ECCODES_SAMPLES_PATH/$s > $temp 2>&1
+        status=$?
+        set -e
+        [ $status -ne 0 ]
+        grep -q "pl array cannot be empty" $temp
+    done
+done
+
 # Clean up
 rm -f $temp
