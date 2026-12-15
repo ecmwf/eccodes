@@ -5,7 +5,6 @@ visibility = "public"
 fork-pull-requests = true
 compiler-inputs = ["cxx-compiler"]
 add-to-path = ["bin"]
-set-env = { ECCODES_DEFINITION_PATH = "{prefix}/share/eccodes/definitions", ECCODES_SAMPLES_PATH = "{prefix}/share/eccodes/samples" }
 ci-yml = "custom"
 
 [[deps]]
@@ -33,7 +32,7 @@ repo = "ecmwf/eckit"
 package = "eckit"
 ref = "develop"
 compiler-inputs = ["cxx-compiler"]
-when = { options = ["eckit-geo", "no-memfs"] }
+when = { options = ["eckit-geo"] }
 
 # eccodes with its Fortran interface, named by the Fortran compiler too, since
 # Fortran modules only work with the compiler that wrote them. Plain eccodes is
@@ -113,14 +112,6 @@ platform = "ubuntu-24.04"
 cxx-compiler = "g++-13"
 c-compiler = "gcc-13"
 options = "static"
-container = "eccr.ecmwf.int/public-ci-images/ubuntu24.04-gcc13-gfortran13:latest"
-platform = "ubuntu-24.04"
-
-# The definitions and samples as installed files; every other leg has them in MEMFS.
-[[matrix.build.include]]
-cxx-compiler = "g++-13"
-c-compiler = "gcc-13"
-options = "no-memfs"
 container = "eccr.ecmwf.int/public-ci-images/ubuntu24.04-gcc13-gfortran13:latest"
 platform = "ubuntu-24.04"
 
