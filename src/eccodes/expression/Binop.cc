@@ -11,6 +11,8 @@
 #include "Binop.h"
 #include <climits>
 
+#include <utility>
+
 namespace eccodes::expression
 {
 
@@ -170,8 +172,8 @@ Binop::Binop(BinopLongProc long_func,
 {
     left_ = left;
     right_ = right;
-    long_func_ = long_func;
-    double_func_ = double_func;
+    long_func_ = std::move(long_func);
+    double_func_ = std::move(double_func);
 }
 
 int Binop::native_type(grib_handle* h) const

@@ -33,8 +33,7 @@ Checks: >
   -clang-analyzer-optin.performance.Padding,
   -clang-analyzer-security.insecureAPI.strcpy,
   -concurrency-mt-unsafe,
-  -performance-enum-size,
-  -performance-unnecessary-value-param
+  -performance-enum-size
 WarningsAsErrors: '*'
 CheckOptions:
   # The default list without the printf family and fclose: a failed write to a
