@@ -577,7 +577,7 @@ int G1StepRange::pack_long(const long* val, size_t* /*len*/)
                 snprintf(buff, sizeof(buff), "%ld-%s", *val, ++p);
             }
             else {
-                if (strcmp(stepType, "instant") && strcmp(stepType, "avgd")) {
+                if (strcmp(stepType, "instant") != 0 && strcmp(stepType, "avgd") != 0) {
                     snprintf(buff, sizeof(buff), "%ld-%s", *val, sval);
                 }
                 else {
@@ -597,7 +597,7 @@ int G1StepRange::pack_long(const long* val, size_t* /*len*/)
                 snprintf(buff, sizeof(buff), "%s-%ld", sval, *val);
             }
             else {
-                if (strcmp(stepType, "instant") && strcmp(stepType, "avgd")) {
+                if (strcmp(stepType, "instant") != 0 && strcmp(stepType, "avgd") != 0) {
                     snprintf(buff, sizeof(buff), "%s-%ld", sval, *val);
                 }
                 else {

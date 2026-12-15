@@ -1864,7 +1864,7 @@ static grib_handle* grib_util_set_spec_(grib_handle* h,
                 if (packing_spec->packing == GRIB_UTIL_PACKING_USE_PROVIDED && editionNumber == 2) {
                     SET_LONG_VALUE("computeLaplacianOperator", 1);
                 }
-                else if ((!(err_grid_type) && strcmp(input_grid_type, "sh")) || packing_spec->computeLaplacianOperator) {
+                else if ((!(err_grid_type) && strcmp(input_grid_type, "sh") != 0) || packing_spec->computeLaplacianOperator) {
                     SET_LONG_VALUE("computeLaplacianOperator", 1);
                     if (packing_spec->truncateLaplacian)
                         SET_LONG_VALUE("truncateLaplacian", 1);
@@ -1898,21 +1898,21 @@ static grib_handle* grib_util_set_spec_(grib_handle* h,
     // process packing options
     if (!packingTypeIsSet &&
         packing_spec->packing == GRIB_UTIL_PACKING_USE_PROVIDED &&
-        strcmp(input_packing_type, "grid_simple_matrix")) {
+        strcmp(input_packing_type, "grid_simple_matrix") != 0) {
         switch (packing_spec->packing_type) {
             case GRIB_UTIL_PACKING_TYPE_SPECTRAL_COMPLEX:
-                if (strcmp(input_packing_type, "spectral_complex") && !strcmp(input_packing_type, "spectral_simple"))
+                if (strcmp(input_packing_type, "spectral_complex") != 0 && strcmp(input_packing_type, "spectral_simple") == 0)
                     SET_STRING_VALUE("packingType", "spectral_complex");
                 break;
             case GRIB_UTIL_PACKING_TYPE_SPECTRAL_SIMPLE:  // See ECC-2131
-                if (strcmp(input_packing_type, "spectral_simple") && !strcmp(input_packing_type, "spectral_complex")) {
+                if (strcmp(input_packing_type, "spectral_simple") != 0 && strcmp(input_packing_type, "spectral_complex") == 0) {
                     fprintf(stderr, "%s: Packing type spectral_simple is not supported\n", __func__);
                     *err = GRIB_ENCODING_ERROR;
                     goto cleanup;
                 }
                 break;
             case GRIB_UTIL_PACKING_TYPE_GRID_SIMPLE:
-                if (strcmp(input_packing_type, "grid_simple") && !strcmp(input_packing_type, "grid_complex"))
+                if (strcmp(input_packing_type, "grid_simple") != 0 && strcmp(input_packing_type, "grid_complex") == 0)
                     SET_STRING_VALUE("packingType", "grid_simple");
                 break;
             case GRIB_UTIL_PACKING_TYPE_GRID_COMPLEX:
@@ -1926,7 +1926,7 @@ static grib_handle* grib_util_set_spec_(grib_handle* h,
                  * Reason 1: It is not available in GRIB1 and so we have to wait until we change edition
                  * Reason 2: It has to be done AFTER we set the data values
                  */
-                if (strcmp(input_packing_type, "grid_jpeg"))
+                if (strcmp(input_packing_type, "grid_jpeg") != 0)
                     setJpegPacking = 1;
                 break;
             case GRIB_UTIL_PACKING_TYPE_CCSDS:

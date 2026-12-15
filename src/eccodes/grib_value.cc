@@ -2322,7 +2322,7 @@ static int grib_values_check_(grib_handle* h, grib_values* values, int count)
                 values[i].error = grib_get_string(h, values[i].name, buff, &len);
                 if (values[i].error != GRIB_SUCCESS)
                     return values[i].error;
-                if (strcmp(values[i].string_value, buff)) {
+                if (strcmp(values[i].string_value, buff) != 0) {
                     values[i].error = GRIB_VALUE_DIFFERENT;
                     return values[i].error;
                 }
@@ -2332,7 +2332,7 @@ static int grib_values_check_(grib_handle* h, grib_values* values, int count)
                 values[i].error = grib_get_bytes(h, values[i].name, ubuff, &len);
                 if (values[i].error != GRIB_SUCCESS)
                     return values[i].error;
-                if (memcmp(values[i].string_value, ubuff, len)) {
+                if (memcmp(values[i].string_value, ubuff, len) != 0) {
                     values[i].error = GRIB_VALUE_DIFFERENT;
                     return values[i].error;
                 }

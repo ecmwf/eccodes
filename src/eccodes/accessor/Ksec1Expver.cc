@@ -56,7 +56,7 @@ int Ksec1Expver::unpack_long(long* val, size_t* len)
     //     expver[4] = 0;
 
     /* if there is a difference, have to reverse*/
-    if (strcmp(refexpver, expver)) {
+    if (strcmp(refexpver, expver) != 0) {
         intc[0] = expver[3];
         intc[1] = expver[2];
         intc[2] = expver[1];

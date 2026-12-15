@@ -308,7 +308,7 @@ void Functor::destroy(grib_context* c)
 
 void Functor::add_dependency(grib_accessor* observer)
 {
-    if (strcmp(name_, "defined"))
+    if (strcmp(name_, "defined") != 0)
         grib_dependency_observe_arguments(observer, args_);
 }
 

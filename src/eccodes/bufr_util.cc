@@ -22,7 +22,7 @@ int compute_bufr_key_rank(grib_handle* h, grib_string_list* keys, const char* ke
     const grib_context* c = h->context;
     DEBUG_ASSERT(h->product_kind == PRODUCT_BUFR);
 
-    while (next && next->value && strcmp(next->value, key)) {
+    while (next && next->value && strcmp(next->value, key) != 0) {
         prev = next;
         next = next->next;
     }
