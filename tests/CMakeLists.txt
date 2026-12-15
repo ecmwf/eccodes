@@ -116,6 +116,8 @@ foreach( tool ${test_c_bins} )
                             SOURCES   ${tool}.cc
                             LIBS      eccodes )
 endforeach()
+# codes_oss_scanner_api uses std::thread: with glibc < 2.34 pthread_create is in libpthread
+target_link_libraries( codes_oss_scanner_api Threads::Threads )
 if( HAVE_ECCODES_THREADS OR HAVE_ECCODES_OMP_THREADS )
     # codes_oss_scanner_api dump_threads needs a thread-safe library
     target_compile_definitions( codes_oss_scanner_api PRIVATE ECCODES_OSS_SCANNER_THREADS )
