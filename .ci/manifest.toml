@@ -375,7 +375,7 @@ deps-build-type = "RelWithDebInfo"
 runs-on = "ubuntu-latest"
 cxx-compiler = "g++-13"
 c-compiler = "gcc-13"
-container = "eccr.ecmwf.int/public-ci-images/ubuntu24.04-gcc13-gfortran13:latest"
+container = "eccr.ecmwf.int/public-ci-images/ubuntu24.04-gcc13-clang18-analysis:latest"
 platform = "ubuntu-24.04"
 tests = false
 
@@ -386,17 +386,14 @@ options = "strict"
 options = "strict"
 cxx-compiler = "clang++-18"
 c-compiler = "clang-18"
-container = "eccr.ecmwf.int/public-ci-images/ubuntu24.04-clang18:latest"
 
 [[matrix.lint.include]]
 options = "clang-tidy"
 cxx-compiler = "clang++-18"
 c-compiler = "clang-18"
-container = "eccr.ecmwf.int/public-ci-images/ubuntu24.04-clang18:latest"
 
 [[matrix.lint.include]]
 options = "cppcheck"
-apt-packages = "cppcheck"
 
 # Valgrind, sanitizers and coverage: each takes 15-50 min, so run only by hand
 # from analysis.yml.
@@ -413,12 +410,11 @@ deps-build-type = "RelWithDebInfo"
 runs-on = "ubuntu-latest"
 cxx-compiler = "g++-13"
 c-compiler = "gcc-13"
-container = "eccr.ecmwf.int/public-ci-images/ubuntu24.04-gcc13-gfortran13:latest"
+container = "eccr.ecmwf.int/public-ci-images/ubuntu24.04-gcc13-clang18-analysis:latest"
 platform = "ubuntu-24.04"
 
 [[matrix.analysis.include]]
 options = "valgrind"
-apt-packages = "valgrind"
 
 [[matrix.analysis.include]]
 options = "asan-ubsan"
@@ -428,7 +424,6 @@ options = "tsan"
 
 [[matrix.analysis.include]]
 options = "coverage"
-apt-packages = "gcovr"
 
 [packages.eccodes-rust]
 compiler-inputs = ["cxx-compiler", "rust-compiler"]
