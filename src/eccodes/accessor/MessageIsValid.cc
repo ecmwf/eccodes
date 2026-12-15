@@ -754,7 +754,7 @@ int MessageIsValid::check_namespace_keys()
         fprintf(stderr, "ECCODES DEBUG %s: %s\n", TITLE, __func__);
 
     const char* ns = "ls";
-    grib_keys_iterator* kiter = grib_keys_iterator_new(handle_, /*flags=*/0, ns);
+    grib_keys_iterator* kiter = grib_keys_iterator_new(handle_, /*filter_flags=*/0, ns);
     if (!kiter) return GRIB_DECODING_ERROR;
     int count = 0;
     while (grib_keys_iterator_next(kiter)) {

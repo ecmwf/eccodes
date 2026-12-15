@@ -12,7 +12,6 @@ Checks: >
   misc-redundant-expression,
   readability-misleading-indentation,
   -bugprone-assignment-in-if-condition,
-  -bugprone-argument-comment,
   -bugprone-branch-clone,
   -bugprone-easily-swappable-parameters,
   -bugprone-empty-catch,
