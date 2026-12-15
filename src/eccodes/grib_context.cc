@@ -14,6 +14,7 @@
 #include <errno.h>
 #include <stdarg.h>
 #include <stdlib.h>
+#include <system_error>
 
 #ifndef ECCODES_ON_WINDOWS
     #include <unistd.h>
@@ -1034,7 +1035,7 @@ void grib_context_log(const grib_context* c, int level, const char* fmt, ...)
             /* #if HAS_STRERROR */
             /* msg may already be full (vsnprintf truncates), so append within the remaining space */
             const size_t len = strlen(msg);
-            snprintf(msg + len, sizeof(msg) - len, " (%s)", strerror(errsv));
+            snprintf(msg + len, sizeof(msg) - len, " (%s)", std::generic_category().message(errsv).c_str());
 
             // if (errsv > 0 && errsv < sys_nerr) {
             //     strcat(msg, " (");

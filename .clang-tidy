@@ -26,10 +26,11 @@ Checks: >
   -clang-analyzer-core.BitwiseShift,
   -clang-analyzer-core.UndefinedBinaryOperatorResult,
   -clang-analyzer-deadcode.DeadStores,
-  -clang-analyzer-security.insecureAPI.strcpy,
-  -concurrency-mt-unsafe
+  -clang-analyzer-security.insecureAPI.strcpy
 WarningsAsErrors: '*'
 CheckOptions:
+  # glibc's own annotations: getenv is safe there, and eccodes never calls setenv.
+  concurrency-mt-unsafe.FunctionSet: glibc
   # The default list without the printf family and fclose: a failed write to a
   # stream or buffer is rarely something the caller can handle, and most files
   # here are read-only. Files that are written check their fclose by hand.

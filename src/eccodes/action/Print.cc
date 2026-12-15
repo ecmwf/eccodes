@@ -10,6 +10,8 @@
 
 #include "Print.h"
 
+#include <system_error>
+
 grib_action* grib_action_create_print(grib_context* context, const char* name, char* outname)
 {
     return new eccodes::action::Print(context, name, outname);
@@ -35,7 +37,7 @@ Print::Print(grib_context* context, const char* name, char* outname)
         ioerr = errno;
         if (!out) {
             grib_context_log(context_, (GRIB_LOG_ERROR) | (GRIB_LOG_PERROR),
-                             "IO ERROR: %s: %s", strerror(ioerr), outname);
+                             "IO ERROR: %s: %s", std::generic_category().message(ioerr).c_str(), outname);
         }
         if (out)
             fclose(out);
@@ -64,7 +66,7 @@ int Print::execute(grib_handle* h)
         ioerr = errno;
         if (!out) {
             grib_context_log(context_, (GRIB_LOG_ERROR) | (GRIB_LOG_PERROR),
-                             "IO ERROR: %s: %s", strerror(ioerr), outname_);
+                             "IO ERROR: %s: %s", std::generic_category().message(ioerr).c_str(), outname_);
             return GRIB_IO_PROBLEM;
         }
     }
