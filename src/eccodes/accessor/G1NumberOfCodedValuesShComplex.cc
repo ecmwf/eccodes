@@ -64,7 +64,8 @@ int G1NumberOfCodedValuesShComplex::unpack_long(long* val, size_t* /*len*/)
     NS = (MS + 1) * (MS + 2);
 
     if (bpv != 0) {
-        DEBUG_ASSERT(offsetAfterData > offsetBeforeData);
+        /* The data section can be empty (ECC-941) or too short in a corrupt message:
+           a negative count is reported as an error by the data accessor */
         *val = ((offsetAfterData - offsetBeforeData) * 8 - unusedBits + NS * (bpv - 32)) / bpv;
     }
     else {

@@ -90,7 +90,9 @@ constexpr auto bits_all_one_array = []() constexpr {
 
 int grib_is_all_bits_one(int64_t val, long nbits)
 {
-    DEBUG_ASSERT(nbits > 0 && nbits <= 64);
+    /* A width of 0 is valid (e.g. BUFR elements of zero width). Stay within the table for any other value */
+    if (nbits < 0 || nbits > 64)
+        return 0;
     return bits_all_one_array[nbits] == val;
 }
 
