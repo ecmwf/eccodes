@@ -26,7 +26,6 @@ Checks: >
   -bugprone-suspicious-string-compare,
   -bugprone-switch-missing-default-case,
   -clang-analyzer-core.BitwiseShift,
-  -clang-analyzer-core.NullDereference,
   -clang-analyzer-core.UndefinedBinaryOperatorResult,
   -clang-analyzer-deadcode.DeadStores,
   -clang-analyzer-security.insecureAPI.strcpy,

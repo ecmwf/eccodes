@@ -88,6 +88,7 @@ int Template::create_accessor(grib_section* p, grib_loader* h)
     char fname[1024] = { 0 };
     char* fpath = 0;
 
+    ECCODES_ASSERT(p);
     int depth = 0;
     for (const grib_section* s = p; s && s->owner; s = s->owner->parent_) {
         if (++depth > MAX_SECTION_NESTING_DEPTH) {

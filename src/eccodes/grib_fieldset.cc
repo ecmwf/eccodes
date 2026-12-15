@@ -591,6 +591,10 @@ static grib_order_by* grib_fieldset_new_order_by(grib_context* c, const char* ob
 
     if (z)
         grib_context_free(c, z);
+    if (!sob->key) {  // only separators, e.g. ","
+        grib_context_free(c, sob);
+        return NULL;
+    }
     return sob;
 }
 

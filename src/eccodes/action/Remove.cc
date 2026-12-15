@@ -37,11 +37,8 @@ Remove::~Remove()
 
 static void remove_accessor(grib_accessor* a)
 {
-    grib_section* s = NULL;
-
     if (!a || !a->previous_)
         return;
-    s = a->parent_;
 
     if (a->get_enclosing_handle() && *(a->all_names_[0]) != '_') {
         a->get_enclosing_handle()->accessor_store.remove(a->all_names_[0]);
@@ -54,7 +51,7 @@ static void remove_accessor(grib_accessor* a)
 
     a->next_->previous_ = a->previous_;
 
-    a->destroy(s->h->context);
+    a->destroy(a->context_);
     delete a;
     a = NULL;
 }

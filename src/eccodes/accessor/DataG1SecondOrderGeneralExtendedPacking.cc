@@ -216,7 +216,7 @@ int DataG1SecondOrderGeneralExtendedPacking::unpack(double* dvalues, float* fval
     long y = 0, z = 0, w = 0;
     size_t k, ngroups;
     const long maxWidth = sizeof(long) * 8;
-    ECCODES_ASSERT(!(dvalues && fvalues));
+    ECCODES_ASSERT((dvalues == NULL) != (fvalues == NULL));
 
     if (dvalues) {
         if (!double_dirty_) {
