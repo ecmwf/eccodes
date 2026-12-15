@@ -232,7 +232,6 @@ if( HAVE_BUILD_TOOLS )
         grib_grid_unstructured
         grib_grid_lambert_conformal
         grib_grid_polar_stereographic
-        grib_grid_healpix
         grib_ij_direction_increment
         grib_g1day_of_the_year_date
         grib_paramid_chemid_split
@@ -563,6 +562,17 @@ if( HAVE_BUILD_TOOLS )
                           LABELS  "sanity"
                           COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/${test}.sh )
     endforeach()
+    # The Nside-overflow case of ANT-2026-9BA3OVEM: with eckit::geo in use its
+    # isMessageValid check builds a HEALPix grid of 12*Nside*Nside points, which wraps to
+    # the declared number of data points (1745690304) and allocates ~90 GiB, so the
+    # process is killed by the scheduler's memory limit (EC_MEMKILL on the HPC legs).
+    # Disable the test when eckit is built with eckit::geo, until eckit rejects sizes
+    # that overflow; the ecCodes native iterator performs an overflow-safe check.
+    ecbuild_add_test( TARGET  eccodes_t_grib_grid_healpix
+                      TYPE    SCRIPT
+                      CONDITION NOT eccodes_HAVE_ECKIT_GEO
+                      LABELS  "sanity"
+                      COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/grib_grid_healpix.sh )
     ecbuild_add_test( TARGET eccodes_t_grib_check_gaussian_grids
                       TYPE SCRIPT
                       CONDITION ECCODES_INSTALL_EXTRA_TOOLS AND ENABLE_EXTRA_TESTS
