@@ -10,6 +10,8 @@
 
 #include "DataG2BifourierPacking.h"
 #include "grib_scaling.h"
+#include "grib_ibmfloat.h"
+#include "grib_ieeefloat.h"
 #include <algorithm>
 
 namespace eccodes::accessor
@@ -49,7 +51,7 @@ static void ellipse(long ni, long nj, long itrunc[], long jtrunc[])
 {
     const double zeps = 1.E-10;
     const double zauxil = 0.;
-    int i, j;
+    long i, j; /* i * i does not fit in an int when a wavenumber is above 46340 */
     double zi, zj;
 
     /*
@@ -123,7 +125,10 @@ static void diamond(long ni, long nj, long itrunc[], long jtrunc[])
             jtrunc[i] = nj - (i * nj) / ni;
 }
 
-#define scals(i, j) pow((double)((i) * (i) + (j) * (j)), bt->laplacianOperator)
+/* i**2+j**2 does not fit in an int when a wavenumber is above 46340 */
+#define ij2(i, j) ((size_t)(i) * (size_t)(i) + (size_t)(j) * (size_t)(j))
+
+#define scals(i, j) pow((double)ij2(i, j), bt->laplacianOperator)
 
 #define for_ij()                     \
     for (j = 0; j <= bt->bif_j; j++) \
@@ -173,7 +178,7 @@ static size_t size_sub(bif_trunc_t* bt)
     return n_vals;
 }
 
-static double laplam(bif_trunc_t* bt, const double val[])
+static int laplam(bif_trunc_t* bt, const double val[], double* laplacianOperator)
 {
     /*
      * For bi-Fourier spectral fields, the Laplacian operator is a multiplication by (i*i+j*j)
@@ -181,16 +186,13 @@ static double laplam(bif_trunc_t* bt, const double val[])
 
     const double zeps = 1E-15;
     double *znorm = NULL, *zw = NULL;
-    int kmax = 1 + bt->bif_i * bt->bif_i + bt->bif_j * bt->bif_j, lmax;
-    int *itab1 = NULL, *itab2 = NULL;
-    int i, j, k, l, isp;
+    size_t* itab = NULL;
+    size_t nout = 0, lmax = 0, l = 0;
+    int i, j, isp;
     double zxmw, zymw, zwsum, zx, zy, zsum1, zsum2, zbeta1, zp;
 
-    itab1 = (int*)calloc(kmax, sizeof(int));
-    itab2 = (int*)malloc(sizeof(int) * ((1 + bt->bif_i) * (1 + bt->bif_j)));
-
     /*
-     * Keep record of the possible values of i**2+j**2 outside the non-packed truncation
+     * Count the coefficients outside the non-packed truncation
      */
     for_ij()
     {
@@ -198,37 +200,49 @@ static double laplam(bif_trunc_t* bt, const double val[])
 
         calc_insub();
 
-        if (!insub) {
-            const int kk = i * i + j * j;
-            itab1[kk] = 1;
-        }
+        if (!insub)
+            nout++;
     }
 
-    l = 0;
-    for (k = 0; k < kmax; k++) {
-        if (itab1[k]) {
-            itab2[l] = k;
-            itab1[k] = l;
-            l++;
-        }
+    if (nout == 0) { /* ECC-1207 */
+        *laplacianOperator = 0.;
+        return GRIB_SUCCESS;
     }
-    lmax = l;
-
-    if (lmax == 0) { /* ECC-1207 */
-        free(itab1);
-        free(itab2);
-        return 0.;
-    }
-    ECCODES_ASSERT(lmax > 0);
 
     /*
-     * Now, itab2 contains all possible values of i*i+j*j, and itab1 contains
-     * the rank of all i*i+j*j
+     * Keep record of the possible values of i**2+j**2 outside the non-packed truncation.
+     * They are gathered, sorted and made unique: a table indexed by i**2+j**2 would
+     * need 1+N*N+M*M entries, whatever the number of coefficients
+     */
+    itab = (size_t*)malloc(sizeof(size_t) * nout);
+    if (!itab)
+        return GRIB_OUT_OF_MEMORY;
+
+    for_ij()
+    {
+        int insub;
+
+        calc_insub();
+
+        if (!insub)
+            itab[l++] = ij2(i, j);
+    }
+
+    std::sort(itab, itab + nout);
+    lmax = std::unique(itab, itab + nout) - itab;
+
+    /*
+     * Now, itab contains all possible values of i*i+j*j in ascending order;
+     * the rank of i*i+j*j is its position in itab
      */
     znorm = (double*)calloc(lmax, sizeof(double));
     zw = (double*)malloc(sizeof(double) * lmax);
-    if (!zw || !znorm)
+    if (!zw || !znorm) {
+        free(itab);
+        free(znorm);
+        free(zw);
         return GRIB_OUT_OF_MEMORY;
+    }
 
     /*
      * Compute norms of input field, gathered by values of i**2+j**2; we have to
@@ -245,7 +259,8 @@ static double laplam(bif_trunc_t* bt, const double val[])
             isp += 4;
         }
         else {
-            int m, ll = itab1[i * i + j * j];
+            int m;
+            const size_t ll = std::lower_bound(itab, itab + lmax, ij2(i, j)) - itab;
             for (m = 0; m < 4; m++, isp++) {
                 DEBUG_ASSERT_ACCESS(znorm, (long)ll, (long)lmax);
                 DEBUG_ASSERT_ACCESS(val, (long)isp, (long)bt->n_vals_bif);
@@ -275,7 +290,7 @@ static double laplam(bif_trunc_t* bt, const double val[])
     zwsum = 0.;
 
     for (l = 0; l < lmax; l++) {
-        zx = log(itab2[l]);
+        zx = log((double)itab[l]);
         zy = log(znorm[l]);
         zxmw += zx * zw[l];
         zymw += zy * zw[l];
@@ -291,7 +306,7 @@ static double laplam(bif_trunc_t* bt, const double val[])
     zsum2 = 0.;
 
     for (l = 0; l < lmax; l++) {
-        zx = log(itab2[l]);
+        zx = log((double)itab[l]);
         zy = log(znorm[l]);
         zsum1 += zw[l] * (zy - zymw) * (zx - zxmw);
         zsum2 += zw[l] * (zx - zxmw) * (zx - zxmw);
@@ -301,15 +316,16 @@ static double laplam(bif_trunc_t* bt, const double val[])
     zp = -zbeta1;
     zp = std::max(-9.999, std::min(9.999, zp));
 
-    free(itab1);
-    free(itab2);
+    free(itab);
 
     free(znorm);
     free(zw);
 
     /*zp = ((long)(zp * 1000.)) / 1000.; FAPULA rounds Laplacian power to 1/1000th*/
 
-    return zp;
+    *laplacianOperator = zp;
+
+    return GRIB_SUCCESS;
 }
 
 static void free_bif_trunc(bif_trunc_t* bt, grib_accessor* a)
@@ -476,8 +492,26 @@ int DataG2BifourierPacking::unpack_double(double* val, size_t* len)
         goto cleanup;
     }
 
+    /*
+     * check we don't decode bpv > max(ulong) as it is
+     * not currently supported by the algorithm
+     */
+    if (bt->bits_per_value > (sizeof(long) * 8)) {
+        ret = GRIB_INVALID_BPV;
+        goto cleanup;
+    }
+
     if (bt->n_vals_bif != count) {
         ret = GRIB_INTERNAL_ERROR;
+        goto cleanup;
+    }
+
+    /*
+     * check we don't decode bpv > max(ulong) as it is
+     * not currently supported by the algorithm
+     */
+    if (bt->bits_per_value > (sizeof(long) * 8)) {
+        ret = GRIB_INVALID_BPV;
         goto cleanup;
     }
 
@@ -506,6 +540,23 @@ int DataG2BifourierPacking::unpack_double(double* val, size_t* len)
 
     lpos = 8 * (packed_offset - offsetdata);
     hpos = 0;
+
+    {
+        // The data section must hold the unpacked subset followed by the packed coefficients.
+        // pack_double does not count a final partial octet in the length of the section,
+        // so that one is accepted as long as it is inside the message
+        const long datalen = byte_count();
+        const size_t nbits = lpos + (bt->n_vals_bif - bt->n_vals_sub) * bt->bits_per_value;
+        if (datalen < 0 || nbits / 8 > (size_t)datalen ||
+            byte_offset() + (nbits + 7) / 8 > gh->buffer->ulength) {
+            grib_context_log(context_, GRIB_LOG_ERROR,
+                             "%s: Data section size mismatch: "
+                             "size of data=%ld octets (num values=%zu, num unpacked values=%zu, bits per value=%ld)",
+                             accessor_type().c_str(), datalen, bt->n_vals_bif, bt->n_vals_sub, bt->bits_per_value);
+            ret = GRIB_DECODING_ERROR;
+            goto cleanup;
+        }
+    }
 
     isp = 0;
     for_ij()
@@ -536,6 +587,11 @@ cleanup:
     free_bif_trunc(bt, this);
 
     return ret;
+}
+
+int DataG2BifourierPacking::unpack_float(float* val, size_t* len)
+{
+    return unpack_float_from_double(val, len);
 }
 
 int DataG2BifourierPacking::pack_double(const double* val, size_t* len)
@@ -584,6 +640,12 @@ int DataG2BifourierPacking::pack_double(const double* val, size_t* len)
         }
     }
 
+    /* check we don't encode bpv > max(ulong)-1 as it is not currently supported by the algorithm */
+    if (bt->bits_per_value > (sizeof(long) * 8 - 1)) {
+        ret = GRIB_INVALID_BPV;
+        goto cleanup;
+    }
+
     dirty_ = 1;
 
     if (*len != bt->n_vals_bif) {
@@ -596,8 +658,10 @@ int DataG2BifourierPacking::pack_double(const double* val, size_t* len)
     if (!bt->laplacianOperatorIsSet) {
         // Some fields use a fixed laplacian operator instead of a fitted one
         // See definitions/grib2/templates/template.5.53.def
-        if (grib_get_double(gh, "fixedLaplacianOperator", &bt->laplacianOperator) != GRIB_SUCCESS)
-            bt->laplacianOperator = laplam(bt, val);
+        if (grib_get_double(gh, "fixedLaplacianOperator", &bt->laplacianOperator) != GRIB_SUCCESS) {
+            if ((ret = laplam(bt, val, &bt->laplacianOperator)) != GRIB_SUCCESS)
+                goto cleanup;
+        }
 
         if ((ret = grib_set_double_internal(gh, laplacianOperator_, bt->laplacianOperator)) != GRIB_SUCCESS)
             goto cleanup;
@@ -606,7 +670,9 @@ int DataG2BifourierPacking::pack_double(const double* val, size_t* len)
     }
 
     /*
-     * Scan all values that will be truncated and find their minimum and maximum
+     * Scan all values that will be truncated and find their minimum and maximum.
+     * The values of the unpacked subset are stored as they are, so check they fit
+     * in its floating point format (the 32-bit encoders assert on overflow)
      */
     minmax_set = 0;
 
@@ -629,6 +695,19 @@ int DataG2BifourierPacking::pack_double(const double* val, size_t* len)
                     min = current_val;
                 if (current_val > max)
                     max = current_val;
+            }
+        }
+        else if (bt->bytes == 4) {
+            const double max_float = (bt->ieee_floats == 0) ? IbmTable::vmax : IeeeTable<double>::vmax;
+            for (k = 0; k < 4; k++) {
+                // Written this way so NaN is rejected too
+                if (!(val[isp + k] <= max_float && val[isp + k] >= -max_float)) {
+                    grib_context_log(gh->context, GRIB_LOG_ERROR,
+                                     "BIFOURIER_PACKING: value out of range for the unpacked subset: %g (max=%g)",
+                                     val[isp + k], max_float);
+                    ret = GRIB_ENCODING_ERROR;
+                    goto cleanup;
+                }
             }
         }
 
@@ -657,11 +736,12 @@ int DataG2BifourierPacking::pack_double(const double* val, size_t* len)
      * Encode values
      */
     hsize = bt->bytes * bt->n_vals_sub;
-    lsize = ((bt->n_vals_bif - bt->n_vals_sub) * bt->bits_per_value) / 8;
+    // The packed part may not end on an octet boundary: round up and zero the padding bits
+    lsize = ((bt->n_vals_bif - bt->n_vals_sub) * bt->bits_per_value + 7) / 8;
 
     buflen = hsize + lsize;
 
-    buf = (unsigned char*)grib_context_malloc(gh->context, buflen);
+    buf = (unsigned char*)grib_context_malloc_clear(gh->context, buflen);
     if (!buf)
         return GRIB_OUT_OF_MEMORY;
 
@@ -702,13 +782,11 @@ int DataG2BifourierPacking::pack_double(const double* val, size_t* len)
         isp += 4;
     }
 
-    if (((hpos / 8) != hsize) && ((lpos / 8) != lsize)) {
+    if (((hpos / 8) != hsize) || (((lpos + 7) / 8) != lsize)) {
         grib_context_log(gh->context, GRIB_LOG_ERROR, "BIFOURIER_PACKING : Mismatch in packing between high resolution and low resolution part");
         ret = GRIB_INTERNAL_ERROR;
         goto cleanup;
     }
-
-    buflen = ((hpos + lpos) / 8);
 
     if ((ret = grib_set_double_internal(gh, reference_value_, bt->reference_value)) != GRIB_SUCCESS)
         goto cleanup;

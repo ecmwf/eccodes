@@ -826,6 +826,33 @@ int grib_set_flag(grib_handle* h, const char* name, unsigned long flag)
     return GRIB_SUCCESS;
 }
 
+// The GRIB1 second order packings 'general' and 'row by row' can be decoded but not encoded, so the
+// message is converted to grid_second_order when new values are set.
+// This must be done here, before the accessor of the values is called: changing the packingType
+// re-creates the data section and deletes its accessors, so it cannot be done by their pack functions
+static int preprocess_values_change(grib_handle* h, const char* name)
+{
+    char packingType[50] = { 0 };
+    size_t slen = sizeof(packingType);
+    const grib_accessor* a = grib_find_accessor(h, name);
+
+    if (!a || strcmp(a->name_, "values") != 0)
+        return GRIB_SUCCESS;
+
+    if (grib_get_string(h, "packingType", packingType, &slen) != GRIB_SUCCESS)
+        return GRIB_SUCCESS;
+
+    if (strcmp(packingType, "grid_second_order_general_grib1") != 0 &&
+        strcmp(packingType, "grid_second_order_row_by_row") != 0)
+        return GRIB_SUCCESS;
+
+    if (h->context->debug) {
+        fprintf(stderr, "ECCODES DEBUG preprocess_values_change: Cannot encode packingType=%s. Using grid_second_order\n", packingType);
+    }
+    slen = 17; /*length of 'grid_second_order' */
+    return grib_set_string(h, "packingType", "grid_second_order", &slen);
+}
+
 // The set of an array of doubles or floats: pack_double or pack_float of the accessor. A float array
 // gives the result of the double array with the converted values (the accessors without their
 // own pack_float convert, see Gen::pack_float)
@@ -843,11 +870,20 @@ template <typename T>
 static int _grib_set_array_internal(grib_handle* h, grib_accessor* a,
                                     const T* val, size_t buffer_len, size_t* encoded_length, int check)
 {
-    if (a) {
-        int err = _grib_set_array_internal(h, a->same_, val, buffer_len, encoded_length, check);
+    // Collect the same_ chain into a list to avoid stack overflow from deep recursion
+    std::vector<grib_accessor*> chain;
+    for (grib_accessor* curr = a; curr; curr = curr->same_)
+        chain.push_back(curr);
 
-        if (check && (a->flags_ & GRIB_ACCESSOR_FLAG_READ_ONLY))
-            return GRIB_READ_ONLY;
+    // Process in reverse order (tail first) to match original recursive semantics
+    int err = GRIB_SUCCESS;
+    for (size_t i = chain.size(); i > 0; i--) {
+        a = chain[i - 1];
+
+        if (check && (a->flags_ & GRIB_ACCESSOR_FLAG_READ_ONLY)) {
+            err = GRIB_READ_ONLY;
+            continue;
+        }
 
         if (err == GRIB_SUCCESS) {
             size_t len = buffer_len - *encoded_length;
@@ -856,7 +892,7 @@ static int _grib_set_array_internal(grib_handle* h, grib_accessor* a,
                 *encoded_length += len;
                 if (err == GRIB_SUCCESS) {
                     // See ECC-778
-                    return grib_dependency_notify_change_h(h, a);
+                    err = grib_dependency_notify_change_h(h, a);
                 }
             }
             else {
@@ -864,12 +900,8 @@ static int _grib_set_array_internal(grib_handle* h, grib_accessor* a,
                 err = GRIB_WRONG_ARRAY_SIZE;
             }
         }
-
-        return err;
     }
-    else {
-        return GRIB_SUCCESS;
-    }
+    return err;
 }
 
 template <typename T>
@@ -914,7 +946,9 @@ static int grib_set_array_internal(grib_handle* h, const char* name, const T* va
         ret = pack_array(a, val, &length);
     }
     else {
-        ret = _grib_set_array(h, name, val, length, 0);
+        ret = preprocess_values_change(h, name);
+        if (ret == GRIB_SUCCESS)
+            ret = _grib_set_array(h, name, val, length, 0);
     }
 
     if (ret != GRIB_SUCCESS)
@@ -947,6 +981,10 @@ static int __grib_set_array(grib_handle* h, const char* name, const T* val, size
         grib_accessor* a = grib_find_accessor(h, name);
         return pack_array(a, val, &length);
     }
+
+    int err = preprocess_values_change(h, name);
+    if (err)
+        return err;
 
     /*second order doesn't have a proper representation for constant fields
       the best is not to do the change of packing type if the field is constant
@@ -1056,11 +1094,20 @@ int grib_set_float_array(grib_handle* h, const char* name, const float* val, siz
 
 static int _grib_set_long_array_internal(grib_handle* h, grib_accessor* a, const long* val, size_t buffer_len, size_t* encoded_length, int check)
 {
-    if (a) {
-        int err = _grib_set_long_array_internal(h, a->same_, val, buffer_len, encoded_length, check);
+    // Collect the same_ chain into a list to avoid stack overflow from deep recursion
+    std::vector<grib_accessor*> chain;
+    for (grib_accessor* curr = a; curr; curr = curr->same_)
+        chain.push_back(curr);
 
-        if (check && (a->flags_ & GRIB_ACCESSOR_FLAG_READ_ONLY))
-            return GRIB_READ_ONLY;
+    // Process in reverse order (tail first) to match original recursive semantics
+    int err = GRIB_SUCCESS;
+    for (size_t i = chain.size(); i > 0; i--) {
+        a = chain[i - 1];
+
+        if (check && (a->flags_ & GRIB_ACCESSOR_FLAG_READ_ONLY)) {
+            err = GRIB_READ_ONLY;
+            continue;
+        }
 
         if (err == GRIB_SUCCESS) {
             size_t len = buffer_len - *encoded_length;
@@ -1073,20 +1120,18 @@ static int _grib_set_long_array_internal(grib_handle* h, grib_accessor* a, const
                 err = GRIB_WRONG_ARRAY_SIZE;
             }
         }
-
-        return err;
     }
-    else {
-        return GRIB_SUCCESS;
-    }
+    return err;
 }
 
 static int _grib_set_long_array(grib_handle* h, const char* name, const long* val, size_t length, int check)
 {
     size_t encoded = 0;
-    grib_accessor* a = grib_find_accessor(h, name);
-    int err = 0;
+    int err = preprocess_values_change(h, name);
+    if (err)
+        return err;
 
+    grib_accessor* a = grib_find_accessor(h, name);
     if (!a)
         return GRIB_NOT_FOUND;
 
@@ -1403,9 +1448,18 @@ static int grib_get_double_elements_(const grib_handle* h, const char* name, con
         return GRIB_OUT_OF_MEMORY;
     }
 
-    err = act->unpack_double(values, &size);
+    /* Decode like grib_get_double_array: all accessors of a repeated key, not just the first */
+    err = grib_get_double_array(h, name, values, &size);
     if (!err) {
+        /* size is now the number of values actually decoded, which can be less than reported above */
         for (j = 0; j < len; j++) {
+            if ((size_t)index_array[j] >= size) {
+                grib_context_log(h->context, GRIB_LOG_ERROR,
+                                 "%s: Index %d is out of range: only %zu values decoded for %s",
+                                 __func__, index_array[j], size, name);
+                err = GRIB_WRONG_ARRAY_SIZE;
+                break;
+            }
             val_array[j] = values[index_array[j]];
         }
     }

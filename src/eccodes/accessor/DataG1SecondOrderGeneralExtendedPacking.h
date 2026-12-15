@@ -60,7 +60,8 @@ private:
     float* fvalues_ = nullptr;
     int double_dirty_ = 0;
     int float_dirty_ = 0;
-    size_t size_ = 0;
+    size_t dsize_ = 0;
+    size_t fsize_ = 0;
 
 public:
     static constexpr AccessorType accessor_type_{ "data_g1second_order_general_extended_packing" };

@@ -132,6 +132,7 @@ int main(int argc, char* argv[])
             double* values = NULL;
             unsigned long* indices;
             size_t count;
+            size_t n; /* index into values. Do not reuse 'i', the index into argv */
 
             GRIB_CHECK(grib_get_size(h, "values", &count), 0);
             values = (double*)malloc(sizeof(double) * count);
@@ -152,16 +153,20 @@ int main(int argc, char* argv[])
             GRIB_CHECK(grib_get_long(h, "Ni", &width), 0);
             GRIB_CHECK(grib_get_long(h, "Nj", &height), 0);
             GRIB_CHECK(grib_get_double_array(h, "values", values, &count), 0);
+            if (count == 0) {
+                fprintf(stderr, "Message has no values\n");
+                exit(1);
+            }
 
             max = values[0];
             min = values[0];
             indices[0] = 0;
-            for (i = 1; i < count; ++i) {
-                if (values[i] > max)
-                    max = values[i];
-                if (values[i] < min)
-                    min = values[i];
-                indices[i] = i;
+            for (n = 1; n < count; ++n) {
+                if (values[n] > max)
+                    max = values[n];
+                if (values[n] < min)
+                    min = values[n];
+                indices[n] = n;
             }
 
             if (max > ucap) {
@@ -178,10 +183,10 @@ int main(int argc, char* argv[])
                 /* assume first column in Greenwich meridian
                 assume scanning mode
                  */
-                int k = 0, jj;
+                int k = 0, jj, ii;
                 for (jj = 0; jj < height; jj++) {
-                    for (i = 0; i < width; i++) {
-                        int m = (i + width / 2) % width + jj * width;
+                    for (ii = 0; ii < width; ii++) {
+                        int m = (ii + width / 2) % width + jj * width;
                         ECCODES_ASSERT(k < count);
                         indices[k++] = m;
                     }
@@ -190,8 +195,8 @@ int main(int argc, char* argv[])
 
             if (cmap_entries) {
                 printf("P6\n%ld %ld\n255\n", width, height);
-                for (i = 0; i < count; ++i) {
-                    double v = values[indices[i]];
+                for (n = 0; n < count; ++n) {
+                    double v = values[indices[n]];
                     unsigned int p = ((unsigned long)v) % CMAP_MAX; /* kind of hashing */
                     unsigned int k = last[p];
                     for (j = 0; j < cmap_entries; j++) {
@@ -213,10 +218,10 @@ int main(int argc, char* argv[])
             else {
                 /* PPM header */
                 printf("P5\n%ld %ld\n65535\n", width, height);
-                for (i = 0; i < count; ++i) {
+                for (n = 0; n < count; ++n) {
                     unsigned long c;
                     unsigned char hh, l;
-                    double v = values[indices[i]];
+                    double v = values[indices[n]];
                     if (v < lcap) {
                         v = lcap;
                     }

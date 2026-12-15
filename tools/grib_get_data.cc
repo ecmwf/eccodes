@@ -205,8 +205,22 @@ int grib_tool_new_handle_action(grib_runtime_options* options, grib_handle* h)
     /* See ECC-511 */
     GRIB_CHECK(grib_get_long(h, "missingValuesPresent", &hasMissingValues), 0);
     GRIB_CHECK(grib_get_long(h, "bitmapPresent", &bitmapPresent), 0);
+    {
+        /* A GRIB1 missing field has no data: all its points are missing whatever its bitmap says */
+        long edition = 0, binaryScaleFactor = 0;
+        if (grib_get_long(h, "edition", &edition) == GRIB_SUCCESS && edition == 1 &&
+            grib_get_long(h, "binaryScaleFactor", &binaryScaleFactor) == GRIB_SUCCESS && binaryScaleFactor == -32767) {
+            hasMissingValues = 1;
+            bitmapPresent = 0; /* compare with the missing value instead */
+        }
+    }
     if (bitmapPresent) {
         GRIB_CHECK(grib_get_size(h, "bitmap", &bmp_len), 0);
+        /* The bitmap is indexed by grid point below, so it must cover all of them */
+        if (bmp_len < (size_t)numberOfPoints) {
+            fprintf(stderr, "ERROR: Wrong bitmap size %zu (number of points=%ld)\n", bmp_len, numberOfPoints);
+            exit(GRIB_WRONG_BITMAP_SIZE);
+        }
         bitmap = (long*)malloc(bmp_len * sizeof(long));
         GRIB_CHECK(grib_get_long_array(h, "bitmap", bitmap, &bmp_len), 0);
     }

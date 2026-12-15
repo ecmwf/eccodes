@@ -57,18 +57,21 @@ int SpectralTruncation::unpack_long(long* val, size_t* len)
         /* Trapezoidal truncation */
         Tc = M * (2 * J - M);
     }
+    if (Tc == -1) {
+        /* None of the above. The result is used as a count (e.g. GRIB1 numberOfValues) so must not be negative */
+        grib_context_log(context_, GRIB_LOG_ERROR,
+                         "%s. Spectral Truncation Type Unknown: %s=%ld %s=%ld %s=%ld",
+                         name_, J_, J, K_, K, M_, M);
+        return GRIB_DECODING_ERROR;
+    }
     *val = Tc;
 
     if ((ret = grib_get_long_internal(get_enclosing_handle(), T_, &T)) != GRIB_SUCCESS) {
-        if (Tc == -1)
-            grib_context_log(context_, GRIB_LOG_ERROR,
-                             "%s. Spectral Truncation Type Unknown: %s=%ld %s=%ld %s=%ld",
-                             name_, J_, J, K_, K, M_, M);
         Tc = 0;
         grib_set_long(get_enclosing_handle(), T_, Tc);
     }
     else {
-        if (Tc != -1 && Tc != T)
+        if (Tc != T)
             grib_set_long(get_enclosing_handle(), T_, Tc);
     }
 

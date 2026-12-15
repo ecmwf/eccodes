@@ -36,10 +36,14 @@ int DataRawPacking::unpack_double(double* val, size_t* len)
     size_t nvals = 0;
     long inlen = byte_count();
     long precision = 0;
+    long count = 0;
 
     int code = GRIB_SUCCESS;
 
     if ((code = grib_get_long(get_enclosing_handle(), precision_, &precision)) != GRIB_SUCCESS)
+        return code;
+
+    if ((code = value_count(&count)) != GRIB_SUCCESS)
         return code;
 
     dirty_ = 0;
@@ -58,6 +62,14 @@ int DataRawPacking::unpack_double(double* val, size_t* len)
     }
 
     nvals = inlen / bytes;
+
+    // The data section must hold at least as many values as value_count() reports
+    if (count < 0 || (size_t)count > nvals) {
+        grib_context_log(context_, GRIB_LOG_ERROR,
+                         "%s: Data section size mismatch: %s=%ld but the data section holds %zu values",
+                         accessor_type().c_str(), number_of_values_, count, nvals);
+        return GRIB_DECODING_ERROR;
+    }
 
     if (*len < nvals)
         return GRIB_ARRAY_TOO_SMALL;
@@ -169,9 +181,11 @@ int DataRawPacking::unpack_double_element(size_t idx, double* val)
             return GRIB_NOT_IMPLEMENTED;
     }
 
-    pos = bytes * idx;
+    // The element must lie within the data section
+    if (inlen < 0 || idx >= (size_t)inlen / bytes)
+        return GRIB_INVALID_ARGUMENT;
 
-    ECCODES_ASSERT(pos <= inlen);
+    pos = bytes * idx;
 
     nvals = 1;
     buf += pos;

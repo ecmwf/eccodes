@@ -57,9 +57,4 @@ long Padding::byte_count()
     return length_;
 }
 
-size_t Padding::string_length()
-{
-    return (size_t)length_;
-}
-
 }  // namespace eccodes::accessor

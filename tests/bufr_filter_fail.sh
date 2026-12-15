@@ -122,6 +122,26 @@ set -e
 [ $status -ne 0 ]
 grep -q "unsupported operator 63" $fLog
 
+#-----------------------------------------------------------
+# Test: quality information without a data present bitmap
+#-----------------------------------------------------------
+# Either no bitmap (031031) at all or no element before the bitmap
+for descriptors in "1001, 222000, 33007" "31031, 222000, 33007"; do
+    cat > $fRules <<EOF
+ set unexpandedDescriptors={ $descriptors };
+ set pack=1;
+ write;
+EOF
+
+    f="$ECCODES_SAMPLES_PATH/BUFR4.tmpl"
+    set +e
+    ${tools_dir}/codes_bufr_filter $fRules $f > $tempErr 2>&1
+    status=$?
+    set -e
+    [ $status -ne 0 ]
+    grep -q "No data present bitmap defined for descriptor 033007" $tempErr
+done
+
 
 # ------------------------
 # Unreadable message
@@ -139,6 +159,19 @@ set -e
 grep -q "unreadable message" $tempErr
 rm -f $outfile
 
+
+# ---------------------------------------------------------------------
+# Bitmap with a delayed replication but no input replication factors
+# ---------------------------------------------------------------------
+cat > $fRules <<EOF
+ set unexpandedDescriptors = { 1001, 222000, 101000, 31001, 31031, 33007 };
+EOF
+set +e
+${tools_dir}/codes_bufr_filter $fRules $ECCODES_SAMPLES_PATH/BUFR4.tmpl > $tempErr 2>&1
+status=$?
+set -e
+[ $status -ne 0 ]
+grep -q "No inputReplications" $tempErr
 
 # Clean up
 rm -f $fLog $fRules $tempErr

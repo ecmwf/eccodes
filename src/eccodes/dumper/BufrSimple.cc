@@ -71,7 +71,11 @@ void BufrSimple::dump_values(grib_accessor* a)
     else {
         err = a->unpack_double(&value, &size2);
     }
-    ECCODES_ASSERT(size2 == size);
+    // An invalid message can give fewer values than counted: the others are missing
+    if (size > 1) {
+        for (size_t k = size2; k < size; ++k)
+            values[k] = GRIB_MISSING_DOUBLE;
+    }
 
     empty_ = 0;
 
@@ -160,7 +164,11 @@ void BufrSimple::dump_values_attribute(grib_accessor* a, const char* prefix)
     else {
         err = a->unpack_double(&value, &size2);
     }
-    ECCODES_ASSERT(size2 == size);
+    // An invalid message can give fewer values than counted: the others are missing
+    if (size > 1) {
+        for (size_t k = size2; k < size; ++k)
+            values[k] = GRIB_MISSING_DOUBLE;
+    }
 
     empty_ = 0;
 
@@ -263,7 +271,11 @@ void BufrSimple::dump_long(grib_accessor* a, const char* /*comment*/)
     else {
         err = a->unpack_long(&value, &size2);
     }
-    ECCODES_ASSERT(size2 == size);
+    // An invalid message can give fewer values than counted: the others are missing
+    if (size > 1) {
+        for (size_t k = size2; k < size; ++k)
+            values[k] = GRIB_MISSING_LONG;
+    }
 
     empty_ = 0;
 
@@ -359,7 +371,11 @@ void BufrSimple::dump_long_attribute(grib_accessor* a, const char* prefix)
     else {
         err = a->unpack_long(&value, &size2);
     }
-    ECCODES_ASSERT(size2 == size);
+    // An invalid message can give fewer values than counted: the others are missing
+    if (size > 1) {
+        for (size_t k = size2; k < size; ++k)
+            values[k] = GRIB_MISSING_LONG;
+    }
 
     empty_ = 0;
 
@@ -643,7 +659,10 @@ void BufrSimple::dump_section(grib_accessor* a, grib_block_of_accessors* block)
         empty_ = 1;
 
         err = grib_get_long(h, "numberOfSubsets", &(numberOfSubsets_));
-        ECCODES_ASSERT(!err);
+        if (err) {
+            /* The key is absent when section 3 could not be created (e.g. damaged message) */
+            numberOfSubsets_ = 0;
+        }
         _dump_long_array(h, out_, "dataPresentIndicator");
         _dump_long_array(h, out_, "delayedDescriptorReplicationFactor");
         _dump_long_array(h, out_, "shortDelayedDescriptorReplicationFactor");

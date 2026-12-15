@@ -29,14 +29,21 @@ int main(int argc, char* argv[])
     ProductKind productKind = PRODUCT_GRIB;
     if (strcmp(prod, "BUFR") == 0) productKind = PRODUCT_BUFR;
     if (strcmp(prod, "GTS") == 0) productKind = PRODUCT_GTS;
+    if (strcmp(prod, "METAR") == 0) productKind = PRODUCT_METAR;
     if (strcmp(prod, "ANY") == 0) productKind = PRODUCT_ANY;
 
     h = codes_handle_new_from_file(NULL, in, productKind, &err);
     assert(h);
     assert(!err);
 
+    if (productKind == PRODUCT_BUFR) {
+        // Decode the data section so its elements can be queried
+        CODES_CHECK(codes_set_long(h, "unpack", 1), 0);
+    }
+
     CODES_CHECK(codes_get_length(h, key, &len), 0);
     printf("Correct len=|%zu|\n", len);
+    const size_t correct_len = len;
     len = 1;  // Cause it to fail
 
     err = codes_get_string(h, key, kvalue, &len);
@@ -44,6 +51,15 @@ int main(int argc, char* argv[])
     assert(err == CODES_BUFFER_TOO_SMALL);
     // The correct len should have been set
     assert(len > 1);
+
+    // A buffer one byte too short must not be overrun (e.g., by the terminating null)
+    char* svalue = (char*)malloc(correct_len);
+    assert(svalue);
+    svalue[correct_len - 1] = 'X';
+    len = correct_len - 1;
+    codes_get_string(h, key, svalue, &len);
+    assert(svalue[correct_len - 1] == 'X');
+    free(svalue);
 
     codes_handle_delete(h);
     fclose(in);

@@ -9,6 +9,7 @@
  */
 
 #include "IbmFloat.h"
+#include "grib_ibmfloat.h"
 
 namespace eccodes::accessor
 {
@@ -78,7 +79,19 @@ int IbmFloat::pack_double(const double* val, size_t* len)
         return GRIB_ARRAY_TOO_SMALL;
     }
 
-    if (rlen == 1) {
+    /* grib_ibm_to_long cannot report an error (it asserts), so check the range here */
+    for (i = 0; i < rlen; i++) {
+        if (fabs(val[i]) > IbmTable::vmax) {
+            grib_context_log(context_, GRIB_LOG_ERROR,
+                             "Key \"%s\": Trying to encode value of %g but the maximum allowable value is %g (IBM float)",
+                             name_, val[i], IbmTable::vmax);
+            *len = 0;
+            return GRIB_ENCODING_ERROR;
+        }
+    }
+
+    // An empty array (its count key is 0) owns no octets: it is resized below
+    if (rlen == 1 && length_ >= 4) {
         // double x = 0;
         // grib_nearest_smaller_ibm_float(val[0],&x);
         // double y = grib_long_to_ibm(grib_ibm_to_long(val[0]));
@@ -127,7 +140,15 @@ int IbmFloat::value_count(long* len)
         *len = 1;
         return 0;
     }
-    return grib_get_long_internal(get_enclosing_handle(), arg_->get_name(0), len);
+    int err = grib_get_long_internal(get_enclosing_handle(), arg_->get_name(0), len);
+    if (err == GRIB_SUCCESS && *len < 0) {
+        // The number of elements is read from the message and its key can be signed e.g., Nj in GRIB1
+        grib_context_log(context_, GRIB_LOG_ERROR, "%s: Invalid number of elements %ld (%s)",
+                         name_, *len, arg_->get_name(0));
+        *len = 0;
+        return GRIB_DECODING_ERROR;
+    }
+    return err;
 }
 
 long IbmFloat::byte_offset()

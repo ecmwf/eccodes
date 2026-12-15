@@ -18,7 +18,12 @@ void Blob::init(const long len, grib_arguments* arg)
     Gen::init(len, arg);
     grib_get_long_internal(get_enclosing_handle(),
                            arg->get_name(0), &length_);
-    ECCODES_ASSERT(length_ >= 0);
+    if (length_ < 0) {
+        // The length is computed from the message e.g., a total length smaller than the headers
+        grib_context_log(context_, GRIB_LOG_ERROR, "%s: Invalid length %ld (key %s)",
+                         name_, length_, arg->get_name(0));
+        length_ = 0;
+    }
 }
 
 long Blob::get_native_type()

@@ -365,7 +365,7 @@ int grib_itrie_insert(grib_itrie* t, const char* key)
     else {
         grib_context_log(t->context, GRIB_LOG_ERROR,
                          "grib_itrie_insert: too many accessors, increase MAX_NUM_CONCEPTS\n");
-        ECCODES_ASSERT(*(t->count) < MAX_NUM_CONCEPTS);
+        return -1;
     }
 
     /*printf("grib_itrie_get_id: %s -> %d\n",key,t->id);*/

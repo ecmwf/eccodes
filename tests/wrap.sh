@@ -15,6 +15,7 @@ label="wrap_test"
 tempOut=temp.${label}.out
 tempTxt=temp.${label}.txt
 tempRef=temp.${label}.ref
+tempWrap=temp.${label}.wrap
 
 input=$ECCODES_SAMPLES_PATH/wrap.tmpl
 
@@ -24,5 +25,10 @@ id=`${tools_dir}/grib_get -TA -p identifier $input`
 
 echo 'print "[data]";' | ${tools_dir}/grib_filter -TA - $input
 
+# totalLength too small for the headers: the length of the blob is negative
+printf 'WRAP\0\0\0\0\0\0\0\021\0007777' > $tempWrap
+${tools_dir}/grib_dump -TA -O $tempWrap > $tempOut 2>&1
+grep -q "Invalid length" $tempOut
+
 # Clean up
-rm -f $tempOut $tempRef $tempTxt
+rm -f $tempOut $tempRef $tempTxt $tempWrap

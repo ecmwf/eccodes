@@ -18,6 +18,8 @@ static int first = 1;
 #define JASPER_LIB   1
 #define OPENJPEG_LIB 2
 
+#define MAX_BITS_PER_VALUE 31
+
 void DataJpeg2000Packing::init(const long v, grib_arguments* args)
 {
     DataSimplePacking::init(v, args);
@@ -271,6 +273,13 @@ int DataJpeg2000Packing::pack_double(const double* cval, size_t* len)
         GRIB_SUCCESS)
         return ret;
 
+    /* OpenJPEG holds each sample in a signed 32-bit integer (see grib_openjpeg_encode) */
+    if (bits_per_value > MAX_BITS_PER_VALUE) {
+        grib_context_log(context_, GRIB_LOG_ERROR, "%s %s: packing %s, bitsPerValue=%ld (max %d)",
+                         accessor_type().c_str(), __func__, name_, bits_per_value, MAX_BITS_PER_VALUE);
+        return GRIB_INVALID_BPV;
+    }
+
     if ((ret = grib_get_long_internal(get_enclosing_handle(), decimal_scale_factor_, &decimal_scale_factor)) != GRIB_SUCCESS)
         return ret;
 
@@ -320,7 +329,7 @@ int DataJpeg2000Packing::pack_double(const double* cval, size_t* len)
         height = 1;
     }
 
-    if (width * height != *len) {
+    if ((size_t)width * height != *len) {
         grib_context_log(context_, GRIB_LOG_ERROR,
                          "%s %s: width=%ld height=%ld len=%zu. width*height should equal len!",
                          accessor_type().c_str(), __func__, width, height, *len);

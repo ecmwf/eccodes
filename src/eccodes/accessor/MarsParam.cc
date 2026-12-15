@@ -40,8 +40,20 @@ int MarsParam::unpack_string(char* val, size_t* len)
         return ret;
 
     /*if (table==200) table=128;*/
-    snprintf(val, 32, "%ld.%ld", param, table);
-    *len = strlen(val) + 1;
+    char buf[64] = { 0 };
+    snprintf(buf, sizeof(buf), "%ld.%ld", param, table);
+    const size_t size = strlen(buf) + 1;
+
+    if (*len < size) {
+        grib_context_log(context_, GRIB_LOG_ERROR,
+                         "%s: Buffer too small for %s. It is %zu bytes long (len=%zu)",
+                         accessor_type().c_str(), name_, size, *len);
+        *len = size;
+        return GRIB_BUFFER_TOO_SMALL;
+    }
+
+    memcpy(val, buf, size);
+    *len = size;
 
     return GRIB_SUCCESS;
 }

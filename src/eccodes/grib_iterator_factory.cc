@@ -11,9 +11,6 @@
 #include "grib_iterator_factory.h"
 #include "accessor/Iterator.h"
 #include "ExceptionHandler.h"
-#include "sync/Mutex.h"
-
-static eccodes::sync::Mutex mutex;
 
 struct table_entry
 {
@@ -51,10 +48,8 @@ eccodes::geo_iterator::Iterator* grib_iterator_factory(grib_handle* h, grib_argu
             eccodes::geo_iterator::Iterator* it = builder->create();
             it->flags_ = flags;
 
-            {
-                eccodes::sync::LockGuard<eccodes::sync::Mutex> lock(mutex);
-                *error = it->init(h, args);
-            }
+            // No global lock: init() only works on the new iterator and the caller's handle
+            *error = it->init(h, args);
 
             if (*error == GRIB_SUCCESS)
                 return it;
