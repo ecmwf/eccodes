@@ -10,8 +10,8 @@
 
 #include "LatlonReduced.h"
 
-eccodes::geo_nearest::LatlonReduced _grib_nearest_latlon_reduced{};
-eccodes::geo_nearest::Nearest* grib_nearest_latlon_reduced = &_grib_nearest_latlon_reduced;
+eccodes::geo_nearest::LatlonReduced grib_nearest_latlon_reduced_{};
+eccodes::geo_nearest::Nearest* grib_nearest_latlon_reduced = &grib_nearest_latlon_reduced_;
 
 namespace eccodes::geo_nearest
 {

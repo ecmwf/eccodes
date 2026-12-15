@@ -85,7 +85,7 @@ static const char* descriptor_type_name(int dtype)
 }
 #endif
 
-void ExpandedDescriptors::__expand(bufr_descriptors_array* unexpanded, bufr_descriptors_array* expanded, change_coding_params* ccp, int* err)
+void ExpandedDescriptors::expand_descriptors(bufr_descriptors_array* unexpanded, bufr_descriptors_array* expanded, change_coding_params* ccp, int* err)
 {
     int k, j, i;
     size_t size = 0;
@@ -460,7 +460,7 @@ bufr_descriptors_array* ExpandedDescriptors::do_expand(bufr_descriptors_array* u
     }
 #endif
     while (unexpanded->n) {
-        __expand(unexpanded, expanded, ccp, err);
+        expand_descriptors(unexpanded, expanded, ccp, err);
         if (*err) {
             grib_bufr_descriptors_array_delete(expanded);
             return NULL;

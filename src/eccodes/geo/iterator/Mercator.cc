@@ -10,8 +10,8 @@
 
 #include "Mercator.h"
 
-eccodes::geo_iterator::Mercator _grib_iterator_mercator{};
-eccodes::geo_iterator::Iterator* grib_iterator_mercator = &_grib_iterator_mercator;
+eccodes::geo_iterator::Mercator grib_iterator_mercator_{};
+eccodes::geo_iterator::Iterator* grib_iterator_mercator = &grib_iterator_mercator_;
 
 namespace eccodes::geo_iterator
 {

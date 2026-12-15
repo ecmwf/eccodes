@@ -10,8 +10,8 @@
 
 #include "PolarStereographic.h"
 
-eccodes::geo_iterator::PolarStereographic _grib_iterator_polar_stereographic{};
-eccodes::geo_iterator::Iterator* grib_iterator_polar_stereographic = &_grib_iterator_polar_stereographic;
+eccodes::geo_iterator::PolarStereographic grib_iterator_polar_stereographic_{};
+eccodes::geo_iterator::Iterator* grib_iterator_polar_stereographic = &grib_iterator_polar_stereographic_;
 
 namespace eccodes::geo_iterator
 {

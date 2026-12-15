@@ -10,8 +10,8 @@
 
 #include "PolarStereographic.h"
 
-eccodes::geo_nearest::PolarStereographic _grib_nearest_polar_stereographic{};
-eccodes::geo_nearest::Nearest* grib_nearest_polar_stereographic = &_grib_nearest_polar_stereographic;
+eccodes::geo_nearest::PolarStereographic grib_nearest_polar_stereographic_{};
+eccodes::geo_nearest::Nearest* grib_nearest_polar_stereographic = &grib_nearest_polar_stereographic_;
 
 namespace eccodes::geo_nearest
 {

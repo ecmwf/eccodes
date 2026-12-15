@@ -10,8 +10,8 @@
 
 #include "LambertAzimuthalEqualArea.h"
 
-eccodes::geo_nearest::LambertAzimuthalEqualArea _grib_nearest_lambert_azimuthal_equal_area{};
-eccodes::geo_nearest::Nearest* grib_nearest_lambert_azimuthal_equal_area = &_grib_nearest_lambert_azimuthal_equal_area;
+eccodes::geo_nearest::LambertAzimuthalEqualArea grib_nearest_lambert_azimuthal_equal_area_{};
+eccodes::geo_nearest::Nearest* grib_nearest_lambert_azimuthal_equal_area = &grib_nearest_lambert_azimuthal_equal_area_;
 
 namespace eccodes::geo_nearest
 {

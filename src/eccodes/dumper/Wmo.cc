@@ -13,8 +13,8 @@
 #include <cctype>
 
 
-eccodes::dumper::Wmo _grib_dumper_wmo;
-eccodes::Dumper* grib_dumper_wmo = &_grib_dumper_wmo;
+eccodes::dumper::Wmo grib_dumper_wmo_;
+eccodes::Dumper* grib_dumper_wmo = &grib_dumper_wmo_;
 
 namespace eccodes::dumper
 {

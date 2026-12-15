@@ -20,7 +20,6 @@ Checks: >
   -bugprone-multi-level-implicit-pointer-conversion,
   -bugprone-narrowing-conversions,
   -bugprone-not-null-terminated-result,
-  -bugprone-reserved-identifier,
   -bugprone-signed-char-misuse,
   -clang-analyzer-core.BitwiseShift,
   -clang-analyzer-core.UndefinedBinaryOperatorResult,

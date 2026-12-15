@@ -12,8 +12,8 @@
 #include "grib_dumper_factory.h"
 #include <cctype>
 
-eccodes::dumper::BufrEncodePython _grib_dumper_bufr_encode_python;
-eccodes::Dumper* grib_dumper_bufr_encode_python = &_grib_dumper_bufr_encode_python;
+eccodes::dumper::BufrEncodePython grib_dumper_bufr_encode_python_;
+eccodes::Dumper* grib_dumper_bufr_encode_python = &grib_dumper_bufr_encode_python_;
 
 namespace eccodes::dumper
 {

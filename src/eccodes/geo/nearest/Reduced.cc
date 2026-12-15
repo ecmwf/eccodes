@@ -10,8 +10,8 @@
 
 #include "Reduced.h"
 
-eccodes::geo_nearest::Reduced _grib_nearest_reduced{};
-eccodes::geo_nearest::Nearest* grib_nearest_reduced = &_grib_nearest_reduced;
+eccodes::geo_nearest::Reduced grib_nearest_reduced_{};
+eccodes::geo_nearest::Nearest* grib_nearest_reduced = &grib_nearest_reduced_;
 
 namespace eccodes::geo_nearest
 {

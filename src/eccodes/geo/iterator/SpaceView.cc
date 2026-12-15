@@ -10,8 +10,8 @@
 
 #include "SpaceView.h"
 
-eccodes::geo_iterator::SpaceView _grib_iterator_space_view{};
-eccodes::geo_iterator::Iterator* grib_iterator_space_view = &_grib_iterator_space_view;
+eccodes::geo_iterator::SpaceView grib_iterator_space_view_{};
+eccodes::geo_iterator::Iterator* grib_iterator_space_view = &grib_iterator_space_view_;
 
 namespace eccodes::geo_iterator
 {

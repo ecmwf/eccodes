@@ -13,8 +13,8 @@
 #include <cctype>
 
 
-eccodes::dumper::Json _grib_dumper_json;
-eccodes::Dumper* grib_dumper_json = &_grib_dumper_json;
+eccodes::dumper::Json grib_dumper_json_;
+eccodes::Dumper* grib_dumper_json = &grib_dumper_json_;
 
 namespace eccodes::dumper
 {

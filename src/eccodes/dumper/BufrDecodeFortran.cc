@@ -12,8 +12,8 @@
 #include "grib_dumper_factory.h"
 #include <cctype>
 
-eccodes::dumper::BufrDecodeFortran _grib_dumper_bufr_decode_fortran;
-eccodes::Dumper* grib_dumper_bufr_decode_fortran = &_grib_dumper_bufr_decode_fortran;
+eccodes::dumper::BufrDecodeFortran grib_dumper_bufr_decode_fortran_;
+eccodes::Dumper* grib_dumper_bufr_decode_fortran = &grib_dumper_bufr_decode_fortran_;
 
 namespace eccodes::dumper
 {

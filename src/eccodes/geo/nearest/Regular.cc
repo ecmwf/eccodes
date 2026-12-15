@@ -10,8 +10,8 @@
 
 #include "Regular.h"
 
-eccodes::geo_nearest::Regular _grib_nearest_regular{};
-eccodes::geo_nearest::Nearest* grib_nearest_regular = &_grib_nearest_regular;
+eccodes::geo_nearest::Regular grib_nearest_regular_{};
+eccodes::geo_nearest::Nearest* grib_nearest_regular = &grib_nearest_regular_;
 
 namespace eccodes::geo_nearest
 {

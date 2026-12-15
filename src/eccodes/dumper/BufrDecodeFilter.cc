@@ -12,8 +12,8 @@
 #include "grib_dumper_factory.h"
 #include <cctype>
 
-eccodes::dumper::BufrDecodeFilter _grib_dumper_bufr_decode_filter;
-eccodes::Dumper* grib_dumper_bufr_decode_filter = &_grib_dumper_bufr_decode_filter;
+eccodes::dumper::BufrDecodeFilter grib_dumper_bufr_decode_filter_;
+eccodes::Dumper* grib_dumper_bufr_decode_filter = &grib_dumper_bufr_decode_filter_;
 
 namespace eccodes::dumper
 {

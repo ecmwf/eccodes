@@ -12,8 +12,8 @@
 #include "grib_dumper_factory.h"
 #include <cctype>
 
-eccodes::dumper::BufrEncodeC _grib_dumper_bufr_encode_c;
-eccodes::Dumper* grib_dumper_bufr_encode_c = &_grib_dumper_bufr_encode_c;
+eccodes::dumper::BufrEncodeC grib_dumper_bufr_encode_c_;
+eccodes::Dumper* grib_dumper_bufr_encode_c = &grib_dumper_bufr_encode_c_;
 
 namespace eccodes::dumper
 {
