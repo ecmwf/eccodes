@@ -272,7 +272,6 @@ static const int mapping[] = {
 };
 
 
-
 #define SIZE 39
 
 static eccodes::sync::Mutex mutex;
