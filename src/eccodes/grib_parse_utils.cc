@@ -898,11 +898,9 @@ int grib_type_to_int(char id)
 {
     switch (id) {
         case 'd':
-            return GRIB_TYPE_DOUBLE;
         case 'f':
             return GRIB_TYPE_DOUBLE;
         case 'l':
-            return GRIB_TYPE_LONG;
         case 'i':
             return GRIB_TYPE_LONG;
         case 's':

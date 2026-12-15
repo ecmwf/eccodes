@@ -496,11 +496,7 @@ long BufrDataElement::get_native_type()
             ret = GRIB_TYPE_DOUBLE;
             break;
         case BUFR_DESCRIPTOR_TYPE_LONG:
-            ret = GRIB_TYPE_LONG;
-            break;
         case BUFR_DESCRIPTOR_TYPE_TABLE:
-            ret = GRIB_TYPE_LONG;
-            break;
         case BUFR_DESCRIPTOR_TYPE_FLAG:
             ret = GRIB_TYPE_LONG;
             break;

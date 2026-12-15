@@ -429,10 +429,7 @@ static grib_context* grib_context_get_default_()
         default_grib_context.ieee_packing = ieee_packing ? atoi(ieee_packing) : 0;
         default_grib_context.grib_samples_path = codes_getenv("ECCODES_SAMPLES_PATH");
         default_grib_context.log_stream = stderr;
-        if (!log_stream) {
-            default_grib_context.log_stream = stderr;
-        }
-        else if (!strcmp(log_stream, "stderr")) {
+        if (!log_stream || !strcmp(log_stream, "stderr")) {
             default_grib_context.log_stream = stderr;
         }
         else if (!strcmp(log_stream, "stdout")) {

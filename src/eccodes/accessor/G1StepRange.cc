@@ -247,13 +247,11 @@ int G1StepRange::unpack_string(char* val, size_t* len)
         start += 24;
     }
 
-    if (strcmp(stepType, "instant") == 0) {
-        snprintf(buf, sizeof(buf), "%ld", start);
-    }
-    else if ((strcmp(stepType, "avgfc") == 0) ||
-             (strcmp(stepType, "avgua") == 0) ||
-             (strcmp(stepType, "avgia") == 0) ||
-             (strcmp(stepType, "varins") == 0)) {
+    if ((strcmp(stepType, "instant") == 0) ||
+        (strcmp(stepType, "avgfc") == 0) ||
+        (strcmp(stepType, "avgua") == 0) ||
+        (strcmp(stepType, "avgia") == 0) ||
+        (strcmp(stepType, "varins") == 0)) {
         snprintf(buf, sizeof(buf), "%ld", start);
     }
     else if (

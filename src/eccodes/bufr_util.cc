@@ -914,7 +914,6 @@ static const char* codes_bufr_header_get_centre_name(long centre_code)
         case 82:
             return "eswi";
         case 84:
-            return "lfpw";
         case 85:
             return "lfpw";
         case 86:
@@ -1044,13 +1043,9 @@ static int codes_bufr_header_get_string_(codes_bufr_header* bh, const char* key,
     ECCODES_ASSERT(!(isEcmwfLocal && bh->bufrHeaderCentre != 98));
     ECCODES_ASSERT(!(bh->ecmwfLocalSectionPresent && !bh->localSectionPresent));
 
-    if (strcmp(key, "message_offset") == 0)
+    if (strcmp(key, "message_offset") == 0 || strcmp(key, "offset") == 0)
         *len = snprintf(val, 32, "%lu", bh->message_offset);
-    else if (strcmp(key, "offset") == 0)
-        *len = snprintf(val, 32, "%lu", bh->message_offset);
-    else if (strcmp(key, "message_size") == 0)
-        *len = snprintf(val, 32, "%lu", bh->message_size);
-    else if (strcmp(key, "totalLength") == 0)
+    else if (strcmp(key, "message_size") == 0 || strcmp(key, "totalLength") == 0)
         *len = snprintf(val, 32, "%lu", bh->message_size);
     else if (strcmp(key, "edition") == 0)
         *len = snprintf(val, 32, "%ld", bh->edition);
