@@ -33,7 +33,7 @@
     #define ECCODES_DEPRECATED
 #endif
 
-typedef enum ProductKind
+typedef enum ProductKind /* NOLINT(performance-enum-size): public ABI */
 {
     PRODUCT_ANY,
     PRODUCT_GRIB,

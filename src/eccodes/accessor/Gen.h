@@ -14,6 +14,7 @@
 #include "Accessor.h"
 #include "grib_value.h"
 #include <bitset>
+#include <cstdint>
 
 namespace eccodes::accessor
 {
@@ -78,7 +79,7 @@ protected:
     int pack_float_as_double(const float* v, size_t* len);
 
 private:
-    enum
+    enum : std::uint8_t
     {
         PACK_DOUBLE,
         PACK_FLOAT,

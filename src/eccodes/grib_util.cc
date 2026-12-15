@@ -11,11 +11,12 @@
 #include "grib_api_internal.h"
 #include "action/Concept.h"
 #include "ExceptionHandler.h"
+#include <cstdint>
 #include <float.h>
 #include <string>
 #include <sstream>
 
-typedef enum
+typedef enum : std::uint8_t
 {
     eROUND_ANGLE_UP,
     eROUND_ANGLE_DOWN,

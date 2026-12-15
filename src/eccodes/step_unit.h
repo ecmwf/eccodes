@@ -11,6 +11,7 @@
 #pragma once
 
 #include <chrono>
+#include <cstdint>
 #include <string>
 #include <vector>
 #include <stdexcept>
@@ -61,7 +62,7 @@ T from_seconds(Seconds<T> seconds, const Unit& unit);
 class Unit
 {
 public:
-    enum class Value
+    enum class Value : std::uint8_t
     {
         MINUTE = 0,
         HOUR = 1,
