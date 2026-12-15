@@ -86,7 +86,7 @@ static void print_string_literal(FILE* out, const char* str, char quote)
             fprintf(out, "%c//achar(%d)//%c", quote, ch, quote);
             continue;
         }
-        if (ch == quote)
+        if (*p == quote)
             fputc(quote, out);
         fputc(ch, out);
     }
