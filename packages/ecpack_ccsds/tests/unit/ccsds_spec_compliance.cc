@@ -631,9 +631,10 @@ void test_block_sizes()
 template <typename ValueType>
 void testDataPatterns()
 {
-    constexpr uint8_t BPV = sizeof(ValueType) * 8;
-    constexpr size_t blockSize = 8;
-    constexpr uint16_t rsiSize = 128;
+    // static: MSVC (C3493) does not let a lambda without captures read local constexpr variables
+    static constexpr uint8_t BPV = sizeof(ValueType) * 8;
+    static constexpr size_t blockSize = 8;
+    static constexpr uint16_t rsiSize = 128;
 
     std::cout << "End-to-end data patterns (" << (int32_t)BPV << "-bit "
               << (std::is_signed_v<ValueType> ? "signed" : "unsigned") << "):" << '\n';
@@ -746,9 +747,10 @@ void testCodeOptionSets()
     std::cout << "§5.2.1 Basic vs Restricted Code Option Sets:" << '\n';
 
     using ValueType = uint16_t;
-    constexpr uint8_t BPV = 16;
-    constexpr size_t blockSize = 8;
-    constexpr uint16_t rsiSize = 128;
+    // static: MSVC (C3493) does not let a lambda without captures read local constexpr variables
+    static constexpr uint8_t BPV = 16;
+    static constexpr size_t blockSize = 8;
+    static constexpr uint16_t rsiSize = 128;
 
     auto roundtrip = [](CodeOptionSet cos, const std::vector<ValueType>& vec) {
         std::vector<uint8_t> encoded(vec.size() * sizeof(ValueType) * 2 + 256);
