@@ -266,7 +266,7 @@ size_t compress(const Sample* samples, size_t count, const Options& options, uin
         using S = decltype(selector);
         if (c.threads > 1) {
             detail::encoder::EncoderPar<U, U, detail::Identity<U>, S::value> encoder(c.bitsPerSample, c.blockSize, c.referenceInterval, c.codeOptionSet, c.threads,
-                                                                              c.preprocessing);
+                                                                                     c.preprocessing);
             return encoder.encode(input, target);
         }
         detail::encoder::EncoderSeq<U, U, detail::Identity<U>, S::value> encoder(c.bitsPerSample, c.blockSize, c.referenceInterval, c.codeOptionSet, c.preprocessing);
