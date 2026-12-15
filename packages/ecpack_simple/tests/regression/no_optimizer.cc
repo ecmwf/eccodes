@@ -4,6 +4,7 @@
 // Computing packing parameters without an optimiser (decode-only instance) must throw
 // std::logic_error instead of dereferencing a null pointer.
 
+#include <cmath>
 #include <iostream>
 #include <stdexcept>
 #include <vector>

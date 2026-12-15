@@ -5,6 +5,7 @@
 
 #pragma once
 
+#include <cstring>
 #include "ecpack/ccsds/detail/Isa.h"
 
 #include <algorithm>

@@ -18,6 +18,7 @@
 
 #pragma once
 
+#include <limits>
 #include <algorithm>
 #include <cfloat>
 #include <cmath>
