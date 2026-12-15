@@ -13,6 +13,7 @@
  **************************************************************************/
 #include "grib_api_internal.h"
 #include "accessor/BufrDataArray.h"
+#include <vector>
 
 /* Note: A fast cut-down version of strcmp which does NOT return -1 */
 /* 0 means input strings are equal and 1 means not equal */
@@ -230,13 +231,8 @@ static grib_accessor* search_by_rank(grib_handle* h, const char* name, int rank,
     if (data) {
         return _search_by_rank(data, name, rank);
     }
-    else {
-        int rank2;
-        char* str = get_rank(h->context, name, &rank2);
-        grib_accessor* ret = _search_and_cache(h, str, the_namespace);
-        grib_context_free(h->context, str);
-        return ret;
-    }
+    // No BUFR data section (e.g., not BUFR or section 4 could not be created), so no ranked keys
+    return NULL;
 }
 
 static int get_single_long_val(grib_accessor* a, long* result)
@@ -357,12 +353,12 @@ static int condition_true(grib_accessor* a, codes_condition* condition)
 
 static void search_from_accessors_list(grib_accessors_list* al, const grib_accessors_list* end, const char* name, grib_accessors_list* result)
 {
-    char attribute_name[200] = { 0 };
+    const char* attribute_name = NULL;
     grib_accessor* accessor_result = 0;
     grib_context* c = al->accessor->context_;
     int doFree = 1;
 
-    char* accessor_name = grib_split_name_attribute(c, name, attribute_name);
+    char* accessor_name = grib_split_name_attribute(c, name, &attribute_name);
     if (*attribute_name == 0) doFree = 0;
 
     while (al && al != end && al->accessor) {
@@ -442,10 +438,14 @@ static grib_accessors_list* search_by_condition(grib_handle* h, const char* name
 
 static void grib_find_same_and_push(grib_accessors_list* al, grib_accessor* a)
 {
-    if (a) {
-        grib_find_same_and_push(al, a->same_);
-        al->push(a, al->rank());
-    }
+    // Collect the same_ chain into a list to avoid stack overflow from deep recursion
+    std::vector<grib_accessor*> chain;
+    for (grib_accessor* curr = a; curr; curr = curr->same_)
+        chain.push_back(curr);
+
+    // Process in reverse order (tail first) to match original recursive semantics
+    for (size_t i = chain.size(); i > 0; i--)
+        al->push(chain[i - 1], al->rank());
 }
 
 grib_accessors_list* grib_find_accessors_list(const grib_handle* ch, const char* name)
@@ -541,21 +541,22 @@ static grib_accessor* _grib_find_accessor(const grib_handle* ch, const char* nam
     return a;
 }
 
-char* grib_split_name_attribute(grib_context* c, const char* name, char* attribute_name)
+char* grib_split_name_attribute(grib_context* c, const char* name, const char** attribute_name)
 {
     /*returns accessor name and attribute*/
+    /*attribute_name points into name: no copy, so no limit on its length*/
     size_t size = 0;
     char* accessor_name = NULL;
     char* p = strstr((char*)name, "->");
     if (!p) {
-        *attribute_name = 0;
+        *attribute_name = "";
         return (char*)name;
     }
     size = p - name;
     accessor_name = (char*)grib_context_malloc_clear(c, size + 1);
     accessor_name = (char*)memcpy(accessor_name, name, size);
     p += 2;
-    strcpy(attribute_name, p);
+    *attribute_name = p;
     return accessor_name;
 }
 
@@ -567,10 +568,10 @@ grib_accessor* grib_find_accessor(const grib_handle* h, const char* name)
         aret = _grib_find_accessor(h, name); /* ECC-144: Performance */
     }
     else {
-        char attribute_name[512] = { 0 };
+        const char* attribute_name = NULL;
         grib_accessor* a = NULL;
 
-        char* accessor_name = grib_split_name_attribute(h->context, name, attribute_name);
+        char* accessor_name = grib_split_name_attribute(h->context, name, &attribute_name);
 
         a = _grib_find_accessor(h, accessor_name);
 

@@ -32,6 +32,15 @@ public:
     int unpack_double_subarray(double* val, size_t start, size_t len) override;
 
 protected:
+    // true: use the ecpack_simple library (packages/ecpack_simple), false: the legacy code.
+    // The legacy code is the default; ECCODES_USE_ECPACK_SIMPLE=1 selects the library.
+    static bool use_new_simple_packing();
+
+    int check_data_bits(size_t first_bit, size_t nbits);
+    bool data_section_is_empty();
+    int unpack_float_from_double(float* val, size_t* len);
+    int unpack_double_element_set_from_array(const size_t* index_array, size_t len, double* val_array);
+
     int edition_ = 0;
     const char* units_factor_ = nullptr;
     const char* units_bias_ = nullptr;

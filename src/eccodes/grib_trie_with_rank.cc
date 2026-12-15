@@ -272,6 +272,7 @@ static const int mapping[] = {
 };
 
 
+
 #define SIZE 39
 
 static eccodes::sync::Mutex mutex;
@@ -409,21 +410,21 @@ static void grib_trie_with_rank_insert_in_list(grib_trie_with_rank* t, void* dat
 
 int grib_trie_with_rank_insert(grib_trie_with_rank* t, const char* key, void* data)
 {
-    grib_trie_with_rank* last = t;
     const char* k = key;
     DEBUG_ASSERT(t);
     if (!t) return -1;
 
     eccodes::sync::LockGuard<eccodes::sync::Mutex> lock(mutex);
-    while (*k && t) {
-        last = t;
-        t = t->next[mapping[(unsigned char)*k]];
-        if (t)
-            k++;
+    // Follow the key as far as the trie has it; t stays the deepest node found (never NULL)
+    while (*k) {
+        grib_trie_with_rank* next = t->next[mapping[(unsigned char)*k]];
+        if (!next)
+            break;
+        t = next;
+        k++;
     }
 
     if (*k != 0) {
-        t = last;
         while (*k) {
             int j = 0;
             j = mapping[(unsigned char)*k++];

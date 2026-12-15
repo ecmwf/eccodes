@@ -28,11 +28,9 @@ int CfVarName::unpack_string(char* val, size_t* len)
 
     int err = grib_get_string(h, defaultKey_, defaultKey, &size);
     if (err) return err;
-    ECCODES_ASSERT(size > 0);
-    ECCODES_ASSERT(strlen(defaultKey) > 0);
 
-    if (STR_EQUAL(defaultKey, "~") || isdigit(defaultKey[0])) {
-        // NetCDF variables cannot start with a digit
+    if (strlen(defaultKey) == 0 || STR_EQUAL(defaultKey, "~") || isdigit(defaultKey[0])) {
+        // NetCDF variables cannot be empty or start with a digit
         long paramId = 0;
         err = grib_get_long(h, "paramId", &paramId);
         if (err)

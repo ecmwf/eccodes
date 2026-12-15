@@ -36,6 +36,13 @@ ${tools_dir}/grib_set -s jDirectionIncrement=MISSING,iDirectionIncrement=MISSING
 ${tools_dir}/grib_get_data -F%.2f $tempGrb >$tempOut 2>$tempErr
 grep -q "2.000   20.000 302.53"  $tempOut
 
+# Single row of points (Nj=1) and missing jDirectionIncrement: no increment to compute
+input=$ECCODES_SAMPLES_PATH/GRIB2.tmpl
+${tools_dir}/grib_set -s Ni=496,Nj=1,latitudeOfLastGridPointInDegrees=60,jDirectionIncrement=MISSING $input $tempGrb
+grib_check_key_equals $tempGrb Nj,jDirectionIncrement "1 MISSING"
+${tools_dir}/grib_get_data $tempGrb >$tempOut 2>$tempErr
+[ `grep -c "^ *60.000 " $tempOut` -eq 496 ]
+
 
 # Clean up
 rm -f $tempGrb $tempOut $tempErr

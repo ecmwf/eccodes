@@ -139,9 +139,9 @@
 154 154 Individual large ensemble reforecast, control and perturbed, at a horizontal level or in a horizontal layer at a point in time
 155 155 Individual large ensemble reforecast, control and perturbed, at a horizontal level or in a horizontal layer in a continuous or non-continuous time interval
 156 156 Average, accumulation, extreme values or other statistically processed values at a horizontal layer in a continuous or non-continuous time interval for optical properties of aerosol
-157 157 Individual ensemble forecast, control and perturbed at a horizontal level or in a horizontal layer in a continuous or non-continuous time interval for optical properties of aerosol
+157 157 Individual ensemble forecast, control and perturbed at a horizontal level or in a horizontal layer in a continuous or non-continuous time interval for optical properties of aerosol
 158 158 Average, accumulation, extreme values or other statistically processed values at a continuous or non-continuous time interval for optical properties of aerosol with source or sink
-159 159 Individual ensemble forecast, control and perturbed at a horizontal level or in a horizontal layer in a continuous or non-continuous time interval for optical properties of aerosol with source or sink
+159 159 Individual ensemble forecast, control and perturbed at a horizontal level or in a horizontal layer in a continuous or non-continuous time interval for optical properties of aerosol with source or sink
 160 160 Derived forecasts based on all ensemble members at a horizontal level or in a horizontal layer at a point in time for waves selected by period range
 161 161 Derived forecasts based on all ensemble members at a horizontal level or in a horizontal layer in a continuous or non-continuous time interval for waves selected by period range
 162 162 Probability forecasts at a horizontal level or in a horizontal layer at a point in time for waves selected by period range
@@ -182,7 +182,7 @@
 197 197 Probability forecasts at a horizontal level or in a horizontal layer in a continuous or non-continuous time interval for optical properties of aerosol
 198 198 Probability forecasts at a horizontal level or in a horizontal layer in a continuous or non-continuous time interval for optical properties of aerosol with source or sink
 199 199 Derived products of post-processed forecasts based on all ensemble members at a horizontal level or in a horizontal layer at a point in time
-200 200 Derived products of post-processed forecasts based on all ensemble members at a horizontal level or in a horizontal layer  in a continuous or non-continuous time interval
+200 200 Derived products of post-processed forecasts based on all ensemble members at a horizontal level or in a horizontal layer in a continuous or non-continuous time interval
 201 201 Probability of post-processed forecast at a horizontal level or in a horizontal layer at a point in time
 202 202 Probability of post-processed forecast at a horizontal level or in a horizontal layer in a continuous or non-continuous time interval
 203 203 Satellite product with channel, bandwidth and polarization

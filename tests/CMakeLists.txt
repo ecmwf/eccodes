@@ -8,6 +8,7 @@ execute_process( COMMAND ${CMAKE_COMMAND} -E copy_if_different ${CMAKE_CURRENT_S
 # Build the executables used by test scripts
 ################################################
 list(APPEND test_c_bins
+    codes_oss_scanner_api
     list_codetable_flagtable_keys
     wmo_read_bufr_from_file
     wmo_read_gts_from_file
@@ -16,6 +17,20 @@ list(APPEND test_c_bins
     wmo_read_any_from_stream
     grib_bpv_limit
     grib_double_cmp
+    grib_element_index_range
+    grib_jpeg_element_index
+    grib_element_index_codedvalues
+    grib_set_float_array
+    grib_subnormal_range
+    grib_number_too_large
+    grib_precision_too_large
+    grib_precision_no_values
+    grib_pack_extreme_values
+    grib_ccsds_truncated
+    grib_simple_element
+    grib_repack_failure
+    grib_simple_packing_multi_field
+    grib_bitmap_truncated
     read_any
     julian
     grib_update_sections_lengths
@@ -46,6 +61,7 @@ list(APPEND test_c_bins
     grib_codedValues_as_bytes
     grib_get_header_length
     grib_ecc-1467
+    grib_array_elements
     grib_ecc-1431
     grib_ecc-1433
     grib_ecc-1764
@@ -55,6 +71,9 @@ list(APPEND test_c_bins
     grib_ecc-2045
     grib_ecc-2188
     grib_ecc-2191
+    grib_ecc-2393
+    grib_spectral_complex_optimal
+    grib_spectral_complex_element
     bufr_ecc-517
     bufr_ecc-1288
     bufr_ecc-2011
@@ -78,12 +97,13 @@ list(APPEND test_c_bins
     grib_sh_imag
     grib_spectral
     grib_lam_bf
-    grib_grib2mars_replay
     grib_shape_of_the_earth
     grib_lam_gp)
 
 if( eccodes_HAVE_ECKIT_GEO AND eccodes_HAVE_GEOGRAPHY )
     foreach( tool
+        grib_eckit_geo_projection
+        grib_eckit_geo_proj_string
         grib_geo_iterator)
         list(APPEND test_c_bins ${tool})
     endforeach()
@@ -96,6 +116,18 @@ foreach( tool ${test_c_bins} )
                             SOURCES   ${tool}.cc
                             LIBS      eccodes )
 endforeach()
+# codes_oss_scanner_api uses std::thread: with glibc < 2.34 pthread_create is in libpthread
+target_link_libraries( codes_oss_scanner_api Threads::Threads )
+if( HAVE_ECCODES_THREADS OR HAVE_ECCODES_OMP_THREADS )
+    # codes_oss_scanner_api dump_threads needs a thread-safe library
+    target_compile_definitions( codes_oss_scanner_api PRIVATE ECCODES_OSS_SCANNER_THREADS )
+endif()
+
+# Benchmark of CCSDS and simple packing through the API (not a test: benchmarks/packing_api.py runs it)
+ecbuild_add_executable( TARGET    packing_api
+                        NOINSTALL
+                        SOURCES   benchmarks/packing_api.cc
+                        LIBS      eccodes )
 
 
 # Now add each test (shell scripts)
@@ -114,6 +146,7 @@ if( HAVE_BUILD_TOOLS )
         bufr_check_descriptors
         definitions
         grib2_version
+        grib2_wmo_tables
         grib_accessors
         grib_calendar
         grib_md5
@@ -188,7 +221,9 @@ if( HAVE_BUILD_TOOLS )
         bufr_ecc-2011
         bufr_ecc-2153
         bufr_ecc-2300
+        bufr_local_tables_subcentre
         bufr_delayed_replication
+        bufr_nested_replications
         grib_efas
         grib_sh_imag
         grib_spectral
@@ -197,7 +232,7 @@ if( HAVE_BUILD_TOOLS )
         grib_grid_unstructured
         grib_grid_lambert_conformal
         grib_grid_polar_stereographic
-        grib_grid_healpix
+        grib_ij_direction_increment
         grib_g1day_of_the_year_date
         grib_paramid_chemid_split
         grib_cmp_paramtype
@@ -221,6 +256,10 @@ if( HAVE_BUILD_TOOLS )
         grib_ecc-2382
         grib_ecc-2380
         grib_sh_zero_padded
+        grib_subnormal_range
+        grib_number_too_large
+        grib_precision_too_large
+        grib_precision_no_values
     )
 
     # These tests require data downloads
@@ -243,6 +282,17 @@ if( HAVE_BUILD_TOOLS )
         grib_bpv_limit
         grib_complex
         grib_double_cmp
+        grib_element_index_range
+        grib_pack_extreme_values
+        grib_ccsds_empty_data
+        grib_ccsds_truncated
+        grib_simple_element
+        grib_repack_failure
+        grib_simple_packing_multi_field
+        grib_reference_value_not_finite
+        grib_bitmap_truncated
+        grib2_section_length_corrupt
+        grib2_section_number_invalid
         grib_paramtypeConcept
         grib_element
         grib_change_packing
@@ -351,6 +401,7 @@ if( HAVE_BUILD_TOOLS )
         grib_ecc-1397
         grib_ecc-1425
         grib_ecc-1467
+        grib_array_elements
         grib_ecc-1764
         grib_ecc-1792
         grib_ecc-1806
@@ -373,6 +424,7 @@ if( HAVE_BUILD_TOOLS )
         grib_ecc-2230
         grib_ecc-2268
         grib_ecc-2366
+        grib_ecc-2393
         grib_modelName
         grib_sub_hourly
         grib_set_bytes
@@ -410,6 +462,7 @@ if( HAVE_BUILD_TOOLS )
         grib2_chemicals_aerosols
         grib3_templates
         grib_bad
+        codes_oss_scanner
         grib_ls
         grib_ls_json
         grib_filter
@@ -419,6 +472,7 @@ if( HAVE_BUILD_TOOLS )
         pseudo_budg
         grib_gridType
         grib_gridSpec
+        grib_eckit_geo_projections
         grib_fieldset
         grib_octahedral
         grib_grid_mercator
@@ -441,9 +495,12 @@ if( HAVE_BUILD_TOOLS )
         grib_level
         grib_indexing
         grib_bitmap
+        grib_bitmap_coded_values
         grib_secondary_bitmap
         grib_list
         grib_second_order
+        grib_second_order_repack_exact
+        grib_decimal_scale_factor_exact
         grib_multi_from_message
         grib_change_scanning
         grib_statistics
@@ -462,12 +519,12 @@ if( HAVE_BUILD_TOOLS )
         grib_neg_fctime
         codes_split_file
         grib_lc-gcr
-        grib_grib2mars_replay
         grib_mars_keys1
         grib_mars_keys2)
 
     if( eccodes_HAVE_ECKIT_GEO AND eccodes_HAVE_GEOGRAPHY )
         list(APPEND tests_extra grib_geo_iterator)
+        list(APPEND tests_extra grib_filter_gridSpec)
     endif()
 
     if( HAVE_AEC AND ENABLE_EXTRA_TESTS )
@@ -505,6 +562,17 @@ if( HAVE_BUILD_TOOLS )
                           LABELS  "sanity"
                           COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/${test}.sh )
     endforeach()
+    # The Nside-overflow case of ANT-2026-9BA3OVEM: with eckit::geo in use its
+    # isMessageValid check builds a HEALPix grid of 12*Nside*Nside points, which wraps to
+    # the declared number of data points (1745690304) and allocates ~90 GiB, so the
+    # process is killed by the scheduler's memory limit (EC_MEMKILL on the HPC legs).
+    # Disable the test when eckit is built with eckit::geo, until eckit rejects sizes
+    # that overflow; the ecCodes native iterator performs an overflow-safe check.
+    ecbuild_add_test( TARGET  eccodes_t_grib_grid_healpix
+                      TYPE    SCRIPT
+                      CONDITION NOT eccodes_HAVE_ECKIT_GEO
+                      LABELS  "sanity"
+                      COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/grib_grid_healpix.sh )
     ecbuild_add_test( TARGET eccodes_t_grib_check_gaussian_grids
                       TYPE SCRIPT
                       CONDITION ECCODES_INSTALL_EXTRA_TOOLS AND ENABLE_EXTRA_TESTS
@@ -533,7 +601,6 @@ if( HAVE_BUILD_TOOLS )
     endforeach()
 
     if( ENABLE_EXTRA_TESTS )
-        set_tests_properties( eccodes_t_grib_grib2mars_replay PROPERTIES DISABLED TRUE)
         set_tests_properties( eccodes_t_bufr_dump_encode_C PROPERTIES TIMEOUT 2500 )
 
         if( HAVE_FORTRAN )
@@ -595,7 +662,7 @@ if( HAVE_BUILD_TOOLS )
                           TYPE SCRIPT
                           COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/grib_threads_gh-643-index.sh )
 
-        foreach( test grib_encode_threads2 grib_threads_ecc-604-encode bufr_encode_threads )
+        foreach( test grib_encode_threads2 grib_threads_ecc-604-encode bufr_encode_threads grib_multi_from_message_threads )
             ecbuild_add_executable( TARGET    ${test}
                                     NOINSTALL
                                     SOURCES   ${test}.cc
@@ -617,6 +684,11 @@ if( HAVE_BUILD_TOOLS )
         ecbuild_add_test( TARGET eccodes_t_grib_threads_ecc-899-index
                           TYPE SCRIPT
                           COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/grib_threads_ecc-899-index.sh )
+
+        ecbuild_add_test( TARGET eccodes_t_grib_multi_from_message_threads
+                          TYPE SCRIPT
+                          TEST_DEPENDS eccodes_download_gribs
+                          COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/grib_multi_from_message_threads.sh )
     endif()
 
     if( NOT ECCODES_ON_WINDOWS )
@@ -642,6 +714,23 @@ if( HAVE_BUILD_TOOLS )
                       COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/grib_jpeg.sh
                       TEST_DEPENDS eccodes_download_gribs )
 
+    ecbuild_add_test( TARGET eccodes_t_grib_element_index_codedvalues
+                      TYPE SCRIPT
+                      CONDITION ENABLE_EXTRA_TESTS
+                      COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/grib_element_index_codedvalues.sh
+                      TEST_DEPENDS eccodes_download_gribs )
+
+    ecbuild_add_test( TARGET eccodes_t_grib_set_float_array
+                      TYPE SCRIPT
+                      CONDITION ENABLE_EXTRA_TESTS
+                      COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/grib_set_float_array.sh
+                      TEST_DEPENDS eccodes_download_gribs )
+
+    ecbuild_add_test( TARGET eccodes_t_grib_jpeg_element_index
+                      TYPE SCRIPT
+                      CONDITION HAVE_JPEG AND ENABLE_EXTRA_TESTS
+                      COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/grib_jpeg_element_index.sh )
+
     ecbuild_add_test( TARGET eccodes_t_grib_png
                       TYPE SCRIPT
                       CONDITION HAVE_PNG AND ENABLE_EXTRA_TESTS
@@ -653,6 +742,71 @@ if( HAVE_BUILD_TOOLS )
                       CONDITION HAVE_AEC AND ENABLE_EXTRA_TESTS
                       COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/grib_ccsds.sh
                       TEST_DEPENDS eccodes_download_gribs )
+
+    ecbuild_add_test( TARGET eccodes_t_grib_simple_packing_legacy
+                      TYPE SCRIPT
+                      CONDITION ENABLE_EXTRA_TESTS
+                      COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/grib_simple_packing_legacy.sh
+                      TEST_DEPENDS eccodes_download_gribs )
+
+    ecbuild_add_test( TARGET eccodes_t_grib_spectral_complex_legacy
+                      TYPE SCRIPT
+                      CONDITION ENABLE_EXTRA_TESTS
+                      COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/grib_spectral_complex_legacy.sh
+                      TEST_DEPENDS eccodes_download_gribs )
+
+    ecbuild_add_test( TARGET eccodes_t_grib_spectral_complex_optimal
+                      TYPE SCRIPT
+                      CONDITION ENABLE_EXTRA_TESTS
+                      COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/grib_spectral_complex_optimal.sh
+                      TEST_DEPENDS eccodes_download_gribs )
+
+    ecbuild_add_test( TARGET eccodes_t_grib_spectral_complex_element
+                      TYPE SCRIPT
+                      CONDITION ENABLE_EXTRA_TESTS
+                      COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/grib_spectral_complex_element.sh
+                      TEST_DEPENDS eccodes_download_gribs )
+
+    ecbuild_add_test( TARGET eccodes_t_grib_simple_packing_data_size
+                      TYPE SCRIPT
+                      CONDITION ENABLE_EXTRA_TESTS
+                      COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/grib_simple_packing_data_size.sh
+                      TEST_DEPENDS eccodes_download_gribs )
+
+    ecbuild_add_test( TARGET eccodes_t_grib_ccsds_flags
+                      TYPE SCRIPT
+                      CONDITION HAVE_AEC AND ENABLE_EXTRA_TESTS
+                      COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/grib_ccsds_flags.sh
+                      TEST_DEPENDS eccodes_download_gribs )
+
+    ecbuild_add_test( TARGET eccodes_t_grib_ccsds_not_enforce
+                      TYPE SCRIPT
+                      CONDITION HAVE_AEC AND ENABLE_EXTRA_TESTS
+                      COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/grib_ccsds_not_enforce.sh
+                      TEST_DEPENDS eccodes_download_gribs )
+
+    ecbuild_add_test( TARGET eccodes_t_grib_ccsds_restricted
+                      TYPE SCRIPT
+                      CONDITION ENABLE_EXTRA_TESTS
+                      COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/grib_ccsds_restricted.sh
+                      TEST_DEPENDS eccodes_download_gribs )
+
+    ecbuild_add_test( TARGET eccodes_t_grib_ccsds_selector
+                      TYPE SCRIPT
+                      CONDITION ENABLE_EXTRA_TESTS
+                      COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/grib_ccsds_selector.sh
+                      TEST_DEPENDS eccodes_download_gribs )
+
+    ecbuild_add_test( TARGET eccodes_t_grib_ccsds_preprocess
+                      TYPE SCRIPT
+                      CONDITION ENABLE_EXTRA_TESTS
+                      COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/grib_ccsds_preprocess.sh
+                      TEST_DEPENDS eccodes_download_gribs )
+
+    ecbuild_add_test( TARGET eccodes_t_grib_ccsds_error_codes
+                      TYPE SCRIPT
+                      CONDITION ENABLE_EXTRA_TESTS
+                      COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/grib_ccsds_error_codes.sh )
 
     ecbuild_add_test( TARGET eccodes_t_grib_check_param_concepts
                       TYPE SCRIPT
@@ -702,15 +856,28 @@ endif()
 
 
 if( eccodes_HAVE_ECKIT_GEO AND eccodes_HAVE_GEOGRAPHY )
+    target_link_libraries(grib_eckit_geo_projection eckit_geo)
+    target_link_libraries(grib_eckit_geo_proj_string eckit_geo)
     target_link_libraries(grib_geo_iterator eckit_geo)
 
-    ecbuild_add_test( TARGET eccodes_t_gridspec
-                      SOURCES gridspec.cc
-                      CONDITION ENABLE_EXTRA_TESTS
-                      LIBS eccodes eckit_geo
-                      TEST_DEPENDS eccodes_download_gridspec_gribs
-                      ARGS "${TESTS_DATA_DIR}"
-                      ENVIRONMENT ECCODES_ECKIT_GEO=1 )
+    # the gridSpec scripts are run with eckit::geo (they are disabled otherwise)
+    foreach( _test grib_gridSpec grib_ecc-2317 grib_ecc-2319 )
+        if( TEST eccodes_t_${_test} )
+            set_property( TEST eccodes_t_${_test} APPEND PROPERTY ENVIRONMENT ECCODES_ECKIT_GEO=1 )
+        endif()
+    endforeach()
+
+    # gridSpec (set/get) by gridType, see gridspec.h (sections of the test data skipped if not downloaded)
+    foreach( _type regular_ll regular_gg reduced_gg reduced_ll healpix unstructured_grid sh lambert lambert_azimuthal_equal_area polar_stereographic mercator transverse_mercator albers space_view figure key )
+        ecbuild_add_test( TARGET eccodes_t_gridspec_${_type}
+                          SOURCES gridspec_${_type}.cc gridspec.h
+                          LIBS eccodes eckit_geo
+                          ARGS "${TESTS_DATA_DIR}"
+                          ENVIRONMENT ECCODES_ECKIT_GEO=1 )
+        if( ENABLE_EXTRA_TESTS )
+            set_tests_properties( eccodes_t_gridspec_${_type} PROPERTIES DEPENDS eccodes_download_gridspec_gribs )
+        endif()
+    endforeach()
 
     # ECC-600: nearest neighbour for rotated lat/lon grids, without and with eckit::geo
     foreach( _eckit_geo 0 1 )

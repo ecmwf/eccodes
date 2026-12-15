@@ -55,6 +55,33 @@ set -e
 [ $status -ne 0 ]
 grep -q "ECCODES ERROR.*Number is too large" $tempOut
 
+echo "Test IEEE float overflow (negative value)"
+# -----------------------------------------
+cat >$tempFilt <<EOF
+  set values={ -5.4e100 };
+  write;
+EOF
+set +e
+${tools_dir}/grib_filter $tempFilt $input 2> $tempOut
+status=$?
+set -e
+[ $status -ne 0 ]
+grep -q "ECCODES ERROR.*Number is too large" $tempOut
+
+echo "Test IBM float overflow (negative value)"
+# -----------------------------------------
+input="${samp_dir}/GRIB1.tmpl"
+cat >$tempFilt <<EOF
+  set values={ -5.4e100 };
+  write;
+EOF
+set +e
+${tools_dir}/grib_filter $tempFilt $input 2> $tempOut
+status=$?
+set -e
+[ $status -ne 0 ]
+grep -q "ECCODES ERROR.*nearest_smaller_value overflow" $tempOut
+
 # Assert statement
 # -----------------
 cat >$tempFilt <<EOF
@@ -86,6 +113,16 @@ status=$?
 set -e
 [ $status -ne 0 ]
 grep -q "Unable to open file" $tempOut
+
+# Bad write: Expanded file name too long
+# ---------------------------------------
+longName=`awk 'BEGIN { for (i = 0; i < 200; i++) printf "[typeOfLevel]_" }'`
+set +e
+echo "write \"$longName\";" | ${tools_dir}/grib_filter - $sample_grib2 > $tempOut 2>&1
+status=$?
+set -e
+[ $status -ne 0 ]
+grep -q "Passed buffer is too small" $tempOut
 
 
 # Bad print
@@ -160,6 +197,35 @@ set -e
 grep -q "Cannot compute lat/lon increments. Not enough points" $tempOut
 
 
+
+# Key values cannot change the directory of the output file
+# ----------------------------------------------------------
+input="$ECCODES_SAMPLES_PATH/GRIB1.tmpl"
+tempDir=temp.$label.dir
+rm -fr $tempDir
+mkdir -p $tempDir/out
+cat >$tempFilt <<EOF
+  set expver = "../x";
+  write "$tempDir/out/[expver].grib";
+EOF
+set +e
+${tools_dir}/grib_filter $tempFilt $input 2> $tempOut
+status=$?
+set -e
+[ $status -ne 0 ]
+grep -q "Value '../x' of key 'expver' cannot be used in the name of an output file" $tempOut
+[ ! -f $tempDir/x.grib ]
+
+# The same with the output name of grib_copy
+echo 'set expver = "../x"; write;' | ${tools_dir}/grib_filter -o $tempGrib - $input
+set +e
+${tools_dir}/grib_copy $tempGrib "$tempDir/out/[expver].grib" 2> $tempOut
+status=$?
+set -e
+[ $status -ne 0 ]
+grep -q "Value '../x' of key 'expver' cannot be used in the name of an output file" $tempOut
+[ ! -f $tempDir/x.grib ]
+rm -fr $tempDir
 
 # Clean up
 rm -f $tempGrib $tempFilt $tempOut $tempRef

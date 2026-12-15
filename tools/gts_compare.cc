@@ -69,7 +69,7 @@ grib_string_list* blocklist = 0;
 
 static int compare_handles(grib_handle* h1, grib_handle* h2, grib_runtime_options* options);
 
-int error = 0;
+static int error = 0;
 int count = 0;
 int force = 0;
 double maxAbsoluteError = 1e-19;

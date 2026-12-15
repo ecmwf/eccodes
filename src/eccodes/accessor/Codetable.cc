@@ -183,7 +183,7 @@ void Codetable::init(const long len, grib_arguments* params)
             long l;
             int ret = 0;
             double d;
-            char tmp[1024];
+            char tmp[GRIB_STRING_LENGTH];
             grib_expression* expression = act->default_value_->get_expression(0);
             int type = expression->native_type(hand);
             switch (type) {
@@ -262,32 +262,32 @@ grib_codetable* Codetable::load_table()
     char recomposed[1024] = { 0 };
     char localRecomposed[1024] = { 0 };
     const char* localFilename = 0;
-    char masterDir[1024] = { 0 };
-    char localDir[1024] = { 0 };
-    size_t len = 1024;
+    char masterDir[GRIB_STRING_LENGTH] = { 0 };
+    char localDir[GRIB_STRING_LENGTH] = { 0 };
+    size_t len = GRIB_STRING_LENGTH;
 
     if (masterDir_ != NULL)
         grib_get_string(h, masterDir_, masterDir, &len);
 
-    len = 1024;
+    len = GRIB_STRING_LENGTH;
     if (localDir_ != NULL)
         grib_get_string(h, localDir_, localDir, &len);
 
     if (*masterDir != 0) {
         char name[2048] = { 0 };
         snprintf(name, sizeof(name), "%s/%s", masterDir, tablename_);
-        grib_recompose_name(h, NULL, name, recomposed, 0);
+        grib_recompose_name(h, NULL, name, recomposed, sizeof(recomposed), 0);
         filename = grib_context_full_defs_path(c, recomposed);
     }
     else {
-        grib_recompose_name(h, NULL, tablename_, recomposed, 0);
+        grib_recompose_name(h, NULL, tablename_, recomposed, sizeof(recomposed), 0);
         filename = grib_context_full_defs_path(c, recomposed);
     }
 
     if (*localDir != 0) {
         char localName[2048] = { 0 };
         snprintf(localName, sizeof(localName), "%s/%s", localDir, tablename_);
-        grib_recompose_name(h, NULL, localName, localRecomposed, 0);
+        grib_recompose_name(h, NULL, localName, localRecomposed, sizeof(localRecomposed), 0);
         localFilename = grib_context_full_defs_path(c, localRecomposed);
     }
 
@@ -297,8 +297,24 @@ grib_codetable* Codetable::load_table()
     if (filename == NULL && localFilename == NULL) {
         return NULL;
     }
+
+    if (flags_ & GRIB_ACCESSOR_FLAG_TRANSIENT) {
+        ECCODES_ASSERT(vvalue_ != NULL);
+        size = vvalue_->length * 8;
+    }
+    else {
+        size = byte_count() * 8;
+    }
+
+    size = (1ULL << size); /* 2^size - 64bits */
+
     next = c->codetable;
     while (next) {
+        if (next->size < size) {
+            /* Loaded for a key with fewer bytes: codes beyond its size were skipped */
+            next = next->next;
+            continue;
+        }
         if ((filename && next->filename[0] && grib_inline_strcmp(filename, next->filename[0]) == 0) &&
             ((localFilename == 0 && next->filename[1] == NULL) ||
              ((localFilename != 0 && next->filename[1] != NULL) && grib_inline_strcmp(localFilename, next->filename[1]) == 0))) {
@@ -313,16 +329,6 @@ grib_codetable* Codetable::load_table()
         }
         next = next->next;
     }
-
-    if (flags_ & GRIB_ACCESSOR_FLAG_TRANSIENT) {
-        ECCODES_ASSERT(vvalue_ != NULL);
-        size = vvalue_->length * 8;
-    }
-    else {
-        size = byte_count() * 8;
-    }
-
-    size = (1ULL << size); /* 2^size - 64bits */
 
     t = (grib_codetable*)grib_context_malloc_clear_persistent(c, sizeof(grib_codetable) +
                                                                      (size - 1) * sizeof(code_table_entry));
@@ -414,7 +420,8 @@ static int grib_load_codetable(grib_context* c, const char* filename,
         }
 
         if (code < 0 || code >= size) {
-            grib_context_log(c, GRIB_LOG_FATAL, "%s: invalid code in %s: %d (table size=%zu)", __func__, filename, code, size);
+            // Not fatal: the message chooses the table (e.g., through tablesVersion), so skip the code the key cannot hold
+            grib_context_log(c, GRIB_LOG_ERROR, "%s: invalid code in %s: %d (table size=%zu)", __func__, filename, code, size);
             continue;
         }
 
@@ -653,7 +660,7 @@ int Codetable::pack_string(const char* buffer, size_t* len)
             long l = 0;
             int ret = 0;
             double d = 0;
-            char tmp[1024] = { 0 };
+            char tmp[GRIB_STRING_LENGTH] = { 0 };
             grib_expression* expression = act->default_value_->get_expression(0);
             int type = expression->native_type(get_enclosing_handle());
             switch (type) {
@@ -712,7 +719,7 @@ int Codetable::pack_expression(grib_expression* e)
         ret = pack_long(&lval, &len);
     }
     else {
-        char tmp[1024];
+        char tmp[GRIB_STRING_LENGTH];
         len = sizeof(tmp);
         cval = e->evaluate_string(hand, tmp, &len, &ret);
         if (ret != GRIB_SUCCESS) {

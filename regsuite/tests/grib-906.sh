@@ -74,7 +74,7 @@ check_cfName "paramId=164" cloud_area_fraction
 check_cfName "paramId=174" surface_albedo
 check_cfName "paramId=178" toa_net_upward_shortwave_flux
 check_cfName "stepType=accum,paramId=182" lwe_thickness_of_water_evaporation_amount
-check_cfName "paramId=185" convective_cloud_area_fraction
+# ECC-2358: paramId 185 has no GRIB2 encoding any more (use 231075)
 check_cfName "paramId=210" surface_net_downward_shortwave_flux_assuming_clear_sky
 check_cfName "paramId=211" surface_net_downward_longwave_flux_assuming_clear_sky
 check_cfName "paramId=238" temperature_in_surface_snow

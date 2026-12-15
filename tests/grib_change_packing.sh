@@ -138,16 +138,9 @@ stats=`${tools_dir}/grib_get -F%.1f -p average,standardDeviation $temp`
 
 # ECC-1352: Check CCSDS
 # ----------------------------
-if [ $HAVE_AEC -eq 0 ]; then
-    # Check we get an error if we try to decode this packing
-    [ -f "${data_dir}/ccsds.grib2" ]
-    set +e
-    ${tools_dir}/grib_get -p min,max ${data_dir}/ccsds.grib2 2>$temp_err
-    status=$?
-    set -e
-    [ $status -ne 0 ]
-    grep -q "CCSDS support not enabled. Please rebuild with -DENABLE_AEC=ON" $temp_err
-fi
+# CCSDS is always supported: by libaec (ENABLE_AEC=ON) or by the built-in ecpack_ccsds
+[ -f "${data_dir}/ccsds.grib2" ]
+${tools_dir}/grib_get -p min,max ${data_dir}/ccsds.grib2
 
 # grid_simple_log_preprocessing
 # -----------------------------
@@ -157,6 +150,23 @@ grib_check_key_equals $temp packingType 'grid_simple_log_preprocessing'
 ${tools_dir}/grib_compare -c data:n -R packedValues=2e-6 $input $temp
 # ECC-1897
 grep -q "ECCODES WARNING.*is experimental" $temp_err
+# Decoding must not write beyond the array passed in by the caller
+set +e
+${tools_dir}/grib_get -p values $temp > $temp_err 2>&1
+status=$?
+set -e
+[ $status -ne 0 ]
+grep -q "Passed array is too small" $temp_err
+
+# Repack a field with a bitmap where all points are missing (no coded values)
+temp1=$temp.1
+${tools_dir}/grib_set -s bitmapPresent=1 -d 9999 $input $temp1
+grib_check_key_equals $temp1 numberOfValues,numberOfMissing '0 496'
+${tools_dir}/grib_set -r -s packingType=grid_simple_log_preprocessing $temp1 $temp 2> $temp_err
+grib_check_key_equals $temp packingType,numberOfValues,numberOfMissing 'grid_simple_log_preprocessing 0 496'
+${tools_dir}/grib_copy -r $temp $temp1
+${tools_dir}/grib_compare $temp $temp1
+rm -f $temp1
 
 ${tools_dir}/grib_set -r -s packingType=grid_simple_matrix $input $temp 2> $temp_err
 grep -q "ECCODES WARNING.*is experimental" $temp_err

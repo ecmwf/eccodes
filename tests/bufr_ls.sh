@@ -56,6 +56,17 @@ set -e
 cat $fTmp
 grep -q "Passed array is too small" $fTmp
 
+# Array key as string. Compressed and uncompressed data
+for f1 in aaen_55.bufr syno_1.bufr; do
+    set +e
+    ${tools_dir}/bufr_ls -p numericValues:s $f1 >$fTmp 2>&1
+    status=$?
+    set -e
+    [ $status -ne 0 ]
+    cat $fTmp
+    grep -q "Passed array is too small" $fTmp
+done
+
 
 # ------------------------
 # Test setting header key
@@ -86,6 +97,24 @@ status=$?
 set -e
 [ $status -ne 0 ]
 grep -w "unreadable message" $fLog
+
+# Message which ends inside section3Length
+printf 'BUFR\000\000\040\004' > $fTmp
+printf '\000\000\026\000\000\142\000\000\000\000\000\000\000\037\000\007\344\001\001\000\067\067' >> $fTmp
+printf '\067\067' >> $fTmp
+${tools_dir}/bufr_ls $fTmp > $fLog 2>&1
+grep -w "over message boundary" $fLog
+# Failure to decode the data section (more subsets declared than encoded):
+# the keys read after the failed unpack must report the error too
+tempBufr=temp.$label.bufr
+${tools_dir}/bufr_set -s numberOfSubsets=3000 $ECCODES_SAMPLES_PATH/BUFR4.tmpl $tempBufr
+set +e
+${tools_dir}/bufr_ls -s unpack=1 -p numericValues $tempBufr > $fLog 2>&1
+status=$?
+set -e
+[ $status -ne 0 ]
+grep -q "numericValues (Decoding invalid)" $fLog
+rm -f $tempBufr
 
 
 # Clean up

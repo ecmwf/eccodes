@@ -9,6 +9,7 @@
  */
 
 #include "IeeeFloat.h"
+#include "grib_ieeefloat.h"
 
 namespace eccodes::accessor
 {
@@ -31,7 +32,15 @@ int IeeeFloat::value_count(long* len)
         *len = 1;
         return 0;
     }
-    return grib_get_long_internal(get_enclosing_handle(), arg_->get_name(0), len);
+    int err = grib_get_long_internal(get_enclosing_handle(), arg_->get_name(0), len);
+    if (err == GRIB_SUCCESS && *len < 0) {
+        // The number of elements is read from the message and its key can be signed e.g., Nj in GRIB1
+        grib_context_log(context_, GRIB_LOG_ERROR, "%s: Invalid number of elements %ld (%s)",
+                         name_, *len, arg_->get_name(0));
+        *len = 0;
+        return GRIB_DECODING_ERROR;
+    }
+    return err;
 }
 
 int IeeeFloat::pack_double(const double* val, size_t* len)
@@ -49,7 +58,19 @@ int IeeeFloat::pack_double(const double* val, size_t* len)
         return GRIB_ARRAY_TOO_SMALL;
     }
 
-    if (rlen == 1) {
+    /* grib_ieee_to_long cannot report an error (it asserts), so check the range here */
+    for (i = 0; i < rlen; i++) {
+        if (fabs(val[i]) > IeeeTable<double>::vmax) {
+            grib_context_log(context_, GRIB_LOG_ERROR,
+                             "Key \"%s\": Trying to encode value of %g but the maximum allowable value is %g (IEEE float)",
+                             name_, val[i], IeeeTable<double>::vmax);
+            *len = 0;
+            return GRIB_ENCODING_ERROR;
+        }
+    }
+
+    // An empty array (its count key is 0) owns no octets: it is resized below
+    if (rlen == 1 && length_ >= 4) {
         off = offset_ * 8;
         ret = grib_encode_unsigned_long(get_enclosing_handle()->buffer->data, grib_ieee_to_long(val[0]), &off, 32);
         if (*len > 1)

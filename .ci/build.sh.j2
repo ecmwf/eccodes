@@ -2,6 +2,10 @@
    SPDX-License-Identifier: Apache-2.0 #}
 {% extends "ci-infrastructure/cmake-all-lanes.sh.j2" %}
 {% block cmake_args %}
+{% if c_flags | default("") %}
+  -DCMAKE_C_FLAGS={{ c_flags | default("") | quote }} \
+  -DCMAKE_CXX_FLAGS={{ cxx_flags | default("") | quote }} \
+{% endif %}
   -DENABLE_FORTRAN={{ "ON" if "eccodes-fortran" in ci_packages else "OFF" }} \
 {% endblock %}
 {% block test %}

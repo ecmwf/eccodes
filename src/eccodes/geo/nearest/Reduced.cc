@@ -79,6 +79,9 @@ int Reduced::find(grib_handle* h,
     if (rotated_ == -1 || (flags & GRIB_NEAREST_SAME_GRID) == 0) {
         err = is_rotated(h, &(rotated_));
         if (err) return err;
+        /* The handle can have a different grid from the one passed to init, e.g. a subarea after a global field */
+        global_ = 0;
+        grib_get_long(h, "global", &global_);
     }
 
     if (global_ && rotated_ == 0) {
@@ -103,6 +106,9 @@ int Reduced::find(grib_handle* h,
             &(distances_),
             outlats, outlons,
             values, distances, indexes);
+        /* The generic search reuses lats_, lons_ and distances_ which find_global() caches for global grids
+         * (with the indexes j_ and k_ into them). They no longer describe a global grid: do not reuse them */
+        h_ = NULL;
     }
     return err;
 }
@@ -139,6 +145,14 @@ int Reduced::find_global(grib_handle* h,
     if ((err = grib_nearest_get_radius(h, &radiusInKm)) != GRIB_SUCCESS)
         return err;
 
+    /* The cached neighbours (j_, k_ and distances_) are only valid for the same point on the same grid.
+     * Discard them before they are recomputed: the update can fail (e.g. GRIB_OUT_OF_AREA) and
+     * must not leave the neighbours of a previous point or grid behind for the next call */
+    if (distances_ && (!h_ || (flags & GRIB_NEAREST_SAME_POINT) == 0 || (flags & GRIB_NEAREST_SAME_GRID) == 0)) {
+        grib_context_free(h->context, distances_);
+        distances_ = NULL;
+    }
+
     /* Compute lat/lon info, create iterator etc if it's the 1st time or different grid.
      * This is for performance: if the grid has not changed, we only do this once
      * and reuse for other messages */
@@ -146,6 +160,13 @@ int Reduced::find_global(grib_handle* h,
         double olat = 1.e10;
         long n = 0;
 
+        /* The cached lats_ and lons_ are rebuilt below: they must not be reused if this fails */
+        h_ = NULL;
+
+        h_ = NULL; /* Nothing to reuse until lats_ and lons_ have been rebuilt */
+        /* j_, k_ and distances_ refer to the lats_ and lons_ being replaced: compute them again */
+        if (distances_) grib_context_free(h->context, distances_);
+        distances_ = NULL;
         ilat = 0;
         ilon = 0;
         if (grib_is_missing(h, Nj_, &err)) {
@@ -155,6 +176,15 @@ int Reduced::find_global(grib_handle* h,
 
         if ((err = grib_get_long(h, Nj_, &n)) != GRIB_SUCCESS)
             return err;
+        /* Nj is used as an allocation size below: it must agree with the pl array (one entry per row) */
+        size_t npl = 0;
+        if ((err = grib_get_size(h, pl_, &npl)) != GRIB_SUCCESS)
+            return err;
+        if (n < 1 || n > INT_MAX || (size_t)n != npl) {
+            grib_context_log(h->context, GRIB_LOG_ERROR,
+                             "grib_nearest_reduced: Invalid grid: %s=%ld but size(%s)=%zu", Nj_, n, pl_, npl);
+            return GRIB_WRONG_GRID;
+        }
         lats_count_ = n;
 
         if (lats_) grib_context_free(h->context, lats_);
@@ -175,18 +205,31 @@ int Reduced::find_global(grib_handle* h,
                 lats_[ilat++] = lat;
                 olat = lat;
             }
-            while (lon > 360)
-                lon -= 360;
+            if (lon > 360)
+                lon = normalise_longitude_in_degrees(lon);
             if (!global_) {       /* ECC-756 */
                 if (legacy_ == 0) /*TODO*/
                     if (lon > 180 && lon < 360)
                         lon -= 360;
             }
-            DEBUG_ASSERT_ACCESS(lons_, (long)ilon, (long)values_count_);
+            if ((size_t)ilon >= values_count_) {
+                /* The iterator was created without the values so the Grid Section was not checked against the Data Section */
+                grib_context_log(h->context, GRIB_LOG_ERROR,
+                                 "grib_nearest_reduced: Grid has more points than size(%s)=%zu", values_key_, values_count_);
+                grib_iterator_delete(iter);
+                return GRIB_WRONG_GRID;
+            }
             lons_[ilon++] = lon;
         }
         lats_count_ = ilat;
+        lons_count_ = ilon;
         grib_iterator_delete(iter);
+        if ((size_t)ilon != values_count_) {
+            /* Fewer points than allocated: the rest of lons_ was never set */
+            grib_context_log(h->context, GRIB_LOG_ERROR,
+                             "grib_nearest_reduced: Grid has %d points but size(%s)=%zu", ilon, values_key_, values_count_);
+            return GRIB_WRONG_GRID;
+        }
     }
     h_ = h;
 
@@ -221,11 +264,6 @@ int Reduced::find_global(grib_handle* h,
                 return GRIB_OUT_OF_AREA;
         }
 
-        if (!distances_)
-            distances_ = (double*)grib_context_malloc(h->context, NUM_NEIGHBOURS * sizeof(double));
-        if (!distances_)
-            return GRIB_OUT_OF_MEMORY;
-
         grib_binary_search(lats_, ilat - 1, inlat, &(j_[0]), &(j_[1]));
 
         plsize = lats_count_;
@@ -234,10 +272,33 @@ int Reduced::find_global(grib_handle* h,
         if (!pla) return GRIB_OUT_OF_MEMORY;
         if ((err = grib_get_long_array(h, pl_, pla, &plsize)) != GRIB_SUCCESS) return err;
 
-        pl = pla;
-        while ((*pl) == 0) {
-            pl++;
+        /* The rows are located in lons_ by summing the pl entries, so they must add up to what was stored */
+        const size_t sum_pl = sum_of_pl_array(pla, plsize);
+        if (global_ && sum_pl != (size_t)lons_count_) {
+            grib_context_log(h->context, GRIB_LOG_ERROR,
+                             "grib_nearest_reduced: Sum of %s (%zu) != number of grid points (%d)", pl_, sum_pl, lons_count_);
+            grib_context_free(h->context, pla);
+            h_ = NULL; /* Do not reuse lats_ and lons_ (GRIB_NEAREST_SAME_GRID) */
+            return GRIB_WRONG_GRID;
         }
+
+        /* The iterator yields pl[j] points for row j and so nothing for an empty row:
+         * lats_ has one entry per non-empty row and lons_ has pl[j] entries for each of them.
+         * Drop all the empty rows (not only the leading ones) so pl is indexed like lats_ */
+        size_t nrows = 0;
+        for (jj = 0; jj < plsize; jj++) {
+            if (pla[jj] > 0)
+                pla[nrows++] = pla[jj];
+        }
+        if (nrows != (size_t)lats_count_) {
+            grib_context_log(h->context, GRIB_LOG_ERROR,
+                             "grib_nearest_reduced: %s has %zu non-empty rows but the grid has %d latitudes",
+                             pl_, nrows, lats_count_);
+            grib_context_free(h->context, pla);
+            h_ = NULL; /* Do not reuse lats_ and lons_ (GRIB_NEAREST_SAME_GRID) */
+            return GRIB_WRONG_GRID;
+        }
+        pl = pla;
 
         nlon = 0;
         if (global_) {
@@ -264,7 +325,13 @@ int Reduced::find_global(grib_handle* h,
          * generates +ve values which break this test:
          *    lons[nplm1]>lons[0]
          */
-        if (lons[nplm1] > lons[0]) {
+        if (nplm1 == 0) {
+            /* A single point on this parallel: it is the only candidate, and there is no
+             * longitude increment (lons[1]) for the global field test below */
+            k_[0] = k_[1] = 0;
+            nearest_lons_found = 1;
+        }
+        else if (lons[nplm1] > lons[0]) {
             if (inlon < lons[0] || inlon > lons[nplm1]) {
                 if (lons[nplm1] - lons[0] - 360 <= lons[nplm1] - lons[nplm1 - 1]) {
                     k_[0] = 0;
@@ -321,7 +388,13 @@ int Reduced::find_global(grib_handle* h,
         lons = lons_ + nlon;
 
         nearest_lons_found = 0;
-        if (lons[nplm1] > lons[0]) {
+        if (nplm1 == 0) {
+            /* A single point on this parallel: it is the only candidate, and there is no
+             * longitude increment (lons[1]) for the global field test below */
+            k_[2] = k_[3] = 0;
+            nearest_lons_found = 1;
+        }
+        else if (lons[nplm1] > lons[0]) {
             if (inlon < lons[0] || inlon > lons[nplm1]) {
                 if (lons[nplm1] - lons[0] - 360 <=
                     lons[nplm1] - lons[nplm1 - 1]) {
@@ -361,6 +434,14 @@ int Reduced::find_global(grib_handle* h,
 
         k_[2] += nlon;
         k_[3] += nlon;
+
+        /* Only now are the neighbours known: a non-NULL distances_ marks them as reusable */
+        if (!distances_)
+            distances_ = (double*)grib_context_malloc(h->context, NUM_NEIGHBOURS * sizeof(double));
+        if (!distances_) {
+            grib_context_free(h->context, pla);
+            return GRIB_OUT_OF_MEMORY;
+        }
 
         kk = 0;
         for (jj = 0; jj < 2; jj++) {

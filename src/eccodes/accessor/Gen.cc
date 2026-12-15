@@ -11,6 +11,7 @@
 
 #include "Gen.h"
 #include <stdexcept>
+#include <vector>
 
 namespace eccodes::accessor
 {
@@ -35,7 +36,7 @@ void Gen::init(const long len, grib_arguments* /*param*/)
             long l;
             int ret = 0;
             double d;
-            char tmp[1024];
+            char tmp[GRIB_STRING_LENGTH];
             grib_expression* expression = act->default_value_->get_expression(0);
             int type = expression->native_type(get_enclosing_handle());
             switch (type) {
@@ -100,7 +101,7 @@ int Gen::value_count(long* count)
 
 size_t Gen::string_length()
 {
-    return 1024;
+    return GRIB_STRING_LENGTH;
 }
 
 long Gen::byte_count()
@@ -128,11 +129,31 @@ long Gen::byte_offset()
     return offset_;
 }
 
+// Subclasses can override byte_offset() and byte_count() and take them from keys
+// of the message (e.g., section_pointer), so the range has to be checked before use
+static bool is_inside_message(const grib_handle* h, long offset, long length)
+{
+    const size_t size = h->buffer->ulength;
+    return offset >= 0 && length >= 0 &&
+           (size_t)offset <= size && (size_t)length <= size - (size_t)offset;
+}
+
 int Gen::unpack_bytes(unsigned char* val, size_t* len)
 {
     const unsigned char* buf = get_enclosing_handle()->buffer->data;
     const long length = byte_count();
     const long offset = byte_offset();
+
+    if (!is_inside_message(get_enclosing_handle(), offset, length)) {
+        grib_context_log(context_,
+                         GRIB_LOG_ERROR,
+                         "%s: %ld bytes at offset %ld are outside the message (%zu bytes)",
+                         name_,
+                         length,
+                         offset,
+                         get_enclosing_handle()->buffer->ulength);
+        return GRIB_INVALID_MESSAGE;
+    }
 
     if (*len < length) {
         grib_context_log(context_,
@@ -156,24 +177,36 @@ int Gen::clear()
     const long length = byte_count();
     const long offset = byte_offset();
 
+    if (!is_inside_message(get_enclosing_handle(), offset, length))
+        return GRIB_INVALID_MESSAGE;
+
     memset(buf + offset, 0, length);
 
     return GRIB_SUCCESS;
 }
 
-int Gen::unpack_long(long* v, size_t* /*len*/)
+int Gen::unpack_long(long* v, size_t* len)
 {
     is_overridden_[UNPACK_LONG] = 0;
     int type = GRIB_TYPE_UNDEFINED;
+    int err = 0;
+
+    // This fallback converts exactly one value
+    if (*len < 1)
+        return GRIB_ARRAY_TOO_SMALL;
+
     if (is_overridden_[UNPACK_DOUBLE] == 1) {
         double val = 0.0;
         size_t l = 1;
-        unpack_double(&val, &l);
+        err = unpack_double(&val, &l);
         if (is_overridden_[UNPACK_DOUBLE] == 1) {
+            if (err)
+                return err;
             if (val == GRIB_MISSING_DOUBLE)
                 *v = GRIB_MISSING_LONG;
             else
                 *v = (long)val;
+            *len = 1;
             grib_context_log(
                 context_, GRIB_LOG_DEBUG, "Casting double %s to long", name_);
             return GRIB_SUCCESS;
@@ -181,15 +214,18 @@ int Gen::unpack_long(long* v, size_t* /*len*/)
     }
 
     if (is_overridden_[UNPACK_STRING] == 1) {
-        char val[1024];
+        char val[GRIB_STRING_LENGTH];
         size_t l = sizeof(val);
         char* last = NULL;
-        unpack_string(val, &l);
+        err = unpack_string(val, &l);
 
         if (is_overridden_[UNPACK_STRING] == 1) {
+            if (err)
+                return err;
             *v = strtol(val, &last, 10);
 
             if (*last == 0) {
+                *len = 1;
                 grib_context_log(
                     context_, GRIB_LOG_DEBUG, "Casting string %s to long", name_);
                 return GRIB_SUCCESS;
@@ -209,14 +245,14 @@ int Gen::unpack_long(long* v, size_t* /*len*/)
     return GRIB_NOT_IMPLEMENTED;
 }
 
-int Gen::unpack_double(double* v, size_t* /*len*/)
+int Gen::unpack_double(double* v, size_t* len)
 {
-    return unpack_helper<double>(this, v);
+    return unpack_helper<double>(this, v, len);
 }
 
-int Gen::unpack_float(float* v, size_t* /*len*/)
+int Gen::unpack_float(float* v, size_t* len)
 {
-    return unpack_helper<float>(this, v);
+    return unpack_helper<float>(this, v, len);
 }
 
 int Gen::unpack_string(char* v, size_t* len)
@@ -260,6 +296,9 @@ int Gen::unpack_string(char* v, size_t* len)
 int Gen::unpack_string_array(char** v, size_t* len)
 {
     size_t length = 0;
+
+    if (*len < 1)
+        return GRIB_ARRAY_TOO_SMALL;
 
     int err = grib_get_string_length_acc(this, &length);
     if (err)
@@ -309,7 +348,7 @@ int Gen::pack_expression(grib_expression* e)
         }
 
         case GRIB_TYPE_STRING: {
-            char tmp[1024];
+            char tmp[GRIB_STRING_LENGTH_MAX];
             len = sizeof(tmp);
             cval = e->evaluate_string(hand, tmp, &len, &ret);
             if (ret != GRIB_SUCCESS) {
@@ -608,9 +647,17 @@ int Gen::pack_missing()
 {
     throw std::runtime_error("Gen::pack_missing not implemented");
 }
-int Gen::pack_float(const float*, size_t* /*len*/)
+// Floats are packed as the converted doubles: the result of pack_double with (double)v[i] (accessors
+// with a faster way override pack_float and must give the same result)
+int Gen::pack_float(const float* v, size_t* len)
 {
-    throw std::runtime_error("Gen::pack_float not implemented");
+    return pack_float_as_double(v, len);
+}
+
+int Gen::pack_float_as_double(const float* v, size_t* len)
+{
+    const std::vector<double> d(v, v + *len);
+    return pack_double(d.data(), len);
 }
 void Gen::resize(size_t)
 {

@@ -33,12 +33,12 @@ grib_trie* Dictionary::load_dictionary(int* err)
     char* filename = NULL;
     char line[1024] = { 0 };
     char key[1024] = { 0 };
-    char masterDir[1024] = { 0 };
-    char localDir[1024] = { 0 };
+    char masterDir[GRIB_STRING_LENGTH] = { 0 };
+    char localDir[GRIB_STRING_LENGTH] = { 0 };
     char dictName[1024] = { 0 };
     const char* localFilename = 0;
     char* list = 0;
-    size_t len = 1024;
+    size_t len = GRIB_STRING_LENGTH;
     grib_trie* dictionary = NULL;
     FILE* f = NULL;
     int i = 0;
@@ -47,10 +47,10 @@ grib_trie* Dictionary::load_dictionary(int* err)
 
     *err = GRIB_SUCCESS;
 
-    len = 1024;
+    len = GRIB_STRING_LENGTH;
     if (masterDir_ != NULL)
         grib_get_string(h, masterDir_, masterDir, &len);
-    len = 1024;
+    len = GRIB_STRING_LENGTH;
     if (localDir_ != NULL)
         grib_get_string(h, localDir_, localDir, &len);
 
@@ -58,7 +58,7 @@ grib_trie* Dictionary::load_dictionary(int* err)
         char name[2048] = { 0 };
         char recomposed[2048] = { 0 };
         snprintf(name, sizeof(name), "%s/%s", masterDir, dictionary_);
-        grib_recompose_name(h, NULL, name, recomposed, 0);
+        grib_recompose_name(h, NULL, name, recomposed, sizeof(recomposed), 0);
         filename = grib_context_full_defs_path(c, recomposed);
     }
     else {
@@ -69,7 +69,7 @@ grib_trie* Dictionary::load_dictionary(int* err)
         char localName[2048] = { 0 };
         char localRecomposed[1024] = { 0 };
         snprintf(localName, sizeof(localName), "%s/%s", localDir, dictionary_);
-        grib_recompose_name(h, NULL, localName, localRecomposed, 0);
+        grib_recompose_name(h, NULL, localName, localRecomposed, sizeof(localRecomposed), 0);
         localFilename = grib_context_full_defs_path(c, localRecomposed);
         snprintf(dictName, sizeof(dictName), "%s:%s", localFilename, filename);
     }
@@ -161,8 +161,8 @@ void Dictionary::dump(eccodes::Dumper* dumper)
 int Dictionary::unpack_string(char* buffer, size_t* len)
 {
     int err = GRIB_SUCCESS;
-    char key[1024] = { 0 };
-    size_t size = 1024;
+    char key[GRIB_STRING_LENGTH] = { 0 };
+    size_t size = GRIB_STRING_LENGTH;
     char* list = NULL;
     char* start = NULL;
     char* end = NULL;
@@ -196,8 +196,12 @@ int Dictionary::unpack_string(char* buffer, size_t* len)
     }
     end--;
     rsize = end - start;
-    if (*len < rsize) {
+    if (*len < rsize + 1) { /* +1 for the terminating NUL */
         /* grib_trie_delete(dictionary); */
+        grib_context_log(context_, GRIB_LOG_ERROR,
+                         "%s: Buffer too small for %s. It is %zu bytes long (len=%zu)",
+                         accessor_type().c_str(), name_, rsize + 1, *len);
+        *len = rsize + 1;
         return GRIB_ARRAY_TOO_SMALL;
     }
 
@@ -231,8 +235,8 @@ long Dictionary::get_native_type()
 int Dictionary::unpack_long(long* val, size_t* len)
 {
     int err = 0;
-    char buffer[1024] = { 0 };
-    size_t size = 1024;
+    char buffer[GRIB_STRING_LENGTH] = { 0 };
+    size_t size = GRIB_STRING_LENGTH;
 
     err = unpack_string(buffer, &size);
     if (err)
@@ -247,8 +251,8 @@ int Dictionary::unpack_long(long* val, size_t* len)
 int Dictionary::unpack_double(double* val, size_t* len)
 {
     int err = 0;
-    char buffer[1024] = { 0 };
-    size_t size = 1024;
+    char buffer[GRIB_STRING_LENGTH] = { 0 };
+    size_t size = GRIB_STRING_LENGTH;
 
     err = unpack_string(buffer, &size);
     if (err)

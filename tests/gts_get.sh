@@ -45,6 +45,20 @@ result=$( ${tools_dir}/grib_get -wcount=1 -p gts_CCCC -g $gts_file )
 
 ${tools_dir}/grib_get -wcount=1 -p gts_header -g $gts_file
 
+# The sub-fields must be properly terminated
+result=$( ${tools_dir}/grib_get -wcount=1 -p gts_TTAAii,gts_CCCC,gts_ddhh00 -g $gts_file )
+[ "$result" = "HPXK98 ECMG 290000" ]
+
+# GTS header too short to hold the sub-fields
+# --------------------------------------------
+sample_grib2=$ECCODES_SAMPLES_PATH/GRIB2.tmpl
+printf 'HHHHHHHHHHHHHHHHHHHHHHHHHHHHHH' > $fTmp
+cat $sample_grib2 >> $fTmp
+result=$( ${tools_dir}/grib_get -p gts_TTAAii,gts_CCCC,gts_ddhh00 -g $fTmp )
+[ "$result" = "HHHHHH missing missing" ]
+result=$( ${tools_dir}/grib_get -p gts_header -g $fTmp )
+[ "$result" = "HHHHHHHHHHHHHHHHHHHHHHHHHHHHHH" ]
+
 # Encoding should be disabled
 # -----------------------------
 set +e

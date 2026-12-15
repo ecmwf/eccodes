@@ -39,6 +39,32 @@ grep -q "Could not extract subset" $fLog
 rm -f $fLog
 
 #-----------------------------------------------------------
+# Test:  extract subsets which do not exist
+#-----------------------------------------------------------
+# The first file has 12 subsets (uncompressed data) and the second has 18 (compressed data)
+for f in synop_multi_subset.bufr g2nd_208.bufr; do
+  for s in 'extractSubset=19' \
+           'extractSubsetIntervalStart=10; set extractSubsetIntervalEnd=19' \
+           'extractSubsetList={1,19}' 'extractSubsetList={1,0}'; do
+    # Request them after a successful extraction, which changes numberOfSubsets
+    cat > $fRules <<EOF
+ set unpack=1;
+ set extractSubset=2;
+ set doExtractSubsets=1;
+ set $s;
+ set doExtractSubsets=1;
+EOF
+    set +e
+    ${tools_dir}/codes_bufr_filter $fRules $f > $fLog 2>&1
+    status=$?
+    set -e
+    [ $status -ne 0 ]
+    grep -q "Invalid subset number" $fLog
+  done
+done
+rm -f $fLog $fRules
+
+#-----------------------------------------------------------
 # Test:  extract subsets uncompressed data
 #-----------------------------------------------------------
 cat > $fRules <<EOF
@@ -261,6 +287,58 @@ v3=$( ${tools_dir}/bufr_get -s unpack=1 -p synopticFeatureIdentifier $fBufrTmp3)
 [ "$v2" = "12" ]
 [ "$v3" = "13" ]
 ${tools_dir}/bufr_compare -b synopticFeatureIdentifier $fBufrTmp2 $fBufrTmp3
+
+
+# Repeated extraction and thinning: compressed data with several string elements
+# ------------------------------------------------------------------------------
+cat > $fRules <<EOF
+  set numberOfSubsets=4;
+  set compressedData=1;
+  set unexpandedDescriptors={1015,1019,1063,12001};
+  set stationOrSiteName={"A1","A2","A3","A4"};
+  set longStationName={"B1","B2","B3","B4"};
+  set icaoLocationIndicator={"C1","C2","C3","C4"};
+  set airTemperature={280,281,282,283};
+  set pack=1;
+  write;
+EOF
+${tools_dir}/codes_bufr_filter -o $fBufrTmp1 $fRules $ECCODES_SAMPLES_PATH/BUFR4.tmpl
+
+cat > $fRules <<EOF
+ set unpack=1;
+ set extractSubsetList={1,2};
+ set doExtractSubsets=1;
+ write "$fBufrTmp2";
+
+ set extractSubsetList={3,4};
+ set doExtractSubsets=1;
+ write "$fBufrTmp3";
+EOF
+${tools_dir}/codes_bufr_filter $fRules $fBufrTmp1
+
+cat > $fRules <<EOF
+ set unpack=1;
+ print "[numberOfSubsets] [stationOrSiteName] [longStationName] [icaoLocationIndicator] [airTemperature]";
+EOF
+v2=$( ${tools_dir}/codes_bufr_filter $fRules $fBufrTmp2 )
+v3=$( ${tools_dir}/codes_bufr_filter $fRules $fBufrTmp3 )
+[ "$v2" = "2 A1 A2 B1 B2 C1 C2 280 281" ]
+[ "$v3" = "2 A3 A4 B3 B4 C3 C4 282 283" ]
+
+# doSimpleThinning extracts twice
+cat > $fRules <<EOF
+ set simpleThinningSkip=1;
+ set doSimpleThinning=1;
+ write;
+EOF
+${tools_dir}/codes_bufr_filter -o $fBufrTmp2 $fRules $fBufrTmp1
+
+cat > $fRules <<EOF
+ set unpack=1;
+ print "[numberOfSubsets] [stationOrSiteName] [longStationName] [icaoLocationIndicator] [airTemperature]";
+EOF
+v2=$( ${tools_dir}/codes_bufr_filter $fRules $fBufrTmp2 )
+[ "$v2" = "2 A1 A3 B1 B3 C1 C3 280 282" ]
 
 
 # Clean up

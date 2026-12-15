@@ -1,0 +1,7 @@
+# Code table 4.255 - Conditional Intensity Group Level
+0 0 Level 0 (CIG0) as defined by NOAA Storm Prediction Center (-)
+1 1 Level 1 (CIG1) as defined by NOAA Storm Prediction Center (-)
+2 2 Level 2 (CIG2) as defined by NOAA Storm Prediction Center (-)
+3 3 Level 3 (CIG3) as defined by NOAA Storm Prediction Center (-)
+# 4-254 Reserved
+255 255 Missing

@@ -1873,12 +1873,12 @@ int grib_f_get_error_string_(int* err, char* buf, int len)
     const char* err_msg = grib_get_error_message(*err);
     const size_t erlen = strlen(err_msg);
     if ((size_t)len < erlen) return GRIB_ARRAY_TOO_SMALL;
-    strncpy(buf, err_msg, (size_t)erlen); /* ECC-1488 */
+    memcpy(buf, err_msg, erlen); /* ECC-1488: a Fortran string, without the terminating NUL */
     return GRIB_SUCCESS;
 }
 
 /*****************************************************************************/
-int grib_f_get_api_version_(int* apiVersion, int len)
+int grib_f_get_api_version_(int* apiVersion, int /*len*/)
 {
     *apiVersion = grib_get_api_version();
     return GRIB_SUCCESS;
@@ -2004,8 +2004,11 @@ int grib_f_get_int_array_(int* gid, char* key, int* val, int* size, int len)
 
     err = grib_get_long_array(h, cast_char(buf, key, len), long_val, &lsize);
 
-    for (size_t i = 0; i < lsize; ++i) {
-        val[i] = long_val[i];
+    /* On error lsize is not the number of decoded values (e.g. it can be the required size) */
+    if (err == GRIB_SUCCESS) {
+        for (size_t i = 0; i < lsize; ++i) {
+            val[i] = long_val[i];
+        }
     }
     *size = lsize;
 
@@ -2029,7 +2032,7 @@ int grib_f_get_long_array_(int* gid, char* key, long* val, int* size, int len)
 }
 
 /*****************************************************************************/
-int grib_f_get_byte_array_(int* gid, char* key, unsigned char* val, int* size, int len, int lenv)
+int grib_f_get_byte_array_(int* gid, char* key, unsigned char* val, int* size, int len, int /*lenv*/)
 {
     grib_handle* h = get_handle(*gid);
 
@@ -2111,8 +2114,10 @@ int grib_f_index_get_int_(int* index_id, char* key, int* val, int* size, int len
     if (!lval) return GRIB_OUT_OF_MEMORY;
 
     int err = grib_index_get_long(h, cast_char(buf, key, len), lval, &lsize);
-    for (i = 0; i < lsize; i++)
-        val[i] = lval[i];
+    if (err == GRIB_SUCCESS) {
+        for (i = 0; i < lsize; i++)
+            val[i] = lval[i];
+    }
 
     *size = lsize;
     grib_context_free(h->context, lval);
@@ -2178,7 +2183,7 @@ int grib_f_set_long_array_(int* gid, char* key, long* val, int* size, int len)
 }
 
 /*****************************************************************************/
-int grib_f_set_byte_array_(int* gid, char* key, unsigned char* val, int* size, int len, int lenv)
+int grib_f_set_byte_array_(int* gid, char* key, unsigned char* val, int* size, int len, int /*lenv*/)
 {
     grib_handle* h = get_handle(*gid);
 
@@ -2348,9 +2353,9 @@ int grib_f_get_real4_array_(int* gid, char* key, float* val, int* size, int len)
     size_t lsize = *size;
     char buf[1024];
     int err = GRIB_SUCCESS;
-    const int single_precision_mode = (h->context->single_precision != 0);
 
     if (!h) return GRIB_INVALID_GRIB;
+    const int single_precision_mode = (h->context->single_precision != 0);
 
     if (single_precision_mode) {
         err = grib_get_float_array(h, cast_char(buf, key, len), val, &lsize);
@@ -2415,9 +2420,9 @@ int grib_f_set_real4_array_(int* gid, char* key, float* val, int* size, int len)
     int err = GRIB_SUCCESS;
     char buf[1024];
     const size_t lsize = *size;
-    const int single_precision_mode = (h->context->single_precision != 0);
 
     if (!h) return GRIB_INVALID_GRIB;
+    const int single_precision_mode = (h->context->single_precision != 0);
 
     if (single_precision_mode) {
         err = grib_set_float_array(h, cast_char(buf, key, len), val, lsize);
@@ -2533,7 +2538,7 @@ int grib_f_get_real8_elements_(int* gid, char* key, int* index, double* val, int
 }
 
 /*****************************************************************************/
-int grib_f_find_nearest_four_single_(int* gid, int* is_lsm,
+int grib_f_find_nearest_four_single_(int* gid, int* /*is_lsm*/,
                                      double* inlat, double* inlon,
                                      double* outlats, double* outlons,
                                      double* values, double* distances,
@@ -2647,13 +2652,18 @@ int grib_f_get_string_array_(int* gid, char* key, char* val, int* nvals, int* sl
     if (err) return err;
 
     const size_t u_slen = *slen;
-    if (strlen(cval[0]) > u_slen) err = GRIB_ARRAY_TOO_SMALL;
 
     for (i = 0; i < lsize; i++) {
-        strcpy(p, cval[i]);
-        czstr_to_fortran(p, *slen);
+        /* Each element of val has exactly slen characters and no room for a NUL */
+        size_t l = strlen(cval[i]);
+        if (l > u_slen) {
+            err = GRIB_ARRAY_TOO_SMALL;
+            l = u_slen; /* truncate: never write beyond the element */
+        }
+        memcpy(p, cval[i], l);
+        memset(p + l, ' ', u_slen - l); /* Fortran strings are blank padded */
         grib_context_free(h->context, cval[i]);
-        p += *slen;
+        p += u_slen;
     }
     grib_context_free(h->context, cval);
 
@@ -2790,7 +2800,7 @@ int grib_f_get_data_real4_(int* gid, float* lats, float* lons, float* values, si
     return err;
 }
 
-int grib_f_get_data_real8_(int* gid, double* lats, double* lons, double* values, size_t* size)
+int grib_f_get_data_real8_(int* gid, double* lats, double* lons, double* values, size_t* /*size*/)
 {
     grib_handle* h = get_handle(*gid);
     return grib_get_data(h, lats, lons, values);
