@@ -224,7 +224,8 @@ std::optional<int64_t> get_binary_scale_factor(double max, double min, int64_t b
 
 void check_data_values_range(double min_val, double max_val)
 {
-    constexpr double dbl_max = std::numeric_limits<double>::max();
+    // static: MSVC (C3493) does not let a lambda without captures read a local constexpr variable
+    static constexpr double dbl_max = std::numeric_limits<double>::max();
     const auto within = [](double v) { return v < dbl_max && v > -dbl_max; };  // finite, and not +-DBL_MAX
     if (!within(min_val) || !within(max_val) || min_val > max_val) {
         throw std::runtime_error("Values out of range (minimum " + std::to_string(min_val) + ", maximum " + std::to_string(max_val) +

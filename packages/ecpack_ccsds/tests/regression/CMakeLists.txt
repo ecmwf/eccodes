@@ -21,6 +21,7 @@ add_test(NAME ${ECPACK_CCSDS_TEST_PREFIX}encode_fp_contraction_consumer COMMAND 
 ecpack_ccsds_add_test(encode_large_samples)
 ecpack_ccsds_add_test(max_encoded_size)
 ecpack_ccsds_add_test(encode_byte_order)
+ecpack_ccsds_add_test(split_selector_template)
 
 # A user who compiles with -ffast-math must add -fno-fast-math after it (ECPACK_CCSDS_NO_FAST_MATH=ON; README,
 # "Floating-point compiler options"): copies of these tests compiled so check that this suffices

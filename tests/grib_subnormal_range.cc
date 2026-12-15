@@ -17,16 +17,20 @@
  *              doubling is also done again after the rounding step, which can overflow the same way.
  *              A complex (spectral) packed field reaches that search for any range, because it
  *              scales the values with the decimal scale factor first.
- *              The test must not hang: an alarm makes it fail instead.
+ *              The test must not hang: an alarm makes it fail instead (not on Windows, which has
+ *              no alarm(): there the time limit of the test does).
  */
 #include <math.h>
 #include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <unistd.h>
+#ifndef _WIN32
+    #include <unistd.h>
+#endif
 #include "eccodes.h"
 
+#ifndef _WIN32
 static void alarm_handler(int sig)
 {
     static const char msg[] = "FAIL: packing a subnormal range of values did not return\n";
@@ -34,6 +38,7 @@ static void alarm_handler(int sig)
     (void)!write(2, msg, sizeof(msg) - 1);
     _exit(1);
 }
+#endif
 
 static int failures = 0;
 
@@ -133,14 +138,18 @@ static void run(const char* sample, int all_zeros)
 
 int main(void)
 {
+#ifndef _WIN32
     if (signal(SIGALRM, alarm_handler) == SIG_ERR) {
         perror("signal");
         return 1;
     }
     alarm(60);
+#endif
     run("sh_pl_grib1", 1); /* complex packing: too small a range becomes a field of zeros */
     run("GRIB1", 0);       /* simple packing */
     run("GRIB2", 0);       /* simple packing */
+#ifndef _WIN32
     alarm(0);
+#endif
     return failures ? 1 : 0;
 }

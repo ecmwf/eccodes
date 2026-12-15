@@ -43,6 +43,9 @@ add_test(NAME ${ECPACK_SIMPLE_TEST_PREFIX}optimizer_scaling_overflow COMMAND ecp
 ecpack_simple_add_test(binary_scale_tiny_range)
 add_test(NAME ${ECPACK_SIMPLE_TEST_PREFIX}binary_scale_tiny_range COMMAND ecpack_simple_binary_scale_tiny_range)
 
+ecpack_simple_add_test(values_range_limits)
+add_test(NAME ${ECPACK_SIMPLE_TEST_PREFIX}values_range_limits COMMAND ecpack_simple_values_range_limits)
+
 
 # The optimiser used to convert an out-of-range double to long (undefined behaviour). The
 # test needs an UBSan-instrumented copy of the library to observe it (float-cast-overflow
