@@ -9,6 +9,7 @@
 // - the reference value is not above the scaled minimum and is a float (stored as IEEE float)
 // - |decoded - value| <= 2^E * 10^-D (one quantisation step)
 // and number_of_bits (the bits of a value) exhaustively for small values and at every power of 2
+#include <cstdlib>
 #include <algorithm>
 #include <cstdint>
 #include <cmath>

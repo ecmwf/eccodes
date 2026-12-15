@@ -8,6 +8,7 @@
  * virtue of its status as an intergovernmental organisation nor does it submit to any jurisdiction.
  */
 
+#include <cmath>
 #include "DataG22OrderPacking.h"
 
 namespace eccodes::accessor

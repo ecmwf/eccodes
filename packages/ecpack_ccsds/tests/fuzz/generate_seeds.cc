@@ -8,6 +8,7 @@
 // Seeds: random data, zero blocks, zero-block runs, remainder-of-segment (ROS), no
 // compression (NC) and second extension (SE) blocks.
 
+#include <cstdlib>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>

@@ -7,6 +7,7 @@
 
 #pragma once
 
+#include <cstdlib>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
