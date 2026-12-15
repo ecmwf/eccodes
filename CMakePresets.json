@@ -34,7 +34,7 @@
     },
     {
       "name": "no-memfs",
-      "inherits": "ci",
+      "inherits": "eckit-geo",
       "cacheVariables": {
         "ENABLE_MEMFS": "OFF"
       }
@@ -58,7 +58,10 @@
     },
     {
       "name": "cppcheck",
-      "inherits": "clang-tidy"
+      "inherits": "clang-tidy",
+      "cacheVariables": {
+        "ENABLE_MEMFS": "OFF"
+      }
     },
     {
       "name": "valgrind",

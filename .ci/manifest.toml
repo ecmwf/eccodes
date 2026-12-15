@@ -33,7 +33,7 @@ repo = "ecmwf/eckit"
 package = "eckit"
 ref = "develop"
 compiler-inputs = ["cxx-compiler"]
-when = { options = ["eckit-geo"] }
+when = { options = ["eckit-geo", "no-memfs"] }
 
 # eccodes with its Fortran interface, named by the Fortran compiler too, since
 # Fortran modules only work with the compiler that wrote them. Plain eccodes is
