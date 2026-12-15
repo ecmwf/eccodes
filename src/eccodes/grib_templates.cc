@@ -82,7 +82,11 @@ static grib_handle* try_product_sample(grib_context* c, ProductKind product_kind
                     grib_context_log(c, GRIB_LOG_ERROR, "Could not determine product kind");
                 }
                 grib_context_free(c, mesg);
-                rewind(f);
+                if (fseek(f, 0, SEEK_SET) != 0) {
+                    grib_context_log(c, GRIB_LOG_PERROR, "cannot rewind %s", path);
+                    fclose(f);
+                    return NULL;
+                }
             }
             else {
                 grib_context_log(c, GRIB_LOG_ERROR, "Could not determine product kind");

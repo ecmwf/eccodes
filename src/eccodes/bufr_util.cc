@@ -785,7 +785,8 @@ static int count_bufr_messages(grib_context* c, FILE* f, int* n, int strict_mode
         }
     }
     (void)done;
-    rewind(f);
+    if (fseek(f, 0, SEEK_SET) != 0)
+        return GRIB_IO_PROBLEM;
     if (err == GRIB_END_OF_FILE)
         err = GRIB_SUCCESS;
     return err;
