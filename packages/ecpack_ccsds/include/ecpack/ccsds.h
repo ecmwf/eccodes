@@ -262,13 +262,14 @@ size_t compress(const Sample* samples, size_t count, const Options& options, uin
     const size_t worstCase = detail::encoder::Coder<double>::maxEncodedSize(count, c.bitsPerSample, c.blockSize);
     // The selector is a template parameter of the encoders (no run-time check per block)
     const auto encode = [&](auto selector, detail::Span<uint8_t> target) {
-        constexpr detail::SplitSelector S = decltype(selector)::value;
+        // Not a constexpr local variable: MSVC passes one as int to the template (C2440)
+        using S = decltype(selector);
         if (c.threads > 1) {
-            detail::encoder::EncoderPar<U, U, detail::Identity<U>, S> encoder(c.bitsPerSample, c.blockSize, c.referenceInterval, c.codeOptionSet, c.threads,
-                                                                              c.preprocessing);
+            detail::encoder::EncoderPar<U, U, detail::Identity<U>, S::value> encoder(c.bitsPerSample, c.blockSize, c.referenceInterval, c.codeOptionSet, c.threads,
+                                                                                     c.preprocessing);
             return encoder.encode(input, target);
         }
-        detail::encoder::EncoderSeq<U, U, detail::Identity<U>, S> encoder(c.bitsPerSample, c.blockSize, c.referenceInterval, c.codeOptionSet, c.preprocessing);
+        detail::encoder::EncoderSeq<U, U, detail::Identity<U>, S::value> encoder(c.bitsPerSample, c.blockSize, c.referenceInterval, c.codeOptionSet, c.preprocessing);
         return encoder.encode(input, target);
     };
     return detail::encodeInto(output, capacity, worstCase, true, [&](detail::Span<uint8_t> target) {
