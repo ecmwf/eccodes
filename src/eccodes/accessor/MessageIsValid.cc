@@ -696,7 +696,7 @@ int MessageIsValid::check_time_ranges()
         result = GRIB_WRONG_STEP;
     }
 
-    bool lengthsOrdered = true;
+    bool lengthsOrdered;
     try {
         const eccodes::Step outer{ lengthOfTimeRange[0], indicatorOfUnitForTimeRange[0] };
         const eccodes::Step inner{ lengthOfTimeRange[1], indicatorOfUnitForTimeRange[1] };
@@ -704,6 +704,7 @@ int MessageIsValid::check_time_ranges()
     }
     catch (std::exception&) {
         // The two time ranges cannot be compared e.g., missing unit
+        lengthsOrdered = true;
     }
     if (!lengthsOrdered) {
         grib_context_log(handle_->context, GRIB_LOG_ERROR,
