@@ -2,11 +2,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
 #include "StatisticsMappings.h"
+#include "StatisticsMappingsImpl.h"
 
-#include <algorithm>
-#include <array>
 #include <cstddef>
-#include <cstdint>
 #include <iterator>
 
 namespace eccodes::mappings
@@ -15,38 +13,7 @@ namespace eccodes::mappings
 namespace
 {
 
-struct ParamEntry
-{
-    std::int32_t param;
-    std::uint16_t group;  // index into kGroups, or kNoGroup if the param has no variants
-    std::uint8_t slot;    // index into kSlotCodes and into the ParamGroup of the group, or kNoType
-};
-
-constexpr std::uint16_t kNoGroup = UINT16_MAX;
-// Statistically processed, but with a typeOfStatisticalProcessing that is not in the enum (e.g. index processing).
-constexpr std::uint8_t kNoType = UINT8_MAX;
-
-// Defines kSlotCodes, ParamGroup, kGroups and kParams, generated at build time from the ecCodes definitions
-// (see generate_statistics_mappings.sh and statistics_mappings.cmake).
-#include "StatisticsMappingsTable.inc"
-
-// Whether code is the code of an enumerator of TypeOfStatisticalProcessing. One case per enumerator and no
-// default, so that the compiler (-Wswitch) warns when an enumerator is added to the enum but not here.
-constexpr bool isEnumerator(long code)
-{
-    switch (static_cast<TypeOfStatisticalProcessing>(code)) {
-        case TypeOfStatisticalProcessing::Average:
-        case TypeOfStatisticalProcessing::Accumulation:
-        case TypeOfStatisticalProcessing::Maximum:
-        case TypeOfStatisticalProcessing::Minimum:
-        case TypeOfStatisticalProcessing::StandardDeviation:
-        case TypeOfStatisticalProcessing::Severity:
-        case TypeOfStatisticalProcessing::Mode:
-        case TypeOfStatisticalProcessing::Instant:
-            return true;
-    }
-    return false;
-}
+using namespace detail;
 
 // Checked at compile time: the generator has exactly one slot per enumerator.
 constexpr bool slotCodesMatchEnum()
@@ -67,24 +34,6 @@ constexpr bool slotCodesMatchEnum()
     }
     return std::size(kSlotCodes) == enumerators;
 }
-
-constexpr std::optional<std::size_t> slotOf(TypeOfStatisticalProcessing tosp)
-{
-    for (std::size_t slot = 0; slot < std::size(kSlotCodes); ++slot) {
-        if (kSlotCodes[slot] == static_cast<long>(tosp)) {
-            return slot;
-        }
-    }
-    return std::nullopt;
-}
-
-constexpr TypeOfStatisticalProcessing typeOfSlot(std::size_t slot)
-{
-    return static_cast<TypeOfStatisticalProcessing>(kSlotCodes[slot]);
-}
-
-static_assert(slotOf(TypeOfStatisticalProcessing::Instant).has_value(), "no slot for Instant");
-constexpr std::size_t kInstantSlot = *slotOf(TypeOfStatisticalProcessing::Instant);
 
 // Checked at compile time: kParams is sorted by paramId without duplicates, and kParams and kGroups agree
 // (every paramId of a group has an entry pointing back to its slot in that group).
@@ -131,68 +80,43 @@ static_assert(slotCodesMatchEnum(),
               "slot_codes in generate_statistics_mappings.sh does not match the enumerators of TypeOfStatisticalProcessing");
 static_assert(std::size(kSlotCodes) < kNoType, "ParamEntry::slot too small for the number of slots");
 // Evaluating tablesAreConsistent() at compile time takes several GB of memory with GCC 8 and 9, so it is only done
-// with compilers known to handle it; tests/test_statistics_mappings.cc checks the tables with every compiler.
+// with compilers known to handle it; tests/statistics_mappings.cc checks the tables with every compiler.
 #if defined(__clang__) || defined(__INTEL_COMPILER) || defined(__INTEL_LLVM_COMPILER) || \
     (defined(__GNUC__) && __GNUC__ >= 14)
 static_assert(tablesAreConsistent(), "inconsistent generated param statistics mappings");
 #endif
-
-const ParamEntry* find(Param param) noexcept
-{
-    const auto* const end = std::end(kParams);
-    const auto* const it = std::lower_bound(std::begin(kParams), end, param,
-                                            [](const ParamEntry& entry, Param p) { return entry.param < p; });
-    return it != end && it->param == param ? it : nullptr;
-}
 
 }  // namespace
 
 
 bool isKnownParam(const Param param) noexcept
 {
-    return find(param) != nullptr;
+    return detail::isKnownParam(param);
 }
 
 std::optional<TypeOfStatisticalProcessing> typeOfStatisticalProcessing(const Param param) noexcept
 {
-    if (const auto* const entry = find(param); entry != nullptr && entry->slot != kNoType) {
-        return typeOfSlot(entry->slot);
-    }
-    return std::nullopt;
+    return detail::typeOfStatisticalProcessing(param);
 }
 
 std::optional<Param> paramVariant(const Param param, const TypeOfStatisticalProcessing variant) noexcept
 {
-    const auto slot = slotOf(variant);
-    const auto* const entry = find(param);
-    if (!slot || entry == nullptr) {
-        return std::nullopt;
-    }
-    if (entry->group == kNoGroup) {
-        // No other variants: only the param itself, if it is of the requested type.
-        return entry->slot == *slot ? std::optional<Param>{ param } : std::nullopt;
-    }
-    if (const Param result = kGroups[entry->group][*slot]; result != 0) {
-        return result;
-    }
-    return std::nullopt;
+    return detail::paramVariant(param, variant);
 }
 
 std::optional<Param> paramInstant(const Param param) noexcept
 {
-    return paramVariant(param, TypeOfStatisticalProcessing::Instant);
+    return detail::paramInstant(param);
 }
 
 bool isInstant(const Param param) noexcept
 {
-    const auto* const entry = find(param);
-    return entry != nullptr && entry->slot == kInstantSlot;
+    return detail::isInstant(param);
 }
 
 bool isStatistical(const Param param) noexcept
 {
-    const auto* const entry = find(param);
-    return entry != nullptr && entry->slot != kInstantSlot;
+    return detail::isStatistical(param);
 }
 
 }  // namespace eccodes::mappings
