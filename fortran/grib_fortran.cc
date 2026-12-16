@@ -2724,16 +2724,23 @@ int grib_f_get_string_(int* gid, char* key, char* val, int len, int len2)
     grib_handle* h = get_handle(*gid);
     int err = GRIB_SUCCESS;
     char buf[1024];
-    size_t lsize = len2;
 
     if (!h) return GRIB_INVALID_GRIB;
 
     fort_char_clean(val, len2);
 
-    err = grib_get_string(h, cast_char(buf, key, len), val, &lsize);
+    /* A Fortran string has exactly len2 characters and no terminating NUL, so a value of
+       len2 characters fits. grib_get_string needs room for the NUL as well: decode into a
+       buffer one byte longer and copy the characters, the rest of val stays blank */
+    char* cval = (char*)grib_context_malloc_clear(h->context, (size_t)len2 + 1);
+    if (!cval) return GRIB_OUT_OF_MEMORY;
+    size_t lsize = (size_t)len2 + 1;
 
-    czstr_to_fortran(val, len2);
+    err = grib_get_string(h, cast_char(buf, key, len), cval, &lsize);
+    if (err == GRIB_SUCCESS)
+        memcpy(val, cval, strnlen(cval, len2));
 
+    grib_context_free(h->context, cval);
     return err;
 }
 

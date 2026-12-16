@@ -14,6 +14,7 @@ list( APPEND test_bins
     bufr_expanded
     bufr_get_keys
     bufr_get_string_array
+    bufr_get_string_exact_length
     bufr_keys_iterator
     bufr_read_header
     bufr_read_scatterometer
@@ -95,6 +96,7 @@ if( HAVE_BUILD_TOOLS )
           bufr_ecc-1019
           get_native_type
           key_is_computed
+          bufr_get_string_exact_length
           grib_ecc-671 )
     list( APPEND tests_extra
           grib_index
@@ -160,6 +162,7 @@ else()
           codes_f90_misc
           get_native_type
           key_is_computed
+          bufr_get_string_exact_length
           grib_ecc-671 )
     list( APPEND tests_extra
           grib_index
