@@ -187,6 +187,8 @@ static int grib_fieldset_columns_resize(grib_fieldset* set, size_t newsize)
                 else
                     set->columns[i].string_values = newstrings;
                 break;
+            default:
+                break;
         }
         newerrors = (int*)grib_context_realloc(c, set->columns[i].errors, newsize * sizeof(int));
         if (!newerrors) {
@@ -228,6 +230,8 @@ static int grib_fieldset_column_copy_from_handle(grib_handle* h, grib_fieldset* 
         case GRIB_TYPE_STRING:
             err = grib_get_string(h, set->columns[i].name, sval, &slen);
             set->columns[i].string_values[set->columns[i].size] = grib_context_strdup(h->context, sval);
+            break;
+        default:
             break;
     }
 
@@ -591,6 +595,10 @@ static grib_order_by* grib_fieldset_new_order_by(grib_context* c, const char* ob
 
     if (z)
         grib_context_free(c, z);
+    if (!sob->key) {  // only separators, e.g. ","
+        grib_context_free(c, sob);
+        return NULL;
+    }
     return sob;
 }
 

@@ -10,8 +10,8 @@
 
 #include "Mercator.h"
 
-eccodes::geo_nearest::Mercator _grib_nearest_mercator{};
-eccodes::geo_nearest::Nearest* grib_nearest_mercator = &_grib_nearest_mercator;
+eccodes::geo_nearest::Mercator grib_nearest_mercator_{};
+eccodes::geo_nearest::Nearest* grib_nearest_mercator = &grib_nearest_mercator_;
 
 namespace eccodes::geo_nearest
 {

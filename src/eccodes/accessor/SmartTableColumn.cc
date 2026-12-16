@@ -37,6 +37,8 @@ void SmartTableColumn::dump(eccodes::Dumper* dumper)
         case GRIB_TYPE_STRING:
             dumper->dump_string_array(this, NULL);
             break;
+        default:
+            break;
     }
 }
 

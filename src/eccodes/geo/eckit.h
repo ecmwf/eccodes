@@ -12,6 +12,7 @@
 
 #pragma once
 
+#include <cstdint>
 
 using grib_handle = struct grib_handle;
 
@@ -21,7 +22,7 @@ namespace eccodes::geo
 
 
 // env variable ECCODES_ECKIT_GEO levels controlling eckit::geo usage
-enum EckitGeoLevel
+enum EckitGeoLevel : std::uint8_t
 {
     DISABLED = 0,  // (or undefined) don't use eckit::geo
     RESTRICTED,    //  use for selected functionality only

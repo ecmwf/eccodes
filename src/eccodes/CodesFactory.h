@@ -52,6 +52,7 @@ public:
             return it->second();
         }
         std::vector<const char*> knownTypes;
+        knownTypes.reserve(creators_.size());
         for (const auto& entry : creators_) {
             knownTypes.push_back(entry.first.c_str());
         }

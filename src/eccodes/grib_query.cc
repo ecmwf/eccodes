@@ -96,7 +96,7 @@ static void rebuild_hash_keys(grib_handle* h, grib_section* s)
 
 static grib_accessor* search_and_cache(grib_handle* h, const char* name, const char* the_namespace);
 
-static grib_accessor* _search_and_cache(grib_handle* h, const char* name, const char* the_namespace)
+static grib_accessor* search_and_cache_(grib_handle* h, const char* name, const char* the_namespace)
 {
     grib_accessor* a = NULL;
 
@@ -199,7 +199,7 @@ static char* get_condition(const char* name, codes_condition* condition)
     return str;
 }
 
-static grib_accessor* _search_by_rank(grib_accessor* a, const char* name, int rank)
+static grib_accessor* search_by_rank_(grib_accessor* a, const char* name, int rank)
 {
     eccodes::accessor::BufrDataArray* data_accessor = dynamic_cast<eccodes::accessor::BufrDataArray*>(a);
     DEBUG_ASSERT(data_accessor);
@@ -209,7 +209,7 @@ static grib_accessor* _search_by_rank(grib_accessor* a, const char* name, int ra
 }
 
 /*
-static grib_accessor* _search_by_rank(grib_accessor* a,const char* name,long rank) {
+static grib_accessor* search_by_rank_(grib_accessor* a,const char* name,long rank) {
     long r=1;
     grib_accessors_list* al=accessor_bufr_data_array_get_dataAccessors(a);
 
@@ -229,7 +229,7 @@ static grib_accessor* search_by_rank(grib_handle* h, const char* name, int rank,
 {
     grib_accessor* data = search_and_cache(h, "dataAccessors", the_namespace);
     if (data) {
-        return _search_by_rank(data, name, rank);
+        return search_by_rank_(data, name, rank);
     }
     // No BUFR data section (e.g., not BUFR or section 4 could not be created), so no ranked keys
     return NULL;
@@ -503,13 +503,13 @@ static grib_accessor* search_and_cache(grib_handle* h, const char* name, const c
         grib_context_free(h->context, basename);
     }
     else {
-        a = _search_and_cache(h, name, the_namespace);
+        a = search_and_cache_(h, name, the_namespace);
     }
 
     return a;
 }
 
-static grib_accessor* _grib_find_accessor(const grib_handle* ch, const char* name)
+static grib_accessor* grib_find_accessor_(const grib_handle* ch, const char* name)
 {
     grib_handle* h = (grib_handle*)ch;
     grib_accessor* a = NULL;
@@ -565,7 +565,7 @@ grib_accessor* grib_find_accessor(const grib_handle* h, const char* name)
     grib_accessor* aret = NULL;
     DEBUG_ASSERT(h);
     if (h->product_kind == PRODUCT_GRIB) {
-        aret = _grib_find_accessor(h, name); /* ECC-144: Performance */
+        aret = grib_find_accessor_(h, name); /* ECC-144: Performance */
     }
     else {
         const char* attribute_name = NULL;
@@ -573,7 +573,7 @@ grib_accessor* grib_find_accessor(const grib_handle* h, const char* name)
 
         char* accessor_name = grib_split_name_attribute(h->context, name, &attribute_name);
 
-        a = _grib_find_accessor(h, accessor_name);
+        a = grib_find_accessor_(h, accessor_name);
 
         if (*attribute_name == 0) {
             aret = a;

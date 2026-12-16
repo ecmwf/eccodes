@@ -11,8 +11,8 @@
 #include "GaussianReduced.h"
 #include <cmath>
 
-eccodes::geo_iterator::GaussianReduced _grib_iterator_gaussian_reduced{};
-eccodes::geo_iterator::Iterator* grib_iterator_gaussian_reduced = &_grib_iterator_gaussian_reduced;
+eccodes::geo_iterator::GaussianReduced grib_iterator_gaussian_reduced_{};
+eccodes::geo_iterator::Iterator* grib_iterator_gaussian_reduced = &grib_iterator_gaussian_reduced_;
 
 namespace eccodes::geo_iterator
 {

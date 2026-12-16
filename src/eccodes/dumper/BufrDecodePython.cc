@@ -12,8 +12,8 @@
 #include "grib_dumper_factory.h"
 #include <cctype>
 
-eccodes::dumper::BufrDecodePython _grib_dumper_bufr_decode_python;
-eccodes::Dumper* grib_dumper_bufr_decode_python = &_grib_dumper_bufr_decode_python;
+eccodes::dumper::BufrDecodePython grib_dumper_bufr_decode_python_;
+eccodes::Dumper* grib_dumper_bufr_decode_python = &grib_dumper_bufr_decode_python_;
 
 namespace eccodes::dumper
 {
@@ -503,6 +503,7 @@ void BufrDecodePython::dump_attributes(grib_accessor* a, const char* prefix)
                 dump_values_attribute(a->attributes_[i], prefix);
                 break;
             case GRIB_TYPE_STRING:
+            default:
                 break;
         }
         a->attributes_[i]->flags_ = flags;

@@ -10,14 +10,16 @@
 
 #include "Unop.h"
 
+#include <utility>
+
 namespace eccodes::expression
 {
 
 Unop::Unop(Expression::UnopLongProc long_func,
            Expression::UnopDoubleProc double_func,
            Expression* exp) : exp_(exp),
-                              long_func_(long_func),
-                              double_func_(double_func) {}
+                              long_func_(std::move(long_func)),
+                              double_func_(std::move(double_func)) {}
 
 int Unop::evaluate_long(grib_handle* h, long* lres) const
 {

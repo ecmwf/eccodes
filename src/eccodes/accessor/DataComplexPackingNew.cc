@@ -26,6 +26,7 @@
 
 #include "DataComplexPacking.h"
 
+#include <cstdint>
 #include <cstring>
 #include <stdexcept>
 #include <vector>
@@ -40,7 +41,7 @@ namespace
 {
 
 // ECCODES_ECPACK_SPECTRAL_COMPLEX_OPERATOR (see above)
-enum class OperatorSetting
+enum class OperatorSetting : std::uint8_t
 {
     Legacy,
     Optimal,

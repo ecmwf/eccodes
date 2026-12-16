@@ -12,8 +12,8 @@
 #include "grib_dumper_factory.h"
 #include <cctype>
 
-eccodes::dumper::BufrEncodeFortran _grib_dumper_bufr_encode_fortran;
-eccodes::Dumper* grib_dumper_bufr_encode_fortran = &_grib_dumper_bufr_encode_fortran;
+eccodes::dumper::BufrEncodeFortran grib_dumper_bufr_encode_fortran_;
+eccodes::Dumper* grib_dumper_bufr_encode_fortran = &grib_dumper_bufr_encode_fortran_;
 
 namespace eccodes::dumper
 {
@@ -837,6 +837,7 @@ void BufrEncodeFortran::dump_attributes(grib_accessor* a, const char* prefix)
                 dump_values_attribute(a->attributes_[i], prefix);
                 break;
             case GRIB_TYPE_STRING:
+            default:
                 break;
         }
         a->attributes_[i]->flags_ = flags;

@@ -12,8 +12,8 @@
 #include "grib_dumper_factory.h"
 #include <cctype>
 
-eccodes::dumper::BufrEncodeFilter _grib_dumper_bufr_encode_filter;
-eccodes::Dumper* grib_dumper_bufr_encode_filter = &_grib_dumper_bufr_encode_filter;
+eccodes::dumper::BufrEncodeFilter grib_dumper_bufr_encode_filter_;
+eccodes::Dumper* grib_dumper_bufr_encode_filter = &grib_dumper_bufr_encode_filter_;
 
 namespace eccodes::dumper
 {
@@ -710,6 +710,7 @@ void BufrEncodeFilter::dump_attributes(grib_accessor* a, const char* prefix)
                 dump_values_attribute(a->attributes_[i], prefix);
                 break;
             case GRIB_TYPE_STRING:
+            default:
                 break;
         }
         a->attributes_[i]->flags_ = flags;

@@ -361,6 +361,8 @@ int Gen::pack_expression(grib_expression* e)
                 printf("ECCODES DEBUG Gen::pack_expression %s %s\n", name, cval);*/
             return pack_string(cval, &len);
         }
+        default:
+            break;
     }
 
     return GRIB_NOT_IMPLEMENTED;

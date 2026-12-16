@@ -22,7 +22,7 @@ int compute_bufr_key_rank(grib_handle* h, grib_string_list* keys, const char* ke
     const grib_context* c = h->context;
     DEBUG_ASSERT(h->product_kind == PRODUCT_BUFR);
 
-    while (next && next->value && strcmp(next->value, key)) {
+    while (next && next->value && strcmp(next->value, key) != 0) {
         prev = next;
         next = next->next;
     }
@@ -785,7 +785,8 @@ static int count_bufr_messages(grib_context* c, FILE* f, int* n, int strict_mode
         }
     }
     (void)done;
-    rewind(f);
+    if (fseek(f, 0, SEEK_SET) != 0)
+        return GRIB_IO_PROBLEM;
     if (err == GRIB_END_OF_FILE)
         err = GRIB_SUCCESS;
     return err;
@@ -913,7 +914,6 @@ static const char* codes_bufr_header_get_centre_name(long centre_code)
         case 82:
             return "eswi";
         case 84:
-            return "lfpw";
         case 85:
             return "lfpw";
         case 86:
@@ -1043,13 +1043,9 @@ static int codes_bufr_header_get_string_(codes_bufr_header* bh, const char* key,
     ECCODES_ASSERT(!(isEcmwfLocal && bh->bufrHeaderCentre != 98));
     ECCODES_ASSERT(!(bh->ecmwfLocalSectionPresent && !bh->localSectionPresent));
 
-    if (strcmp(key, "message_offset") == 0)
+    if (strcmp(key, "message_offset") == 0 || strcmp(key, "offset") == 0)
         *len = snprintf(val, 32, "%lu", bh->message_offset);
-    else if (strcmp(key, "offset") == 0)
-        *len = snprintf(val, 32, "%lu", bh->message_offset);
-    else if (strcmp(key, "message_size") == 0)
-        *len = snprintf(val, 32, "%lu", bh->message_size);
-    else if (strcmp(key, "totalLength") == 0)
+    else if (strcmp(key, "message_size") == 0 || strcmp(key, "totalLength") == 0)
         *len = snprintf(val, 32, "%lu", bh->message_size);
     else if (strcmp(key, "edition") == 0)
         *len = snprintf(val, 32, "%ld", bh->edition);

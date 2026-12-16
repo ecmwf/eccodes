@@ -10,8 +10,8 @@
 
 #include "Gaussian.h"
 
-eccodes::geo_iterator::Gaussian _grib_iterator_gaussian{};
-eccodes::geo_iterator::Iterator* grib_iterator_gaussian = &_grib_iterator_gaussian;
+eccodes::geo_iterator::Gaussian grib_iterator_gaussian_{};
+eccodes::geo_iterator::Iterator* grib_iterator_gaussian = &grib_iterator_gaussian_;
 
 namespace eccodes::geo_iterator
 {

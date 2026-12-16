@@ -1235,9 +1235,9 @@ static int codes_index_add_file_internal(grib_index* index, const char* filename
             }
             else {
                 v = index_key->values;
-                while (v->next && strcmp(v->value, buf))
+                while (v->next && strcmp(v->value, buf) != 0)
                     v = v->next;
-                if (strcmp(v->value, buf)) {
+                if (strcmp(v->value, buf) != 0) {
                     index_key->values_count++;
                     if (v->next)
                         v = v->next;
@@ -1252,10 +1252,10 @@ static int codes_index_add_file_internal(grib_index* index, const char* filename
             else {
                 while (field_tree->next &&
                        (field_tree->value == NULL ||
-                        strcmp(field_tree->value, buf)))
+                        strcmp(field_tree->value, buf) != 0))
                     field_tree = field_tree->next;
 
-                if (!field_tree->value || strcmp(field_tree->value, buf)) {
+                if (!field_tree->value || strcmp(field_tree->value, buf) != 0) {
                     field_tree->next =
                         (grib_field_tree*)grib_context_malloc_clear(c,
                                                                     sizeof(grib_field_tree));
@@ -1515,7 +1515,7 @@ grib_index* grib_index_new_from_file(grib_context* c, const char* filename, cons
 static int grib_index_get_size_(const grib_index* index, const char* key, size_t* size)
 {
     grib_index_key* k = index->keys;
-    while (k && strcmp(k->name, key))
+    while (k && strcmp(k->name, key) != 0)
         k = k->next;
     if (!k)
         return GRIB_NOT_FOUND;
@@ -1535,7 +1535,7 @@ static int grib_index_get_string_(const grib_index* index, const char* key, char
     grib_index_key* k = index->keys;
     grib_string_list* kv;
     int i = 0;
-    while (k && strcmp(k->name, key))
+    while (k && strcmp(k->name, key) != 0)
         k = k->next;
     if (!k)
         return GRIB_NOT_FOUND;
@@ -1566,7 +1566,7 @@ static int grib_index_get_long_(const grib_index* index, const char* key, long* 
     grib_index_key* k = index->keys;
     grib_string_list* kv;
     int i = 0;
-    while (k && strcmp(k->name, key))
+    while (k && strcmp(k->name, key) != 0)
         k = k->next;
     if (!k)
         return GRIB_NOT_FOUND;
@@ -1578,7 +1578,7 @@ static int grib_index_get_long_(const grib_index* index, const char* key, long* 
         return GRIB_ARRAY_TOO_SMALL;
     kv = k->values;
     while (kv) {
-        if (strcmp(kv->value, GRIB_KEY_UNDEF))
+        if (strcmp(kv->value, GRIB_KEY_UNDEF) != 0)
             values[i++] = strtol(kv->value, NULL, 10);
         else
             values[i++] = UNDEF_LONG;
@@ -1602,7 +1602,7 @@ static int grib_index_get_double_(const grib_index* index, const char* key, doub
     grib_index_key* k = index->keys;
     grib_string_list* kv;
     int i = 0;
-    while (k && strcmp(k->name, key))
+    while (k && strcmp(k->name, key) != 0)
         k = k->next;
     if (!k)
         return GRIB_NOT_FOUND;
@@ -1614,7 +1614,7 @@ static int grib_index_get_double_(const grib_index* index, const char* key, doub
         return GRIB_ARRAY_TOO_SMALL;
     kv = k->values;
     while (kv) {
-        if (strcmp(kv->value, GRIB_KEY_UNDEF))
+        if (strcmp(kv->value, GRIB_KEY_UNDEF) != 0)
             values[i++] = strtod(kv->value, NULL);
         else
             values[i++] = UNDEF_DOUBLE;
@@ -1817,7 +1817,7 @@ static int grib_index_execute(grib_index* index)
             return GRIB_NOT_FOUND;
         }
 
-        while (fields && strcmp(fields->value, value))
+        while (fields && strcmp(fields->value, value) != 0)
             fields = fields->next;
         if (fields && !strcmp(fields->value, value)) {
             if (fields->next_level) {

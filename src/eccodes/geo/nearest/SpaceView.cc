@@ -10,8 +10,8 @@
 
 #include "SpaceView.h"
 
-eccodes::geo_nearest::SpaceView _grib_nearest_space_view{};
-eccodes::geo_nearest::Nearest* grib_nearest_space_view = &_grib_nearest_space_view;
+eccodes::geo_nearest::SpaceView grib_nearest_space_view_{};
+eccodes::geo_nearest::Nearest* grib_nearest_space_view = &grib_nearest_space_view_;
 
 namespace eccodes::geo_nearest
 {

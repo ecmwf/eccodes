@@ -83,12 +83,7 @@ int grib_optimize_decimal_factor(grib_accessor* a, const char* reference_value,
 
     inumax = 0;
 
-    if (fabs(pa) <= EPSILON) {
-        *kdec = 0;
-        idecmin = 1;
-        idecmax = 0;
-    }
-    else if (pmin != 0. && fabs(pmin) < EPSILON) {
+    if (fabs(pa) <= EPSILON || (pmin != 0. && fabs(pmin) < EPSILON)) {
         *kdec = 0;
         idecmin = 1;
         idecmax = 0;

@@ -35,7 +35,7 @@ GRIB_INLINE static int grib_inline_strcmp(const char* a, const char* b)
 
 // Debug utility function to track GRIB packing/repacking issues
 template <typename T>
-static void print_debug_info__set_array(grib_handle* h, const char* func, const char* name, const T* val, size_t length)
+static void print_debug_info_set_array(grib_handle* h, const char* func, const char* name, const T* val, size_t length)
 {
     size_t N = 7, i = 0;
     T minVal = std::numeric_limits<T>::max();
@@ -867,7 +867,7 @@ static int pack_array(grib_accessor* a, const T* val, size_t* len)
 }
 
 template <typename T>
-static int _grib_set_array_internal(grib_handle* h, grib_accessor* a,
+static int grib_set_array_internal_(grib_handle* h, grib_accessor* a,
                                     const T* val, size_t buffer_len, size_t* encoded_length, int check)
 {
     // Collect the same_ chain into a list to avoid stack overflow from deep recursion
@@ -905,7 +905,7 @@ static int _grib_set_array_internal(grib_handle* h, grib_accessor* a,
 }
 
 template <typename T>
-static int _grib_set_array(grib_handle* h, const char* name,
+static int grib_set_array_(grib_handle* h, const char* name,
                            const T* val, size_t length, int check)
 {
     size_t encoded = 0;
@@ -921,7 +921,7 @@ static int _grib_set_array(grib_handle* h, const char* name,
         encoded = length;
     }
     else
-        err = _grib_set_array_internal(h, a, val, length, &encoded, check);
+        err = grib_set_array_internal_(h, a, val, length, &encoded, check);
 
     if (err == GRIB_SUCCESS && length > encoded)
         err = GRIB_ARRAY_TOO_SMALL;
@@ -938,7 +938,7 @@ static int grib_set_array_internal(grib_handle* h, const char* name, const T* va
     int ret = GRIB_SUCCESS;
 
     if (h->context->debug) {
-        print_debug_info__set_array(h, func, name, val, length);
+        print_debug_info_set_array(h, func, name, val, length);
     }
 
     if (length == 0) {
@@ -948,7 +948,7 @@ static int grib_set_array_internal(grib_handle* h, const char* name, const T* va
     else {
         ret = preprocess_values_change(h, name);
         if (ret == GRIB_SUCCESS)
-            ret = _grib_set_array(h, name, val, length, 0);
+            ret = grib_set_array_(h, name, val, length, 0);
     }
 
     if (ret != GRIB_SUCCESS)
@@ -968,13 +968,13 @@ int grib_set_float_array_internal(grib_handle* h, const char* name, const float*
 }
 
 template <typename T>
-static int __grib_set_array(grib_handle* h, const char* name, const T* val, size_t length, int check, const char* func)
+static int grib_set_array_with_check(grib_handle* h, const char* name, const T* val, size_t length, int check, const char* func)
 {
     double v = 0;
     size_t i = 0;
 
     if (h->context->debug) {
-        print_debug_info__set_array(h, func, name, val, length);
+        print_debug_info_set_array(h, func, name, val, length);
     }
 
     if (length == 0) {
@@ -1036,14 +1036,14 @@ static int __grib_set_array(grib_handle* h, const char* name, const T* val, size
         }
     }
 
-    return _grib_set_array(h, name, val, length, check);
+    return grib_set_array_(h, name, val, length, check);
 }
 
 static int grib_set_force_double_array_(grib_handle* h, const char* name, const double* val, size_t length)
 {
     /* GRIB-285: Same as grib_set_double_array but allows setting of READ-ONLY keys like codedValues */
     /* Use with great caution!! */
-    return __grib_set_array(h, name, val, length, /*check=*/0, "__grib_set_double_array");
+    return grib_set_array_with_check(h, name, val, length, /*check=*/0, "__grib_set_double_array");
 }
 
 // C-API: Ensure all exceptions are converted to error codes
@@ -1057,7 +1057,7 @@ static int grib_set_force_float_array_(grib_handle* h, const char* name, const f
 {
     /* GRIB-285: Same as grib_set_float_array but allows setting of READ-ONLY keys like codedValues */
     /* Use with great caution!! */
-    return __grib_set_array(h, name, val, length, /*check=*/0, "__grib_set_float_array");
+    return grib_set_array_with_check(h, name, val, length, /*check=*/0, "__grib_set_float_array");
 }
 
 // C-API: Ensure all exceptions are converted to error codes
@@ -1069,7 +1069,7 @@ int grib_set_force_float_array(grib_handle* h, const char* name, const float* va
 
 static int grib_set_double_array_(grib_handle* h, const char* name, const double* val, size_t length)
 {
-    return __grib_set_array(h, name, val, length, /*check=*/1, "__grib_set_double_array");
+    return grib_set_array_with_check(h, name, val, length, /*check=*/1, "__grib_set_double_array");
 }
 
 // C-API: Ensure all exceptions are converted to error codes
@@ -1081,7 +1081,7 @@ int grib_set_double_array(grib_handle* h, const char* name, const double* val, s
 
 static int grib_set_float_array_(grib_handle* h, const char* name, const float* val, size_t length)
 {
-    return __grib_set_array(h, name, val, length, /*check=*/1, "__grib_set_float_array");
+    return grib_set_array_with_check(h, name, val, length, /*check=*/1, "__grib_set_float_array");
 }
 
 // C-API: Ensure all exceptions are converted to error codes
@@ -1092,7 +1092,7 @@ int grib_set_float_array(grib_handle* h, const char* name, const float* val, siz
     return eccodes::getErrorCode(result);
 }
 
-static int _grib_set_long_array_internal(grib_handle* h, grib_accessor* a, const long* val, size_t buffer_len, size_t* encoded_length, int check)
+static int grib_set_long_array_internal_(grib_handle* h, grib_accessor* a, const long* val, size_t buffer_len, size_t* encoded_length, int check)
 {
     // Collect the same_ chain into a list to avoid stack overflow from deep recursion
     std::vector<grib_accessor*> chain;
@@ -1124,7 +1124,7 @@ static int _grib_set_long_array_internal(grib_handle* h, grib_accessor* a, const
     return err;
 }
 
-static int _grib_set_long_array(grib_handle* h, const char* name, const long* val, size_t length, int check)
+static int grib_set_long_array_impl(grib_handle* h, const char* name, const long* val, size_t length, int check)
 {
     size_t encoded = 0;
     int err = preprocess_values_change(h, name);
@@ -1140,7 +1140,7 @@ static int _grib_set_long_array(grib_handle* h, const char* name, const long* va
         size_t N = 5;
         if (length <= N)
             N = length;
-        fprintf(stderr, "ECCODES DEBUG _grib_set_long_array h=%p key=%s %zu values (", (void*)h, name, length);
+        fprintf(stderr, "ECCODES DEBUG grib_set_long_array_impl h=%p key=%s %zu values (", (void*)h, name, length);
         for (i = 0; i < N; ++i)
             fprintf(stderr, " %ld,", val[i]);
         if (N >= length)
@@ -1156,7 +1156,7 @@ static int _grib_set_long_array(grib_handle* h, const char* name, const long* va
         encoded = length;
     }
     else
-        err = _grib_set_long_array_internal(h, a, val, length, &encoded, check);
+        err = grib_set_long_array_internal_(h, a, val, length, &encoded, check);
 
     if (err == GRIB_SUCCESS && length > encoded)
         err = GRIB_ARRAY_TOO_SMALL;
@@ -1169,7 +1169,7 @@ static int _grib_set_long_array(grib_handle* h, const char* name, const long* va
 
 int grib_set_long_array_internal(grib_handle* h, const char* name, const long* val, size_t length)
 {
-    int ret = _grib_set_long_array(h, name, val, length, 0);
+    int ret = grib_set_long_array_impl(h, name, val, length, 0);
     if (ret != GRIB_SUCCESS)
         grib_context_log(h->context, GRIB_LOG_ERROR, "Unable to set long array '%s' (%s)",
                          name, grib_get_error_message(ret));
@@ -1178,7 +1178,7 @@ int grib_set_long_array_internal(grib_handle* h, const char* name, const long* v
 
 static int grib_set_long_array_(grib_handle* h, const char* name, const long* val, size_t length)
 {
-    return _grib_set_long_array(h, name, val, length, 1);
+    return grib_set_long_array_impl(h, name, val, length, 1);
 }
 
 // C-API: Ensure all exceptions are converted to error codes
@@ -1616,7 +1616,7 @@ int grib_get_native_type(const grib_handle* h, const char* name, int* type)
 // }
 
 template <typename T>
-static int _grib_get_array_internal(grib_accessor* a, T* val, size_t buffer_len, size_t* decoded_length)
+static int grib_get_array_internal_(grib_accessor* a, T* val, size_t buffer_len, size_t* decoded_length)
 {
     static_assert(std::is_floating_point<T>::value, "Requires floating point numbers");
 
@@ -1676,7 +1676,7 @@ static int grib_get_double_array_(const grib_handle* h, const char* name, double
         }
         else {
             *length = 0;
-            return _grib_get_array_internal<double>(a, val, len, length);
+            return grib_get_array_internal_<double>(a, val, len, length);
         }
     }
 }
@@ -1702,7 +1702,7 @@ static int grib_get_float_array_(const grib_handle* h, const char* name, float* 
     ECCODES_ASSERT(name[0] != '/');
     ECCODES_ASSERT(name[0] != '#');
     *length = 0;
-    return _grib_get_array_internal<float>(a, val, len, length);
+    return grib_get_array_internal_<float>(a, val, len, length);
 }
 
 // C-API: Ensure all exceptions are converted to error codes
@@ -1918,7 +1918,7 @@ int grib_get_string_array(const grib_handle* h, const char* name, char** val, si
     return eccodes::getErrorCode(result);
 }
 
-static int _grib_get_long_array_internal(grib_accessor* a, long* val, size_t buffer_len, size_t* decoded_length)
+static int grib_get_long_array_internal_(grib_accessor* a, long* val, size_t buffer_len, size_t* decoded_length)
 {
     // Collect the same_ chain into a list to avoid stack overflow from deep recursion
     std::vector<grib_accessor*> chain;
@@ -1971,7 +1971,7 @@ static int grib_get_long_array_(const grib_handle* h, const char* name, long* va
         }
         else {
             *length = 0;
-            return _grib_get_long_array_internal(a, val, len, length);
+            return grib_get_long_array_internal_(a, val, len, length);
         }
     }
     return ret;
@@ -2273,6 +2273,8 @@ void grib_print_values(const char* title, const grib_values* values, FILE* out, 
             case GRIB_TYPE_STRING:
                 fprintf(out, "%s", aVal.string_value);
                 break;
+            default:
+                break;
         }
         fprintf(out, " (type=%s)", grib_get_type_name(aVal.type));
         if (aVal.error)
@@ -2322,7 +2324,7 @@ static int grib_values_check_(grib_handle* h, grib_values* values, int count)
                 values[i].error = grib_get_string(h, values[i].name, buff, &len);
                 if (values[i].error != GRIB_SUCCESS)
                     return values[i].error;
-                if (strcmp(values[i].string_value, buff)) {
+                if (strcmp(values[i].string_value, buff) != 0) {
                     values[i].error = GRIB_VALUE_DIFFERENT;
                     return values[i].error;
                 }
@@ -2332,7 +2334,7 @@ static int grib_values_check_(grib_handle* h, grib_values* values, int count)
                 values[i].error = grib_get_bytes(h, values[i].name, ubuff, &len);
                 if (values[i].error != GRIB_SUCCESS)
                     return values[i].error;
-                if (memcmp(values[i].string_value, ubuff, len)) {
+                if (memcmp(values[i].string_value, ubuff, len) != 0) {
                     values[i].error = GRIB_VALUE_DIFFERENT;
                     return values[i].error;
                 }

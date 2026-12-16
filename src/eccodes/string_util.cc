@@ -210,6 +210,8 @@ const char* grib_get_type_name(int type)
             return "label";
         case GRIB_TYPE_SECTION:
             return "section";
+        default:
+            break;
     }
     return "unknown";
 }

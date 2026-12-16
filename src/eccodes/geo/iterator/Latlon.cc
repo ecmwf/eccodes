@@ -10,8 +10,8 @@
 
 #include "Latlon.h"
 
-eccodes::geo_iterator::Latlon _grib_iterator_latlon{};
-eccodes::geo_iterator::Iterator* grib_iterator_latlon = &_grib_iterator_latlon;
+eccodes::geo_iterator::Latlon grib_iterator_latlon_{};
+eccodes::geo_iterator::Iterator* grib_iterator_latlon = &grib_iterator_latlon_;
 
 namespace eccodes::geo_iterator
 {

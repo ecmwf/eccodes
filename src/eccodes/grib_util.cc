@@ -11,11 +11,12 @@
 #include "grib_api_internal.h"
 #include "action/Concept.h"
 #include "ExceptionHandler.h"
+#include <cstdint>
 #include <float.h>
 #include <string>
 #include <sstream>
 
-typedef enum
+typedef enum : std::uint8_t
 {
     eROUND_ANGLE_UP,
     eROUND_ANGLE_DOWN,
@@ -211,6 +212,8 @@ static void set_total_length(unsigned char* buffer, const long* section_offset, 
             off = 64;
             grib_encode_unsigned_long(buffer, (unsigned long)totalLength, &off, 64);
             break;
+        default:
+            break;
     }
 }
 
@@ -365,6 +368,8 @@ static grib_handle* grib_sections_copy_internal(grib_handle* hfrom, grib_handle*
                 grib_set_long(h, "discipline", discipline);
             }
             break;
+        default:
+            break;
     }
 
     return h;
@@ -413,6 +418,8 @@ static grib_handle* grib_util_sections_copy_(grib_handle* hfrom, grib_handle* ht
             case 2:
                 sections_to_copy[3] = 1;
                 break;
+            default:
+                break;
         }
     }
 
@@ -427,6 +434,8 @@ static grib_handle* grib_util_sections_copy_(grib_handle* hfrom, grib_handle* ht
                 sections_to_copy[6] = 1;
                 sections_to_copy[7] = 1;
                 break;
+            default:
+                break;
         }
     }
 
@@ -437,6 +446,8 @@ static grib_handle* grib_util_sections_copy_(grib_handle* hfrom, grib_handle* ht
                 break;
             case 2:
                 sections_to_copy[2] = 1;
+                break;
+            default:
                 break;
         }
     }
@@ -454,6 +465,8 @@ static grib_handle* grib_util_sections_copy_(grib_handle* hfrom, grib_handle* ht
                 sections_to_copy[1] = 1;
                 sections_to_copy[4] = 1;
                 break;
+            default:
+                break;
         }
     }
 
@@ -464,6 +477,8 @@ static grib_handle* grib_util_sections_copy_(grib_handle* hfrom, grib_handle* ht
                 break;
             case 2:
                 sections_to_copy[6] = 1;
+                break;
+            default:
                 break;
         }
     }
@@ -539,6 +554,8 @@ static void print_values(const grib_context* c,
                 break;
             case GRIB_TYPE_STRING:
                 fprintf(stderr, "ECCODES DEBUG %s: => %s = \"%s\";\n", title, keyval_pairs[i].name, keyval_pairs[i].string_value);
+                break;
+            default:
                 break;
         }
     }
@@ -1669,6 +1686,8 @@ static grib_handle* grib_util_set_spec_(grib_handle* h,
 
     // Set grid
     switch (spec->grid_type) {
+        default:
+            break;
         case GRIB_UTIL_GRID_SPEC_REGULAR_LL:
         case GRIB_UTIL_GRID_SPEC_ROTATED_LL:
 
@@ -1863,7 +1882,7 @@ static grib_handle* grib_util_set_spec_(grib_handle* h,
                 if (packing_spec->packing == GRIB_UTIL_PACKING_USE_PROVIDED && editionNumber == 2) {
                     SET_LONG_VALUE("computeLaplacianOperator", 1);
                 }
-                else if ((!(err_grid_type) && strcmp(input_grid_type, "sh")) || packing_spec->computeLaplacianOperator) {
+                else if ((!(err_grid_type) && strcmp(input_grid_type, "sh") != 0) || packing_spec->computeLaplacianOperator) {
                     SET_LONG_VALUE("computeLaplacianOperator", 1);
                     if (packing_spec->truncateLaplacian)
                         SET_LONG_VALUE("truncateLaplacian", 1);
@@ -1892,26 +1911,28 @@ static grib_handle* grib_util_set_spec_(grib_handle* h,
             COPY_SPEC_DOUBLE(longitudeOfSouthernPoleInDegrees);
             COPY_SPEC_DOUBLE(angleOfRotationInDegrees);
             break;
+        default:
+            break;
     }
 
     // process packing options
     if (!packingTypeIsSet &&
         packing_spec->packing == GRIB_UTIL_PACKING_USE_PROVIDED &&
-        strcmp(input_packing_type, "grid_simple_matrix")) {
+        strcmp(input_packing_type, "grid_simple_matrix") != 0) {
         switch (packing_spec->packing_type) {
             case GRIB_UTIL_PACKING_TYPE_SPECTRAL_COMPLEX:
-                if (strcmp(input_packing_type, "spectral_complex") && !strcmp(input_packing_type, "spectral_simple"))
+                if (strcmp(input_packing_type, "spectral_complex") != 0 && strcmp(input_packing_type, "spectral_simple") == 0)
                     SET_STRING_VALUE("packingType", "spectral_complex");
                 break;
             case GRIB_UTIL_PACKING_TYPE_SPECTRAL_SIMPLE:  // See ECC-2131
-                if (strcmp(input_packing_type, "spectral_simple") && !strcmp(input_packing_type, "spectral_complex")) {
+                if (strcmp(input_packing_type, "spectral_simple") != 0 && strcmp(input_packing_type, "spectral_complex") == 0) {
                     fprintf(stderr, "%s: Packing type spectral_simple is not supported\n", __func__);
                     *err = GRIB_ENCODING_ERROR;
                     goto cleanup;
                 }
                 break;
             case GRIB_UTIL_PACKING_TYPE_GRID_SIMPLE:
-                if (strcmp(input_packing_type, "grid_simple") && !strcmp(input_packing_type, "grid_complex"))
+                if (strcmp(input_packing_type, "grid_simple") != 0 && strcmp(input_packing_type, "grid_complex") == 0)
                     SET_STRING_VALUE("packingType", "grid_simple");
                 break;
             case GRIB_UTIL_PACKING_TYPE_GRID_COMPLEX:
@@ -1925,7 +1946,7 @@ static grib_handle* grib_util_set_spec_(grib_handle* h,
                  * Reason 1: It is not available in GRIB1 and so we have to wait until we change edition
                  * Reason 2: It has to be done AFTER we set the data values
                  */
-                if (strcmp(input_packing_type, "grid_jpeg"))
+                if (strcmp(input_packing_type, "grid_jpeg") != 0)
                     setJpegPacking = 1;
                 break;
             case GRIB_UTIL_PACKING_TYPE_CCSDS:
@@ -2441,6 +2462,8 @@ static void set_value(grib_values* value, char* str, int equal)
                 }
             }
             break;
+        default:
+            break;
     }
 }
 
@@ -2508,10 +2531,10 @@ int parse_keyval_string(const char* grib_tool,
                 value = p;
                 equal = 1;
             }
-            else if (*p == '!' && *(++p) == '=') {
+            else if (*p == '!' && *(p + 1) == '=') {
                 *p = '\0';
-                *(p - 1) = '\0';
-                p++;
+                *(p + 1) = '\0';
+                p += 2;
                 value = p;
                 equal = 0;
             }

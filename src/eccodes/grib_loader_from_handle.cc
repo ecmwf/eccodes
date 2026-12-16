@@ -34,6 +34,8 @@ static int copy_values(grib_handle* h, grib_accessor* ga)
                         case GRIB_TYPE_STRING:
                             len = strlen(h->values[j][i].string_value);
                             return ga->pack_string(h->values[j][i].string_value, &len);
+                        default:
+                            break;
                     }
                 }
             }

@@ -278,6 +278,8 @@ int G2MarsLabeling::extra_set(long val)
                         is_aerosol,
                         is_aerosol_optical);
                     break;
+                default:
+                    break;
             }
             break;
         default:

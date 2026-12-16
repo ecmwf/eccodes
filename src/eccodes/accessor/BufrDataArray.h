@@ -21,8 +21,6 @@ typedef struct bitmap_s
 } bitmap_s;
 
 
-class BufrDataArray;
-
 namespace eccodes::accessor
 {
 
