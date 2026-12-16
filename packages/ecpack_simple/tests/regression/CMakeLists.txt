@@ -105,7 +105,7 @@ add_test(NAME ${ECPACK_SIMPLE_TEST_PREFIX}pack_fp_contraction COMMAND ecpack_sim
 # (but for the same CPU), so that only the usage requirements apply
 add_executable(ecpack_simple_pack_fp_contraction_consumer ${CMAKE_CURRENT_SOURCE_DIR}/pack_fp_contraction.cc)
 target_link_libraries(ecpack_simple_pack_fp_contraction_consumer PRIVATE ecpack::simple)
-target_compile_options(ecpack_simple_pack_fp_contraction_consumer PRIVATE -O2 ${ECPACK_SIMPLE_ARCH_FLAGS})
+target_compile_options(ecpack_simple_pack_fp_contraction_consumer PRIVATE ${ECPACK_SIMPLE_TEST_OPT_LEVEL} ${ECPACK_SIMPLE_ARCH_FLAGS})
 ecpack_simple_test_fp_flags(ecpack_simple_pack_fp_contraction_consumer ${ECPACK_SIMPLE_FP_SAFETY_FLAGS})
 add_test(NAME ${ECPACK_SIMPLE_TEST_PREFIX}pack_fp_contraction_consumer COMMAND ecpack_simple_pack_fp_contraction_consumer)
 
@@ -164,7 +164,7 @@ endif()
 # compiled without the project flags, for the same CPU
 add_executable(ecpack_simple_consumer_flags ${CMAKE_CURRENT_SOURCE_DIR}/consumer_flags.cc)
 target_link_libraries(ecpack_simple_consumer_flags PRIVATE ecpack::simple)
-target_compile_options(ecpack_simple_consumer_flags PRIVATE -O2 ${ECPACK_SIMPLE_ARCH_FLAGS})
+target_compile_options(ecpack_simple_consumer_flags PRIVATE ${ECPACK_SIMPLE_TEST_OPT_LEVEL} ${ECPACK_SIMPLE_ARCH_FLAGS})
 ecpack_simple_test_fp_flags(ecpack_simple_consumer_flags ${ECPACK_SIMPLE_FP_SAFETY_FLAGS})
 add_test(NAME ${ECPACK_SIMPLE_TEST_PREFIX}consumer_flags COMMAND ecpack_simple_consumer_flags)
 set_tests_properties(${ECPACK_SIMPLE_TEST_PREFIX}consumer_flags PROPERTIES TIMEOUT 10)  # a hang is a failure
