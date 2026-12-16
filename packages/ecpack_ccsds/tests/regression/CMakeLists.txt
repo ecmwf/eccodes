@@ -15,7 +15,7 @@ ecpack_ccsds_add_test(encode_fp_contraction)
 # CPU), so that only the usage requirements of the target apply
 add_executable(encode_fp_contraction_consumer ${CMAKE_CURRENT_SOURCE_DIR}/encode_fp_contraction.cc)
 target_link_libraries(encode_fp_contraction_consumer PRIVATE ecpack::ccsds)
-target_compile_options(encode_fp_contraction_consumer PRIVATE -O2 ${ECPACK_CCSDS_ARCH_FLAGS})
+target_compile_options(encode_fp_contraction_consumer PRIVATE ${ECPACK_CCSDS_TEST_OPT_LEVEL} ${ECPACK_CCSDS_ARCH_FLAGS})
 ecpack_ccsds_test_fp_flags(encode_fp_contraction_consumer ${ECPACK_CCSDS_FP_SAFETY_FLAGS})
 add_test(NAME ${ECPACK_CCSDS_TEST_PREFIX}encode_fp_contraction_consumer COMMAND encode_fp_contraction_consumer)
 ecpack_ccsds_add_test(encode_large_samples)
@@ -77,14 +77,14 @@ add_test(NAME ${ECPACK_CCSDS_TEST_PREFIX}span_bounds COMMAND span_bounds)
 # compiled without the project flags, for the same CPU
 add_executable(consumer_flags ${CMAKE_CURRENT_SOURCE_DIR}/consumer_flags.cc)
 target_link_libraries(consumer_flags PRIVATE ecpack::ccsds)
-target_compile_options(consumer_flags PRIVATE -O2 ${ECPACK_CCSDS_ARCH_FLAGS})
+target_compile_options(consumer_flags PRIVATE ${ECPACK_CCSDS_TEST_OPT_LEVEL} ${ECPACK_CCSDS_ARCH_FLAGS})
 ecpack_ccsds_test_fp_flags(consumer_flags ${ECPACK_CCSDS_FP_SAFETY_FLAGS})
 add_test(NAME ${ECPACK_CCSDS_TEST_PREFIX}consumer_flags COMMAND consumer_flags)
 
 # A user's program with several threads, linked only with ecpack::ccsds (no Threads::Threads of its own)
 add_executable(consumer_threads ${CMAKE_CURRENT_SOURCE_DIR}/consumer_threads.cc)
 target_link_libraries(consumer_threads PRIVATE ecpack::ccsds)
-target_compile_options(consumer_threads PRIVATE -O2 ${ECPACK_CCSDS_ARCH_FLAGS})
+target_compile_options(consumer_threads PRIVATE ${ECPACK_CCSDS_TEST_OPT_LEVEL} ${ECPACK_CCSDS_ARCH_FLAGS})
 add_test(NAME ${ECPACK_CCSDS_TEST_PREFIX}consumer_threads COMMAND consumer_threads)
 
 
