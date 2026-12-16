@@ -101,9 +101,16 @@ int ValidityTime::unpack_string(char* val, size_t* len)
         return GRIB_BUFFER_TOO_SMALL;
     }
 
-    snprintf(val, 64, "%04ld", v);
+    char result[64] = { 0 };
+    snprintf(result, sizeof(result), "%04ld", v);
+    const size_t size = strlen(result) + 1;  // with the terminating NUL
+    if (*len < size) {
+        *len = size;
+        return GRIB_BUFFER_TOO_SMALL;
+    }
+    memcpy(val, result, size);
 
-    len[0] = lmin;
+    len[0] = size > lmin ? size : lmin;
     return GRIB_SUCCESS;
 }
 

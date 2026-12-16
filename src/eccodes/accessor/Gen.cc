@@ -267,8 +267,15 @@ int Gen::unpack_string(char* v, size_t* len)
         if (is_overridden_[UNPACK_DOUBLE] == 1) {
             if (err)
                 return err;
-            snprintf(v, 64, "%g", val);
-            *len = strlen(v);
+            char repres[64] = { 0 };
+            snprintf(repres, sizeof(repres), "%g", val);
+            const size_t size = strlen(repres) + 1;  // with the terminating NUL
+            if (*len < size) {
+                *len = size;
+                return GRIB_BUFFER_TOO_SMALL;
+            }
+            memcpy(v, repres, size);
+            *len = size - 1;
             grib_context_log(
                 context_, GRIB_LOG_DEBUG, "Casting double %s to string", name_);
             return GRIB_SUCCESS;
@@ -282,8 +289,15 @@ int Gen::unpack_string(char* v, size_t* len)
         if (is_overridden_[UNPACK_LONG] == 1) {
             if (err)
                 return err;
-            snprintf(v, 64, "%ld", val);
-            *len = strlen(v);
+            char repres[64] = { 0 };
+            snprintf(repres, sizeof(repres), "%ld", val);
+            const size_t size = strlen(repres) + 1;  // with the terminating NUL
+            if (*len < size) {
+                *len = size;
+                return GRIB_BUFFER_TOO_SMALL;
+            }
+            memcpy(v, repres, size);
+            *len = size - 1;
             grib_context_log(
                 context_, GRIB_LOG_DEBUG, "Casting long %s to string\n", name_);
             return GRIB_SUCCESS;

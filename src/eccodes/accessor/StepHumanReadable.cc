@@ -48,17 +48,24 @@ static int get_step_human_readable(grib_handle* h, char* result, size_t* length)
     second = step % 60;
     /* sprintf(result, "%ld:%ld:%ld", hour, minute, second); */
 
+    char buf[128] = { 0 };
     if (second) {
-        snprintf(result, 1024, "%ldh %ldm %lds", hour, minute, second);
+        snprintf(buf, sizeof(buf), "%ldh %ldm %lds", hour, minute, second);
     }
     else {
         if (minute)
-            snprintf(result, 1024, "%ldh %ldm", hour, minute);
+            snprintf(buf, sizeof(buf), "%ldh %ldm", hour, minute);
         else
-            snprintf(result, 1024, "%ldh", hour);
+            snprintf(buf, sizeof(buf), "%ldh", hour);
     }
 
-    *length = strlen(result);
+    const size_t size = strlen(buf) + 1;  // with the terminating NUL
+    if (*length < size) {
+        *length = size;
+        return GRIB_BUFFER_TOO_SMALL;
+    }
+    memcpy(result, buf, size);
+    *length = size - 1;
     return GRIB_SUCCESS;
 }
 

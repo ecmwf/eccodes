@@ -196,23 +196,30 @@ int Bits::unpack_string(char* v, size_t* len)
     double dval = 0;
     long lval = 0;
     size_t llen = 1;
+    char repres[64] = { 0 };
 
     switch (get_native_type()) {
         case GRIB_TYPE_LONG:
             ret = unpack_long(&lval, &llen);
-            snprintf(v, 64, "%ld", lval);
-            *len = strlen(v);
+            snprintf(repres, sizeof(repres), "%ld", lval);
             break;
 
         case GRIB_TYPE_DOUBLE:
             ret = unpack_double(&dval, &llen);
-            snprintf(v, 64, "%g", dval);
-            *len = strlen(v);
+            snprintf(repres, sizeof(repres), "%g", dval);
             break;
 
         default:
-            ret = Gen::unpack_string(v, len);
+            return Gen::unpack_string(v, len);
     }
+
+    const size_t size = strlen(repres) + 1;  // with the terminating NUL
+    if (*len < size) {
+        *len = size;
+        return GRIB_BUFFER_TOO_SMALL;
+    }
+    memcpy(v, repres, size);
+    *len = size - 1;
     return ret;
 }
 

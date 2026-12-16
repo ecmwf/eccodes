@@ -43,10 +43,12 @@ int Getenv::unpack_string(char* val, size_t* len)
     }
 
     l = strlen(value_);
-    if (*len < l)
+    if (*len < l + 1) {  // with the terminating NUL
+        *len = l + 1;
         return GRIB_BUFFER_TOO_SMALL;
-    snprintf(val, 1024, "%s", value_);
-    *len = strlen(value_);
+    }
+    memcpy(val, value_, l + 1);
+    *len = l;
 
     return GRIB_SUCCESS;
 }

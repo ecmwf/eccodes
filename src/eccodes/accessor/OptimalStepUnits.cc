@@ -202,7 +202,13 @@ int OptimalStepUnits::unpack_string(char* val, size_t* len)
     size_t unit_len = 0;
     if ((ret = unpack_long(&unit, &unit_len)) != GRIB_SUCCESS)
         return ret;
-    *len = snprintf(val, *len, "%s", eccodes::Unit{ unit }.value<std::string>().c_str());
+    const std::string str = eccodes::Unit{ unit }.value<std::string>();
+    if (*len < str.size() + 1) {  // with the terminating NUL
+        *len = str.size() + 1;
+        return GRIB_BUFFER_TOO_SMALL;
+    }
+    memcpy(val, str.c_str(), str.size() + 1);
+    *len = str.size();
     return GRIB_SUCCESS;
 }
 
