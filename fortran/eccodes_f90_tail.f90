@@ -1833,6 +1833,7 @@
     nb_values = size(value)
     slen = len(value)
     allocate (cvalue(nb_values*slen))
+    cvalue = ' ' ! on error, and beyond the number of values
     iret = grib_f_get_string_array(msgid, key, cvalue, nb_values, slen)
     value = transfer(cvalue, value)
     deallocate (cvalue)
