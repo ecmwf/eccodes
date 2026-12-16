@@ -263,13 +263,13 @@ job-script = "./.ci/build.sh.j2"
 [[matrix.build-hpc.include]]
 options = "eckit-geo"
 
-# [[matrix.build-hpc.include]]
-# options = "eckit-geo"
-# cxx-compiler = "g++-15"
-# platform = "hpc-atos-gnu"
-# modules = ["load prgenv/gnu", "unload gcc", "load gcc/15.2.0", "load cmake", "load ninja"]
-# c-compiler-binary = "gcc"
-# cxx-compiler-binary = "g++"
+[[matrix.build-hpc.include]]
+options = "eckit-geo"
+cxx-compiler = "g++-15"
+platform = "hpc-atos-gnu"
+modules = ["load prgenv/gnu", "unload gcc", "load gcc/15.2.0", "load cmake", "load ninja", "load aec/1.1.6"]
+c-compiler-binary = "gcc"
+cxx-compiler-binary = "g++"
 
 # [[matrix.build-hpc.include]]
 # options = "eckit-geo"
