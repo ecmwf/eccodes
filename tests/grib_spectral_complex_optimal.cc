@@ -20,6 +20,7 @@
  *    test script compares the errors of the two operators.
  */
 
+#include <cmath>
 #include "eccodes.h"
 
 #undef NDEBUG

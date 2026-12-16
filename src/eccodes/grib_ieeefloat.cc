@@ -8,6 +8,8 @@
  * virtue of its status as an intergovernmental organisation nor does it submit to any jurisdiction.
  */
 
+#include <cmath>
+#include <limits>
 #include "grib_ieeefloat.h"
 
 /* See old implementation in src/deprecated/grib_ieeefloat.c */

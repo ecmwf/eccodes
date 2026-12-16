@@ -21,6 +21,7 @@
 
 #include "DataCcsdsPacking.h"
 
+#include <cmath>
 #include <cstring>
 #include <type_traits>
 #include <vector>

@@ -6,6 +6,7 @@
 // all magnitudes, numbers near the smallest and the largest float, mantissa rounding ties, zeros;
 // every code with exponent 0 (denormals) and a sample of all other codes for the decoders.
 
+#include <cstdlib>
 #include <cfloat>
 #include <cmath>
 #include <cstdio>
