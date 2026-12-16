@@ -53,6 +53,26 @@ program bufr_get_string_array
    ! Remember to deallocate
    deallocate (stationOrSiteName)
 
+   ! An array which is larger than the number of values: the other elements are blank
+   allocate (stationOrSiteName(n + 3))
+   stationOrSiteName = 'xxxxxxxxxxxxxxxxxxxx'
+   call codes_get_string_array(ibufr, 'stationOrSiteName', stationOrSiteName, iret)
+   if (iret /= CODES_SUCCESS .or. any(stationOrSiteName(n + 1:) /= '')) then
+      write (0, *) 'larger array: iret=', iret, ' [', stationOrSiteName(n + 1:), ']'
+      call exit(1)
+   end if
+   deallocate (stationOrSiteName)
+
+   ! An array which is smaller than the number of values: an error, and no undefined characters
+   allocate (stationOrSiteName(n - 1))
+   stationOrSiteName = 'xxxxxxxxxxxxxxxxxxxx'
+   call codes_get_string_array(ibufr, 'stationOrSiteName', stationOrSiteName, iret)
+   if (iret == CODES_SUCCESS .or. any(stationOrSiteName /= '')) then
+      write (0, *) 'smaller array: iret=', iret, ' [', stationOrSiteName(1), ']'
+      call exit(1)
+   end if
+   deallocate (stationOrSiteName)
+
    ! Release memory associated with bufr handle
    ! ibufr won't be accessible after this
    call codes_release(ibufr)
