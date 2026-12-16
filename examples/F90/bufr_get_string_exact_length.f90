@@ -13,7 +13,9 @@
 program bufr_get_string_exact_length
   use eccodes
   implicit none
-  integer            :: ibufr, iret
+  integer            :: ibufr, iret, kiter
+  character(len=64)  :: name
+  character(len=:), allocatable :: exact
   character(len=12)  :: s12
   character(len=9)   :: s9
   character(len=8)   :: s8
@@ -49,6 +51,23 @@ program bufr_get_string_exact_length
   call codes_get(ibufr, 'stationOrSiteName', s9, iret)
   write (*, '(a,i0,3a)') 'stationOrSiteName iret=', iret, ' [', s9, ']'
   if (iret /= CODES_SUCCESS .or. s9 /= 'SHORT    ') stop 4
+
+  ! The name of a key in a variable which is exactly as long as the name
+  call codes_bufr_keys_iterator_new(ibufr, kiter)
+  do
+    call codes_bufr_keys_iterator_next(kiter, iret)
+    if (iret /= CODES_SUCCESS) exit
+    call codes_bufr_keys_iterator_get_name(kiter, name)
+    allocate (character(len=len_trim(name)) :: exact)
+    exact = repeat('x', len(exact))
+    call codes_bufr_keys_iterator_get_name(kiter, exact, iret)
+    if (iret /= CODES_SUCCESS .or. exact /= trim(name)) then
+      write (*, '(3a,i0,3a)') 'name of key ', trim(name), ': iret=', iret, ' [', exact, ']'
+      stop 5
+    end if
+    deallocate (exact)
+  end do
+  call codes_bufr_keys_iterator_delete(kiter)
 
   call codes_release(ibufr)
 end program bufr_get_string_exact_length

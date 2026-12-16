@@ -49,6 +49,7 @@ list( APPEND test_bins
     grib_get_pl
     grib_get_pv
     grib_get_set_uuid
+    grib_get_string_exact_length
     grib_index
     grib_keys_iterator
     grib_keys_iterator_skip
@@ -99,6 +100,7 @@ if( HAVE_BUILD_TOOLS )
           get_native_type
           key_is_computed
           bufr_get_string_exact_length
+          grib_get_string_exact_length
           grib_ecc-671 )
     list( APPEND tests_extra
           grib_index
@@ -160,11 +162,13 @@ else()
           grib_set_pv
           grib_set_data
           grib_set_data_force
+          grib_set_real4_array
           codes_set_paths
           codes_f90_misc
           get_native_type
           key_is_computed
           bufr_get_string_exact_length
+          grib_get_string_exact_length
           grib_ecc-671 )
     list( APPEND tests_extra
           grib_index
