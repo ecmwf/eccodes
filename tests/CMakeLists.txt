@@ -43,6 +43,7 @@ list(APPEND test_c_bins
     unit_tests
     bufr_keys_iter
     bufr_keys_iter_header
+    codes_get_string_small_buffer
     grib_keys_iter
     grib_keys_iter_skip
     grib_geo_iter
@@ -139,6 +140,7 @@ if( HAVE_BUILD_TOOLS )
     list(APPEND tests_basic
         codes_info
         codes_deprecated
+        codes_get_string_small_buffer
         unit_tests
         julian
         grib_dump_samples
@@ -839,6 +841,7 @@ else()
     # No command line tools
     list(APPEND tests_no_tools
         unit_tests
+        codes_get_string_small_buffer
         julian
         bufr_check_descriptors
         grib_sh_imag
