@@ -48,9 +48,9 @@ int DataG1SecondOrderConstantWidthPacking::value_count(long* numberOfSecondOrder
     return err;
 }
 
-int DataG1SecondOrderConstantWidthPacking::unpack_float(float* /*val*/, size_t* /*len*/)
+int DataG1SecondOrderConstantWidthPacking::unpack_float(float* val, size_t* len)
 {
-    return GRIB_NOT_IMPLEMENTED;
+    return unpack_float_as_double(val, len);  // the decoder gives doubles
 }
 
 int DataG1SecondOrderConstantWidthPacking::unpack_double(double* values, size_t* len)

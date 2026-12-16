@@ -76,6 +76,10 @@ protected:
     // Packs the floats as the converted doubles (pack_double with (double)v[i]): the default
     // pack_float, also for subclasses that must not use the float packing of a base class
     int pack_float_as_double(const float* v, size_t* len);
+    // Unpacks the floats as the converted doubles ((float)d[i] of unpack_double): the default
+    // unpack_float of the accessors with an unpack_double, also for subclasses that must not
+    // use the float unpacking of a base class
+    int unpack_float_as_double(float* v, size_t* len);
 
 private:
     enum

@@ -10,6 +10,7 @@
  */
 
 #include "Gen.h"
+#include <algorithm>
 #include <stdexcept>
 #include <vector>
 
@@ -250,9 +251,41 @@ int Gen::unpack_double(double* v, size_t* len)
     return unpack_helper<double>(this, v, len);
 }
 
+// The floats of an accessor without its own unpack_float are the converted doubles of its
+// unpack_double (accessors with a faster way override unpack_float)
 int Gen::unpack_float(float* v, size_t* len)
 {
+    if (is_overridden_[UNPACK_DOUBLE]) {
+        std::vector<double> d(*len);
+        size_t dlen = *len;
+        const int err = unpack_double(d.data(), &dlen);
+        if (is_overridden_[UNPACK_DOUBLE]) {
+            // The doubles of the unpack_double of the subclass
+            if (err == GRIB_SUCCESS) {
+                const size_t n = std::min(dlen, d.size());
+                for (size_t i = 0; i < n; ++i)
+                    v[i] = static_cast<float>(d[i]);
+            }
+            *len = dlen;
+            return err;
+        }
+    }
+    // No unpack_double: the cast of one long or string
     return unpack_helper<float>(this, v, len);
+}
+
+int Gen::unpack_float_as_double(float* v, size_t* len)
+{
+    std::vector<double> d(*len);
+    size_t dlen = *len;
+    const int err = unpack_double(d.data(), &dlen);
+    if (err == GRIB_SUCCESS) {
+        const size_t n = std::min(dlen, d.size());
+        for (size_t i = 0; i < n; ++i)
+            v[i] = static_cast<float>(d[i]);
+    }
+    *len = dlen;
+    return err;
 }
 
 int Gen::unpack_string(char* v, size_t* len)

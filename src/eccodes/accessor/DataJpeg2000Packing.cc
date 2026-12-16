@@ -87,9 +87,9 @@ int DataJpeg2000Packing::value_count(long* n_vals)
 #define EXTRA_BUFFER_SIZE 10240
 
 #if HAVE_JPEG
-int DataJpeg2000Packing::unpack_float(float* /*val*/, size_t* /*len*/)
+int DataJpeg2000Packing::unpack_float(float* val, size_t* len)
 {
-    return GRIB_NOT_IMPLEMENTED;
+    return unpack_float_as_double(val, len);  // the decoder gives doubles
 }
 
 int DataJpeg2000Packing::unpack_double(double* val, size_t* len)
