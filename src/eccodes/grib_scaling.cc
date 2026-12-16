@@ -74,7 +74,7 @@ long grib_get_binary_scale_fact(double max, double min, long bpval, int* error)
     }
 
     /* Rounding can allow one more doubling: it must not overflow zs either (see above) */
-    while ((unsigned long)(range * zs + 0.5) <= maxint) {
+    while (eccodes::round_to_unsigned<unsigned long>(range * zs) <= maxint) {
         if (zs > DBL_MAX / 2) {
             *error = GRIB_UNDERFLOW;
             return -last;
@@ -83,7 +83,7 @@ long grib_get_binary_scale_fact(double max, double min, long bpval, int* error)
         zs *= 2;
     }
 
-    while ((unsigned long)(range * zs + 0.5) > maxint) {
+    while (eccodes::round_to_unsigned<unsigned long>(range * zs) > maxint) {
         scale++;
         zs /= 2;
     }

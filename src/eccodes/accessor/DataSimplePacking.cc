@@ -225,7 +225,6 @@ int DataSimplePacking::unpack_double_element(size_t idx, double* val)
                 return GRIB_DECODING_ERROR;
             }
         }
-        err = 0;
     }
     /* The coded value must be inside the data section and the message */
     if ((err = check_data_bits((size_t)offsetBeforeData * 8 + idx * bits_per_value, bits_per_value)) != GRIB_SUCCESS)

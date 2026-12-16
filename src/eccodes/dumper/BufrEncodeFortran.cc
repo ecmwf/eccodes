@@ -10,6 +10,7 @@
 
 #include "BufrEncodeFortran.h"
 #include "grib_dumper_factory.h"
+#include <algorithm>
 #include <cctype>
 
 eccodes::dumper::BufrEncodeFortran _grib_dumper_bufr_encode_fortran;
@@ -85,7 +86,7 @@ static void print_string_literal(FILE* out, const char* str, char quote)
             fprintf(out, "%c//achar(%d)//%c", quote, ch, quote);
             continue;
         }
-        if (ch == quote)
+        if (*p == quote)
             fputc(quote, out);
         fputc(ch, out);
     }
@@ -130,10 +131,8 @@ static char* break_line(grib_context* c, const char* input)
     q = result;
     while ((next = strstr(p, arrow)) != NULL) {
         next += arrow_len;
-        memcpy(q, p, next - p);
-        q += next - p;
-        memcpy(q, continuation, continuation_len);
-        q += continuation_len;
+        q = std::copy(p, next, q);
+        q = std::copy(continuation, continuation + continuation_len, q);
         p = next;
     }
     strcpy(q, p);

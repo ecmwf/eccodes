@@ -73,7 +73,7 @@ static void print_string_literal(FILE* out, const char* str, char quote)
         const unsigned char ch = *p;
         if (!isprint(ch))
             fprintf(out, "\\x%02x", ch);
-        else if (ch == quote || ch == '\\')
+        else if (*p == quote || *p == '\\')
             fprintf(out, "\\%c", ch);
         else
             fputc(ch, out);
