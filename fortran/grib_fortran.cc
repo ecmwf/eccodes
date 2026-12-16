@@ -2063,13 +2063,21 @@ int grib_f_index_get_string_(int* index_id, char* key, char* val, int* eachsize,
     int err = grib_index_get_string(h, cast_char(buf, key, len), bufval, &lsize);
     *size = lsize;
 
-    if (err) return err;
+    if (err) {
+        /* On error lsize is the size of bufval: the strings copied before the error are allocated, the others are NULL */
+        for (size_t i = 0; i < lsize; i++)
+            grib_context_free(h->context, bufval[i]);
+        grib_context_free(h->context, bufval);
+        return err;
+    }
 
     for (size_t i = 0; i < lsize; i++) {
         int l = strlen(bufval[i]);
         if (*eachsize < l) {
             fprintf(stderr, "eachsize=%d strlen(bufval[i])=%zu\n",
                     *eachsize, strlen(bufval[i]));
+            for (size_t j = 0; j < lsize; j++)
+                grib_context_free(h->context, bufval[j]);
             grib_context_free(h->context, bufval);
             return GRIB_ARRAY_TOO_SMALL;
         }
@@ -2390,61 +2398,26 @@ int grib_f_get_real4_array_(int* gid, char* key, float* val, int* size, int len)
 int grib_f_set_force_real4_array_(int* gid, char* key, float* val, int* size, int len)
 {
     grib_handle* h = get_handle(*gid);
-    int err = GRIB_SUCCESS;
     char buf[1024];
-    size_t lsize = *size;
-    double* val8 = NULL;
-    size_t numElements = lsize;
+    const size_t lsize = *size;
 
     if (!h) return GRIB_INVALID_GRIB;
 
-    if (*size)
-        val8 = (double*)grib_context_malloc(h->context, lsize * (sizeof(double)));
-    else
-        val8 = (double*)grib_context_malloc(h->context, sizeof(double));
-
-    if (!val8) return GRIB_OUT_OF_MEMORY;
-
-    for (lsize = 0; lsize < numElements; lsize++)
-        val8[lsize] = val[lsize];
-
-    err = grib_set_force_double_array(h, cast_char(buf, key, len), val8, lsize);
-    grib_context_free(h->context, val8);
-    return err;
+    /* Gives the message of grib_set_force_double_array with the values converted to double */
+    return grib_set_force_float_array(h, cast_char(buf, key, len), val, lsize);
 }
 
 /*****************************************************************************/
 int grib_f_set_real4_array_(int* gid, char* key, float* val, int* size, int len)
 {
     grib_handle* h = get_handle(*gid);
-    int err = GRIB_SUCCESS;
     char buf[1024];
     const size_t lsize = *size;
 
     if (!h) return GRIB_INVALID_GRIB;
-    const int single_precision_mode = (h->context->single_precision != 0);
 
-    if (single_precision_mode) {
-        err = grib_set_float_array(h, cast_char(buf, key, len), val, lsize);
-    }
-    else {
-        double* val8 = NULL;
-        size_t i = 0;
-        if (*size)
-            val8 = (double*)grib_context_malloc(h->context, lsize * (sizeof(double)));
-        else
-            val8 = (double*)grib_context_malloc(h->context, sizeof(double));
-
-        if (!val8) return GRIB_OUT_OF_MEMORY;
-
-        for (i = 0; i < lsize; i++)
-            val8[i] = val[i];
-
-        err = grib_set_double_array(h, cast_char(buf, key, len), val8, lsize);
-        grib_context_free(h->context, val8);
-    }
-
-    return err;
+    /* Gives the message of grib_set_double_array with the values converted to double */
+    return grib_set_float_array(h, cast_char(buf, key, len), val, lsize);
 }
 
 /*****************************************************************************/
@@ -2649,7 +2622,13 @@ int grib_f_get_string_array_(int* gid, char* key, char* val, int* nvals, int* sl
 
     cval = (char**)grib_context_malloc_clear(h->context, sizeof(char*) * lsize);
     err = grib_get_string_array(h, cast_char(buf, key, len), cval, &lsize);
-    if (err) return err;
+    if (err) {
+        /* The strings decoded before the error are allocated, the others are NULL */
+        for (i = 0; i < (size_t)*nvals; i++)
+            grib_context_free(h->context, cval[i]);
+        grib_context_free(h->context, cval);
+        return err;
+    }
 
     const size_t u_slen = *slen;
 

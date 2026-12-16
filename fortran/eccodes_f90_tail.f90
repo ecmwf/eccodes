@@ -1815,7 +1815,7 @@
     character(len=*), dimension(:), allocatable, intent(inout) :: value
     integer(kind=kindOfInt), optional, intent(out)             :: status
 
-    character                 :: cvalue(size(value)*len(value(0)))
+    character, dimension(:), allocatable               :: cvalue
     integer(kind=kindOfInt)                            :: iret
     integer(kind=kindOfInt)                            :: nb_values
     integer(kind=kindOfInt)                            :: slen
@@ -1827,12 +1827,15 @@
       else
         call grib_check(iret, 'get', key)
       end if
+      return
     end if
 
     nb_values = size(value)
-    slen = len(value(0))
+    slen = len(value)
+    allocate (cvalue(nb_values*slen))
     iret = grib_f_get_string_array(msgid, key, cvalue, nb_values, slen)
     value = transfer(cvalue, value)
+    deallocate (cvalue)
 
     if (iret /= 0) then
       call grib_f_write_on_fail(msgid)
