@@ -894,6 +894,7 @@ endif()
 # Param statistics mappings (src/eccodes/mappings/statistics), generated from the definitions
 ecbuild_add_test( TARGET  eccodes_t_statistics_mappings
                   SOURCES statistics_mappings.cc
+                  INCLUDES ${PROJECT_BINARY_DIR}/src/eccodes/mappings/statistics  # generated table, for the compile-time checks
                   LIBS    eccodes
                   LABELS  "sanity" )
 

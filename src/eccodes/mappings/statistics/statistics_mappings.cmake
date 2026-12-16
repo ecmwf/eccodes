@@ -42,10 +42,11 @@ add_custom_command(
 list( APPEND eccodes_src_files
     mappings/statistics/StatisticsMappings.cc
     mappings/statistics/StatisticsMappings.h
+    mappings/statistics/StatisticsMappingsImpl.h
     ${_statistics_table}
 )
 
-# StatisticsMappings.cc includes the generated table by its bare name.
+# StatisticsMappingsImpl.h includes the generated table by its bare name.
 set_source_files_properties( mappings/statistics/StatisticsMappings.cc PROPERTIES
     INCLUDE_DIRECTORIES ${_statistics_table_dir} )
 

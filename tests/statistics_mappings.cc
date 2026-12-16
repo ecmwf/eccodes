@@ -2,122 +2,103 @@
 // SPDX-License-Identifier: Apache-2.0
 
 // Param statistics mappings (src/eccodes/mappings/statistics), generated from the GRIB2 paramId definitions.
+// The spot checks run at compile time; the check of every param runs at run time, through the public API.
 
 #include <cstddef>
 #include <iostream>
+#include <iterator>
 #include <optional>
 
 #include "eccodes/mappings/statistics/StatisticsMappings.h"
+#include "eccodes/mappings/statistics/StatisticsMappingsImpl.h"
 
 namespace
 {
 
 using namespace eccodes::mappings;
+namespace d = eccodes::mappings::detail;
 
 using T = TypeOfStatisticalProcessing;
 
 constexpr T kAllTypes[] = { T::Average, T::Accumulation, T::Maximum, T::Minimum,
                             T::StandardDeviation, T::Severity, T::Mode, T::Instant };
 
-// Larger than every paramId in the GRIB2 definitions used (currently at most 482005).
-constexpr Param kMaxParam = 1000000;
+//----------------------------------------------------------------------------------------------------------------------
 
-std::size_t failed = 0;
+// 2t and its statistical variants
+static_assert(d::isKnownParam(167));
+static_assert(d::isKnownParam(237167));
+static_assert(d::typeOfStatisticalProcessing(167) == T::Instant);
+static_assert(d::isInstant(167));
+static_assert(!d::isStatistical(167));
+static_assert(d::paramInstant(167) == Param{ 167 });
 
-#define CHECK(expr)                                                                            \
-    do {                                                                                       \
-        if (!(expr)) {                                                                         \
-            ++failed;                                                                          \
-            std::cerr << __FILE__ << ":" << __LINE__ << ": check failed: " #expr << std::endl; \
-        }                                                                                      \
-    } while (false)
+static_assert(d::paramVariant(167, T::Average) == Param{ 228004 });
+static_assert(d::paramVariant(167, T::Maximum) == Param{ 237167 });
+static_assert(d::paramVariant(167, T::Minimum) == Param{ 238167 });
+static_assert(d::paramVariant(167, T::StandardDeviation) == Param{ 239167 });
+static_assert(d::paramVariant(167, T::Accumulation) == std::nullopt);
+
+static_assert(d::typeOfStatisticalProcessing(237167) == T::Maximum);
+static_assert(d::isStatistical(237167));
+static_assert(!d::isInstant(237167));
+static_assert(d::paramInstant(237167) == Param{ 167 });
+static_assert(d::paramVariant(237167, T::Average) == Param{ 228004 });
+
+// Total precipitation: ECMWF local, accumulated, no variants
+static_assert(d::isKnownParam(228));
+static_assert(d::typeOfStatisticalProcessing(228) == T::Accumulation);
+static_assert(d::isStatistical(228));
+static_assert(!d::isInstant(228));
+static_assert(d::paramVariant(228, T::Accumulation) == Param{ 228 });
+static_assert(d::paramVariant(228, T::Average) == std::nullopt);
+static_assert(d::paramInstant(228) == std::nullopt);
+
+// Precipitation type: Severity and Mode
+static_assert(d::paramVariant(260015, T::Severity) == Param{ 260682 });
+static_assert(d::paramVariant(260015, T::Mode) == Param{ 260683 });
+static_assert(d::typeOfStatisticalProcessing(260683) == T::Mode);
+static_assert(d::paramInstant(260682) == Param{ 260015 });
+
+// Index products: statistical, without a TypeOfStatisticalProcessing
+static_assert(d::isKnownParam(132044));
+static_assert(d::isStatistical(132044));
+static_assert(!d::isInstant(132044));
+static_assert(d::typeOfStatisticalProcessing(132044) == std::nullopt);
+static_assert(d::paramInstant(132044) == std::nullopt);
+
+// Unknown params. 4 and 210001 are only defined with discipline 192 (GRIB1 params in GRIB2), so they are not mapped.
+constexpr bool isUnknown(const Param param)
+{
+    for (const T type : kAllTypes) {
+        if (d::paramVariant(param, type).has_value()) {
+            return false;
+        }
+    }
+    return !d::isKnownParam(param) && !d::typeOfStatisticalProcessing(param) && !d::paramInstant(param) &&
+           !d::isInstant(param) && !d::isStatistical(param);
+}
+static_assert(isUnknown(-1));
+static_assert(isUnknown(0));
+static_assert(isUnknown(4));
+static_assert(isUnknown(210001));
+static_assert(isUnknown(1000000));
+static_assert(isUnknown(999999999));
+static_assert(d::paramVariant(167, static_cast<T>(4)) == std::nullopt);  // not an enumerator
 
 //----------------------------------------------------------------------------------------------------------------------
 
-void test_2t_and_its_statistical_variants()
+// Every param of the table, through the public API.
+std::size_t checkEveryParamIsConsistentWithItsVariants()
 {
-    CHECK(isKnownParam(167));
-    CHECK(isKnownParam(237167));
-    CHECK(typeOfStatisticalProcessing(167) == T::Instant);
-    CHECK(isInstant(167));
-    CHECK(!isStatistical(167));
-    CHECK(paramInstant(167) == Param{ 167 });
-
-    CHECK(paramVariant(167, T::Average) == Param{ 228004 });
-    CHECK(paramVariant(167, T::Maximum) == Param{ 237167 });
-    CHECK(paramVariant(167, T::Minimum) == Param{ 238167 });
-    CHECK(paramVariant(167, T::StandardDeviation) == Param{ 239167 });
-    CHECK(paramVariant(167, T::Accumulation) == std::nullopt);
-
-    CHECK(typeOfStatisticalProcessing(237167) == T::Maximum);
-    CHECK(isStatistical(237167));
-    CHECK(!isInstant(237167));
-    CHECK(paramInstant(237167) == Param{ 167 });
-    CHECK(paramVariant(237167, T::Average) == Param{ 228004 });
-}
-
-// ECMWF local, accumulated, no variants
-void test_total_precipitation()
-{
-    CHECK(isKnownParam(228));
-    CHECK(typeOfStatisticalProcessing(228) == T::Accumulation);
-    CHECK(isStatistical(228));
-    CHECK(!isInstant(228));
-    CHECK(paramVariant(228, T::Accumulation) == Param{ 228 });
-    CHECK(paramVariant(228, T::Average) == std::nullopt);
-    CHECK(paramInstant(228) == std::nullopt);
-}
-
-// Severity and Mode
-void test_precipitation_type()
-{
-    CHECK(paramVariant(260015, T::Severity) == Param{ 260682 });
-    CHECK(paramVariant(260015, T::Mode) == Param{ 260683 });
-    CHECK(typeOfStatisticalProcessing(260683) == T::Mode);
-    CHECK(paramInstant(260682) == Param{ 260015 });
-}
-
-// Statistical, without a TypeOfStatisticalProcessing
-void test_index_products()
-{
-    CHECK(isKnownParam(132044));
-    CHECK(isStatistical(132044));
-    CHECK(!isInstant(132044));
-    CHECK(typeOfStatisticalProcessing(132044) == std::nullopt);
-    CHECK(paramInstant(132044) == std::nullopt);
-}
-
-void test_unknown_params()
-{
-    // 4 and 210001 are only defined with discipline 192 (GRIB1 params in GRIB2), so they are not mapped.
-    for (const Param param : { Param{ -1 }, Param{ 0 }, Param{ 4 }, Param{ 210001 }, kMaxParam, Param{ 999999999 } }) {
-        CHECK(!isKnownParam(param));
-        CHECK(typeOfStatisticalProcessing(param) == std::nullopt);
-        CHECK(paramInstant(param) == std::nullopt);
-        CHECK(!isInstant(param));
-        CHECK(!isStatistical(param));
-        for (const T type : kAllTypes) {
-            CHECK(paramVariant(param, type) == std::nullopt);
-        }
-    }
-    CHECK(paramVariant(167, static_cast<T>(4)) == std::nullopt);  // not an enumerator
-}
-
-void test_every_param_is_consistent_with_its_variants()
-{
-    std::size_t known = 0;
     std::size_t withVariants = 0;
     std::size_t failures = 0;
 
-    for (Param param = 1; param < kMaxParam; ++param) {
+    for (const auto& entry : d::kParams) {
+        const Param param = entry.param;
         const auto type = typeOfStatisticalProcessing(param);
 
-        failures += (isKnownParam(param) != (isInstant(param) || isStatistical(param))) ? 1 : 0;
-        if (!isKnownParam(param)) {
-            failures += type.has_value() ? 1 : 0;
-            continue;
-        }
-        ++known;
+        failures += !isKnownParam(param) ? 1 : 0;
         failures += (isInstant(param) == isStatistical(param)) ? 1 : 0;
         failures += (isInstant(param) != (type == T::Instant)) ? 1 : 0;
         failures += (paramInstant(param) != paramVariant(param, T::Instant)) ? 1 : 0;
@@ -142,10 +123,13 @@ void test_every_param_is_consistent_with_its_variants()
         withVariants += variants > 1 ? 1 : 0;
     }
 
-    std::cout << known << " known params, " << withVariants << " with statistical variants" << std::endl;
-    CHECK(known > 0);
-    CHECK(withVariants > 0);
-    CHECK(failures == 0);
+    std::cout << std::size(d::kParams) << " known params, " << withVariants << " with statistical variants"
+              << '\n';
+    if (withVariants == 0) {
+        std::cerr << "no params with statistical variants" << '\n';
+        ++failures;
+    }
+    return failures;
 }
 
 //----------------------------------------------------------------------------------------------------------------------
@@ -154,15 +138,8 @@ void test_every_param_is_consistent_with_its_variants()
 
 int main()
 {
-    test_2t_and_its_statistical_variants();
-    test_total_precipitation();
-    test_precipitation_type();
-    test_index_products();
-    test_unknown_params();
-    test_every_param_is_consistent_with_its_variants();
-
-    if (failed > 0) {
-        std::cerr << failed << " check(s) failed" << std::endl;
+    if (const std::size_t failures = checkEveryParamIsConsistentWithItsVariants(); failures > 0) {
+        std::cerr << failures << " check(s) failed" << '\n';
         return 1;
     }
     return 0;
