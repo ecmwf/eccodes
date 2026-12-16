@@ -72,6 +72,7 @@ list( APPEND test_bins
     grib_set_missing
     grib_set_pv
     grib_set_real4_array
+    grib_single_precision_packing
     key_is_computed)
 
 foreach( tool ${test_bins} )
@@ -95,6 +96,7 @@ if( HAVE_BUILD_TOOLS )
           grib_set_data
           grib_set_data_force
           grib_set_real4_array
+          grib_single_precision_packing
           bufr_ecc-1284
           bufr_ecc-1019
           get_native_type
@@ -125,6 +127,7 @@ if( HAVE_BUILD_TOOLS )
           grib_nearest_single
           grib_nearest_four_single
           grib_precision
+          grib_single_precision_data
           grib_print_data
           grib_set_keys
           grib_set_bitmap
@@ -163,6 +166,7 @@ else()
           grib_set_data
           grib_set_data_force
           grib_set_real4_array
+          grib_single_precision_packing
           codes_set_paths
           codes_f90_misc
           get_native_type
@@ -184,6 +188,7 @@ else()
           grib_nearest_single
           grib_nearest_four_single
           grib_precision
+          grib_single_precision_data
           grib_print_data
           grib_set_missing
           grib_samples
