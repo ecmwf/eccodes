@@ -25,6 +25,7 @@ int CfVarName::unpack_string(char* val, size_t* len)
     char defaultKey[256] = { 0 };
     size_t size = sizeof(defaultKey) / sizeof(*defaultKey);
     char* pDefaultKey = defaultKey;
+    char result[300] = { 0 };
 
     int err = grib_get_string(h, defaultKey_, defaultKey, &size);
     if (err) return err;
@@ -34,15 +35,20 @@ int CfVarName::unpack_string(char* val, size_t* len)
         long paramId = 0;
         err = grib_get_long(h, "paramId", &paramId);
         if (err)
-            snprintf(val, 1024, "%s", "unknown");
+            snprintf(result, sizeof(result), "%s", "unknown");
         else
-            snprintf(val, 1024, "p%ld", paramId);
+            snprintf(result, sizeof(result), "p%ld", paramId);
     }
     else {
-        snprintf(val, 1024, "%s", pDefaultKey);
+        snprintf(result, sizeof(result), "%s", pDefaultKey);
     }
-    size = strlen(val);
-    *len = size + 1;
+    size = strlen(result) + 1;  // with the terminating NUL
+    if (*len < size) {
+        *len = size;
+        return GRIB_BUFFER_TOO_SMALL;
+    }
+    memcpy(val, result, size);
+    *len = size;
     return GRIB_SUCCESS;
 }
 

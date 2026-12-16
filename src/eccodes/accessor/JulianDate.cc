@@ -148,6 +148,7 @@ int JulianDate::unpack_string(char* val, size_t* len)
     long year, month, day, ymd, hms;
     const char* sep = sep_;
     grib_handle* h = get_enclosing_handle();
+    char result[256] = { 0 };
 
     if (*len < 15)
         return GRIB_BUFFER_TOO_SMALL;
@@ -194,16 +195,22 @@ int JulianDate::unpack_string(char* val, size_t* len)
     }
 
     if (sep[1] != 0 && sep[2] != 0 && sep[3] != 0 && sep[4] != 0) {
-        snprintf(val, 1024, "%04ld%c%02ld%c%02ld%c%02ld%c%02ld%c%02ld",
+        snprintf(result, sizeof(result), "%04ld%c%02ld%c%02ld%c%02ld%c%02ld%c%02ld",
                  year, sep[0], month, sep[1], day, sep[2], hour, sep[3], minute, sep[4], second);
     }
     else if (sep[0] != 0) {
-        snprintf(val, 1024, "%04ld%02ld%02ld%c%02ld%02ld%02ld", year, month, day, sep[0], hour, minute, second);
+        snprintf(result, sizeof(result), "%04ld%02ld%02ld%c%02ld%02ld%02ld", year, month, day, sep[0], hour, minute, second);
     }
     else {
-        snprintf(val, 1024, "%04ld%02ld%02ld%02ld%02ld%02ld", year, month, day, hour, minute, second);
+        snprintf(result, sizeof(result), "%04ld%02ld%02ld%02ld%02ld%02ld", year, month, day, hour, minute, second);
     }
-    *len = strlen(val) + 1;
+    const size_t size = strlen(result) + 1;  // with the terminating NUL
+    if (*len < size) {
+        *len = size;
+        return GRIB_BUFFER_TOO_SMALL;
+    }
+    memcpy(val, result, size);
+    *len = size;
     return ret;
 }
 

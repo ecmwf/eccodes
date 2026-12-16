@@ -54,11 +54,17 @@ void Lookup::dump(eccodes::Dumper* dumper)
     dumper->dump_long(this, buf);
 }
 
-int Lookup::unpack_string(char* v, size_t* /*len*/)
+int Lookup::unpack_string(char* v, size_t* len)
 {
     unsigned char bytes[1024] = { 0 };
 
     size_t llen = llength_;
+    if (llen >= sizeof(bytes))
+        return GRIB_INTERNAL_ERROR;
+    if (*len < llen + 1) {  // with the terminating NUL
+        *len = llen + 1;
+        return GRIB_BUFFER_TOO_SMALL;
+    }
     int err = unpack_bytes(bytes, &llen);
     if (err)
         return err;
