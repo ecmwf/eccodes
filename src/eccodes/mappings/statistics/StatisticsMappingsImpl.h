@@ -3,6 +3,8 @@
 
 // Internal, not installed: the generated tables and constexpr versions of the functions of StatisticsMappings.h,
 // shared by StatisticsMappings.cc and tests/statistics_mappings.cc, which checks them at compile time.
+// Everything has internal linkage (static functions, const tables): each including file has its own copy, and
+// nothing is exported from the library.
 
 #pragma once
 
@@ -34,7 +36,7 @@ constexpr std::uint8_t kNoType = UINT8_MAX;
 
 // Whether code is the code of an enumerator of TypeOfStatisticalProcessing. One case per enumerator and no
 // default, so that the compiler (-Wswitch) warns when an enumerator is added to the enum but not here.
-constexpr bool isEnumerator(long code) noexcept
+static constexpr bool isEnumerator(long code) noexcept
 {
     switch (static_cast<TypeOfStatisticalProcessing>(code)) {
         case TypeOfStatisticalProcessing::Average:
@@ -50,7 +52,7 @@ constexpr bool isEnumerator(long code) noexcept
     return false;
 }
 
-constexpr std::optional<std::size_t> slotOf(TypeOfStatisticalProcessing tosp) noexcept
+static constexpr std::optional<std::size_t> slotOf(TypeOfStatisticalProcessing tosp) noexcept
 {
     for (std::size_t slot = 0; slot < std::size(kSlotCodes); ++slot) {
         if (kSlotCodes[slot] == static_cast<long>(tosp)) {
@@ -60,7 +62,7 @@ constexpr std::optional<std::size_t> slotOf(TypeOfStatisticalProcessing tosp) no
     return std::nullopt;
 }
 
-constexpr TypeOfStatisticalProcessing typeOfSlot(std::size_t slot) noexcept
+static constexpr TypeOfStatisticalProcessing typeOfSlot(std::size_t slot) noexcept
 {
     return static_cast<TypeOfStatisticalProcessing>(kSlotCodes[slot]);
 }
@@ -69,7 +71,7 @@ static_assert(slotOf(TypeOfStatisticalProcessing::Instant).has_value(), "no slot
 constexpr std::size_t kInstantSlot = *slotOf(TypeOfStatisticalProcessing::Instant);
 
 // Workaround for C++17: std::lower_bound is constexpr only from C++20, use it then.
-constexpr const ParamEntry* find(Param param) noexcept
+static constexpr const ParamEntry* find(Param param) noexcept
 {
     std::size_t first = 0;
     std::size_t last = std::size(kParams);
@@ -85,12 +87,12 @@ constexpr const ParamEntry* find(Param param) noexcept
     return first < std::size(kParams) && kParams[first].param == param ? &kParams[first] : nullptr;
 }
 
-constexpr bool isKnownParam(Param param) noexcept
+static constexpr bool isKnownParam(Param param) noexcept
 {
     return find(param) != nullptr;
 }
 
-constexpr std::optional<TypeOfStatisticalProcessing> typeOfStatisticalProcessing(Param param) noexcept
+static constexpr std::optional<TypeOfStatisticalProcessing> typeOfStatisticalProcessing(Param param) noexcept
 {
     if (const auto* const entry = find(param); entry != nullptr && entry->slot != kNoType) {
         return typeOfSlot(entry->slot);
@@ -98,7 +100,7 @@ constexpr std::optional<TypeOfStatisticalProcessing> typeOfStatisticalProcessing
     return std::nullopt;
 }
 
-constexpr std::optional<Param> paramVariant(Param param, TypeOfStatisticalProcessing variant) noexcept
+static constexpr std::optional<Param> paramVariant(Param param, TypeOfStatisticalProcessing variant) noexcept
 {
     const auto slot = slotOf(variant);
     const auto* const entry = find(param);
@@ -115,18 +117,18 @@ constexpr std::optional<Param> paramVariant(Param param, TypeOfStatisticalProces
     return std::nullopt;
 }
 
-constexpr std::optional<Param> paramInstant(Param param) noexcept
+static constexpr std::optional<Param> paramInstant(Param param) noexcept
 {
     return detail::paramVariant(param, TypeOfStatisticalProcessing::Instant);
 }
 
-constexpr bool isInstant(Param param) noexcept
+static constexpr bool isInstant(Param param) noexcept
 {
     const auto* const entry = find(param);
     return entry != nullptr && entry->slot == kInstantSlot;
 }
 
-constexpr bool isStatistical(Param param) noexcept
+static constexpr bool isStatistical(Param param) noexcept
 {
     const auto* const entry = find(param);
     return entry != nullptr && entry->slot != kInstantSlot;

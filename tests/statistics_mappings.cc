@@ -124,9 +124,9 @@ std::size_t checkEveryParamIsConsistentWithItsVariants()
     }
 
     std::cout << std::size(d::kParams) << " known params, " << withVariants << " with statistical variants"
-              << std::endl;
+              << '\n';
     if (withVariants == 0) {
-        std::cerr << "no params with statistical variants" << std::endl;
+        std::cerr << "no params with statistical variants" << '\n';
         ++failures;
     }
     return failures;
@@ -139,7 +139,7 @@ std::size_t checkEveryParamIsConsistentWithItsVariants()
 int main()
 {
     if (const std::size_t failures = checkEveryParamIsConsistentWithItsVariants(); failures > 0) {
-        std::cerr << failures << " check(s) failed" << std::endl;
+        std::cerr << failures << " check(s) failed" << '\n';
         return 1;
     }
     return 0;
