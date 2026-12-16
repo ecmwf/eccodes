@@ -133,11 +133,16 @@ expect_error "expected a replication factor" ${tools_dir}/bufr_dump -p $tempIn
 
 # ANT-2026-C172N3SG: grib_to_netcdf with a format string in expver
 # ----------------------------------------------------------------
-printf 'GRIB\000\000k\001\000\0004\200b\177\377\200\201d\001\364\006\003\020\014\000\001\000\000\000\000\000\000\025\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000' > $tempIn
-printf '\001\001\002\004\001\0458\044n\000\000\000\000\000 \000\377\000\001h\000\265\001_\220\000\000\000\200\201_\220\005zX\003\350\003\350\000\000\000\000\000\000\000\013\000' >> $tempIn
-printf '\200\002D\271}n\0007777' >> $tempIn
-expect_no_crash ${tools_dir}/grib_to_netcdf -o $tempOut $tempIn
-grep -q "Done" $tempText
+# grib_to_netcdf is only built with NetCDF support (ENABLE_NETCDF)
+if [ ! -x "${tools_dir}/grib_to_netcdf" ]; then
+    echo "$0: grib_to_netcdf is not built (NetCDF support is disabled). Skipping this check"
+else
+    printf 'GRIB\000\000k\001\000\0004\200b\177\377\200\201d\001\364\006\003\020\014\000\001\000\000\000\000\000\000\025\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000' > $tempIn
+    printf '\001\001\002\004\001\0458\044n\000\000\000\000\000 \000\377\000\001h\000\265\001_\220\000\000\000\200\201_\220\005zX\003\350\003\350\000\000\000\000\000\000\000\013\000' >> $tempIn
+    printf '\200\002D\271}n\0007777' >> $tempIn
+    expect_no_crash ${tools_dir}/grib_to_netcdf -o $tempOut $tempIn
+    grep -q "Done" $tempText
+fi
 
 # ANT-2026-C9THEU2N: division by zero in a GRIB2 template expression
 # ------------------------------------------------------------------

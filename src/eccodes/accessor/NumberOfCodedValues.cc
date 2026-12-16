@@ -50,7 +50,8 @@ int NumberOfCodedValues::unpack_long(long* val, size_t* /*len*/)
         grib_context_log(context_, GRIB_LOG_DEBUG,
                          "NumberOfCodedValues: offsetAfterData=%ld offsetBeforeData=%ld unusedBits=%ld bpv=%ld",
                          offsetAfterData, offsetBeforeData, unusedBits, bpv);
-        DEBUG_ASSERT(offsetAfterData > offsetBeforeData);
+        /* The data section can be empty (ECC-941) or too short in a corrupt message:
+           a negative count is reported as an error by the data accessor */
         *val = ((offsetAfterData - offsetBeforeData) * 8 - unusedBits) / bpv;
     }
     else {

@@ -77,10 +77,24 @@ int DataSimplePacking::value_count(long* number_of_values)
 {
     *number_of_values = 0;
 
-    int err = grib_get_long_internal(get_enclosing_handle(), number_of_values_, number_of_values);
+    grib_handle* gh = get_enclosing_handle();
+    int err = grib_get_long_internal(gh, number_of_values_, number_of_values);
     if (err == GRIB_SUCCESS && *number_of_values < 0) {
-        grib_context_log(context_, GRIB_LOG_ERROR, "%s: Invalid number of values: %s=%ld",
-                         accessor_type().c_str(), number_of_values_, *number_of_values);
+        /* The count can be derived from the size of the data section: tell the user about it */
+        long offsetBeforeData = 0, offsetAfterData = 0;
+        if (grib_get_long(gh, "offsetBeforeData", &offsetBeforeData) == GRIB_SUCCESS &&
+            grib_get_long(gh, "offsetAfterData", &offsetAfterData) == GRIB_SUCCESS) {
+            grib_context_log(context_, GRIB_LOG_ERROR,
+                             "%s: Invalid number of values: %s=%ld. The data section is %ld bytes long "
+                             "(offsetBeforeData=%ld, offsetAfterData=%ld), which is too short for this packing. "
+                             "The message may be corrupt or truncated",
+                             accessor_type().c_str(), number_of_values_, *number_of_values,
+                             offsetAfterData - offsetBeforeData, offsetBeforeData, offsetAfterData);
+        }
+        else {
+            grib_context_log(context_, GRIB_LOG_ERROR, "%s: Invalid number of values: %s=%ld",
+                             accessor_type().c_str(), number_of_values_, *number_of_values);
+        }
         *number_of_values = 0;
         err = GRIB_DECODING_ERROR;
     }
