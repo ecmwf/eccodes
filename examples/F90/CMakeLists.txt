@@ -70,6 +70,7 @@ list( APPEND test_bins
     grib_set_keys
     grib_set_missing
     grib_set_pv
+    grib_set_real4_array
     key_is_computed)
 
 foreach( tool ${test_bins} )
@@ -92,6 +93,7 @@ if( HAVE_BUILD_TOOLS )
           grib_set_pv
           grib_set_data
           grib_set_data_force
+          grib_set_real4_array
           bufr_ecc-1284
           bufr_ecc-1019
           get_native_type
