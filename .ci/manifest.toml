@@ -494,3 +494,7 @@ ref = "develop"
 [[trigger-downstream]]
 repo = "ecmwf/eccodes-python"
 ref = "develop"
+
+[[trigger-downstream]]
+repo = "ecmwf/multio"
+ref = "develop"
