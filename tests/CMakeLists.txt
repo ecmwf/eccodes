@@ -138,6 +138,7 @@ if( HAVE_BUILD_TOOLS )
     # These tests do not require any data downloads
     # and are generally quick
     list(APPEND tests_basic
+        grib_double_array_as_long
         codes_info
         codes_deprecated
         codes_get_string_small_buffer
