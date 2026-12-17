@@ -45,6 +45,7 @@ repos:
       - id: mixed-line-ending
 
   - repo: https://github.com/ecmwf/ci-infrastructure
-    rev: dac4b18ffe60c317fbab05246e851b6971f7eabf
+    rev: 37a5800784f7aead92d424c655003b67ab550d3d
     hooks:
       - id: check-ci-approval
+      - id: check-ci-result
