@@ -1,5 +1,4 @@
 ---
 exempt:
-  - workflow: contributor-declaration.yml
   - workflow: label-public-pr.yml
   - workflow: notify_new_pr.yml
