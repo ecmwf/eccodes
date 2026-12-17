@@ -11,6 +11,7 @@
       "cacheVariables": {
         "ENABLE_EXTRA_TESTS": "ON",
         "ENABLE_ECCODES_THREADS": "ON",
+        "ENABLE_MEMFS": "ON",
         "ENABLE_JPG": "ON",
         "ENABLE_JPG_LIBOPENJPEG": "ON",
         "CMAKE_REQUIRE_FIND_PACKAGE_OpenJPEG": "ON"
@@ -50,7 +51,10 @@
     },
     {
       "name": "cppcheck",
-      "inherits": "clang-tidy"
+      "inherits": "clang-tidy",
+      "cacheVariables": {
+        "ENABLE_MEMFS": "OFF"
+      }
     },
     {
       "name": "valgrind",
