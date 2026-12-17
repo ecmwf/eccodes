@@ -57,6 +57,7 @@ int main(int argc, char* argv[])
                 size_t vlen = MAX_VAL_LEN;
                 GRIB_CHECK(grib_get_string(h, name, value, &vlen), name);
                 ECCODES_ASSERT(strlen(value) > 0);
+                vlen = MAX_VAL_LEN;  // the size of the buffer, not the length of the previous value
                 int e = grib_keys_iterator_get_string(kiter, value, &vlen);
                 ECCODES_ASSERT(!e);
                 ECCODES_ASSERT(STR_EQUAL(name, value));

@@ -86,11 +86,11 @@ int Md5::unpack_string(char* v, size_t* len)
     long i = 0;
     struct grib_md5_state md5c;
 
-    if (*len < 32) {
+    if (*len < 33) {  // 32 hexadecimal digits and the terminating NUL
         grib_context_log(context_, GRIB_LOG_ERROR,
                          "%s: Buffer too small for %s. It is %d bytes long (len=%zu)",
-                         accessor_type().c_str(), name_, 32, *len);
-        *len = 32;
+                         accessor_type().c_str(), name_, 33, *len);
+        *len = 33;
         return GRIB_BUFFER_TOO_SMALL;
     }
 
