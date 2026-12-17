@@ -192,28 +192,32 @@ int Gen::unpack_long(long* v, size_t* len)
     int type = GRIB_TYPE_UNDEFINED;
     int err = 0;
 
-    // This fallback converts exactly one value
     if (*len < 1)
         return GRIB_ARRAY_TOO_SMALL;
 
+    // The longs of an accessor with an unpack_double only are its converted doubles: all of
+    // them, as in unpack_float (an array key needs room for all its values)
     if (is_overridden_[UNPACK_DOUBLE] == 1) {
-        double val = 0.0;
-        size_t l = 1;
-        err = unpack_double(&val, &l);
+        std::vector<double> d(*len);
+        size_t dlen = *len;
+        err = unpack_double(d.data(), &dlen);
         if (is_overridden_[UNPACK_DOUBLE] == 1) {
-            if (err)
+            if (err) {
+                if (err == GRIB_ARRAY_TOO_SMALL)
+                    *len = dlen;
                 return err;
-            if (val == GRIB_MISSING_DOUBLE)
-                *v = GRIB_MISSING_LONG;
-            else
-                *v = (long)val;
-            *len = 1;
+            }
+            const size_t n = std::min(dlen, d.size());
+            for (size_t i = 0; i < n; ++i)
+                v[i] = (d[i] == GRIB_MISSING_DOUBLE) ? GRIB_MISSING_LONG : (long)d[i];
+            *len = n;
             grib_context_log(
                 context_, GRIB_LOG_DEBUG, "Casting double %s to long", name_);
             return GRIB_SUCCESS;
         }
     }
 
+    // A string is one value
     if (is_overridden_[UNPACK_STRING] == 1) {
         char val[GRIB_STRING_LENGTH];
         size_t l = sizeof(val);
