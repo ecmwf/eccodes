@@ -198,16 +198,24 @@ int Gen::unpack_long(long* v, size_t* len)
     // The longs of an accessor with an unpack_double only are its converted doubles: all of
     // them, as in unpack_float (an array key needs room for all its values)
     if (is_overridden_[UNPACK_DOUBLE] == 1) {
-        std::vector<double> d(*len);
-        size_t dlen = *len;
-        err = unpack_double(d.data(), &dlen);
+        // One value, the usual case, needs no allocation
+        double one = 0.0;
+        std::vector<double> many;
+        double* d = &one;
+        const size_t capacity = *len;
+        if (capacity > 1) {
+            many.resize(capacity);
+            d = many.data();
+        }
+        size_t dlen = capacity;
+        err = unpack_double(d, &dlen);
         if (is_overridden_[UNPACK_DOUBLE] == 1) {
             if (err) {
                 if (err == GRIB_ARRAY_TOO_SMALL)
                     *len = dlen;
                 return err;
             }
-            const size_t n = std::min(dlen, d.size());
+            const size_t n = std::min(dlen, capacity);
             for (size_t i = 0; i < n; ++i)
                 v[i] = (d[i] == GRIB_MISSING_DOUBLE) ? GRIB_MISSING_LONG : (long)d[i];
             *len = n;
