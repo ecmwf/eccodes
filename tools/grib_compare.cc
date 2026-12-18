@@ -51,6 +51,7 @@ const char* tool_usage = "[options] grib_file1 grib_file2";
 
 typedef double (*compare_double_proc)(const double*, const double*, double);
 static int compare_handles(grib_handle* h1, grib_handle* h2, grib_runtime_options* options);
+static void save_error(grib_context* c, const char* key);
 
 typedef struct grib_error grib_error;
 struct grib_error
@@ -96,7 +97,14 @@ static int global_counter = 0;
 static int theStart = -1;
 static int theEnd = -1;
 
+/* -r mode: next file1 message awaiting its md5Headers partner */
+static grib_handle* pending1 = NULL;
+/* A file1 message failed to load. The fieldset cursor cannot advance past
+ * it, so file1 is treated as exhausted from here on */
+static int file1_broken = 0;
+
 #define MINIMUM(x, y) ((x) < (y) ? (x) : (y))
+#define MD5_HEX_LEN   33 /* 32 hex digits + terminator */
 
 GRIB_INLINE static int grib_inline_strcmp(const char* a, const char* b)
 {
@@ -231,6 +239,10 @@ int grib_tool_init(grib_runtime_options* options)
 {
     int ret = 0;
     int nfiles = 1;
+    /* -r sorts both files on this key. seek_partner() only ever compares
+     * messages with equal md5Headers, which covers sections 0-4 only:
+     * messages sharing those sections but differing in data or packing
+     * are tie-broken by sort order, not by content */
     const char orderby[] = "md5Headers";
     grib_context* context = grib_context_get_default();
 
@@ -447,6 +459,102 @@ static void print_index_key_values(grib_index* index, int counter)
     printf("\n");
 }
 
+/* Print message identity, bypassing the print-once gate in printInfo */
+static void print_unmatched(grib_handle* h)
+{
+    int saved = lastPrint;
+    lastPrint = 0;
+    printInfo(h);
+    lastPrint = saved;
+}
+
+/* Fetch the next file1 message into the lookahead buffer */
+static void fill_pending(grib_runtime_options* options)
+{
+    int err = 0;
+    if (pending1 || file1_broken)
+        return;
+
+    pending1 = grib_fieldset_next_handle(options->idx, &err);
+    if (!pending1 && err != GRIB_SUCCESS) {
+        file1_broken = 1;
+        grib_context_log(options->context, GRIB_LOG_ERROR,
+                         "cannot load message from %s: %s",
+                         options->infile_extra->name, grib_get_error_message(err));
+    }
+}
+
+/* Does the -w selection keep this message? grib_skip_check() evaluates
+ * the constraints for the given handle and reports via options->skip.
+ * skip/skip_all are restored: the driver owns those flags */
+static int selected(grib_runtime_options* options, grib_handle* h)
+{
+    int saved_skip = options->skip;
+    int saved_skip_all = options->skip_all;
+    int result = 0;
+
+    grib_skip_check(options, h);
+    result = !options->skip;
+    options->skip = saved_skip;
+    options->skip_all = saved_skip_all;
+
+    return result;
+}
+
+/* Discard a file1 message that has no counterpart in file2. Messages
+ * excluded by the -w selection are dropped silently: their skipped
+ * counterparts in file2 are not reported either */
+static void drop_pending(grib_runtime_options* options)
+{
+    grib_handle* h = pending1;
+
+    pending1 = NULL;
+    if (!h)
+        return;
+
+    if (selected(options, h)) {
+        print_unmatched(h);
+        printf("====== NOT FOUND in %s\n", options->infile->name);
+        morein1++;
+        save_error(h->context, "unmatchedFields");
+    }
+    grib_handle_delete(h);
+}
+
+/* Sorted merge step for -r: file1 messages sorting before handle2 have no
+ * partner in file2 and are dropped (reported unless -w excluded them).
+ * Returns the message matching handle2 by md5Headers, or NULL. Messages
+ * with a different md5Headers are never returned, so unrelated fields
+ * are never compared */
+static grib_handle* seek_partner(grib_runtime_options* options, grib_handle* handle2)
+{
+    char md5_1[MD5_HEX_LEN] = { 0 }, md5_2[MD5_HEX_LEN] = { 0 };
+    size_t len = MD5_HEX_LEN;
+    int cmp = 0;
+
+    if (!pending1)
+        return NULL;
+
+    grib_get_string(handle2, "md5Headers", md5_2, &len);
+
+    while (pending1) {
+        len = MD5_HEX_LEN;
+        grib_get_string(pending1, "md5Headers", md5_1, &len);
+        cmp = strcmp(md5_1, md5_2);
+        if (cmp == 0) {
+            grib_handle* match = pending1;
+            pending1 = NULL;
+            return match;
+        }
+        if (cmp > 0)
+            break; /* handle2 has no partner (yet) */
+
+        drop_pending(options);
+        fill_pending(options);
+    }
+    return NULL;
+}
+
 /* Note: the grib_handle 'handle2' here is from the 2nd file */
 int grib_tool_new_handle_action(grib_runtime_options* options, grib_handle* handle2)
 {
@@ -499,16 +607,27 @@ int grib_tool_new_handle_action(grib_runtime_options* options, grib_handle* hand
 
         return 0;
     }
-    else if (options->random)
-        handle1 = grib_fieldset_next_handle(options->idx, &err);
-    else
+    else if (options->random) {
+        /* -r: match by md5Headers. Messages without a fitting counterpart
+         * are reported as errors, never compared against another field */
+        fill_pending(options);
+        handle1 = seek_partner(options, handle2);
+        if (!handle1) {
+            morein2++;
+            print_unmatched(handle2);
+            printf("====== NOT FOUND in %s\n", options->infile_extra->name);
+            save_error(handle2->context, "unmatchedFields");
+            return 0;
+        }
+    }
+    else {
         handle1 = grib_handle_new_from_file(handle2->context, options->infile_extra->file, &err);
-
-    if (!handle1 || err != GRIB_SUCCESS) {
-        morein2++;
-        if (handle1)
-            grib_handle_delete(handle1);
-        return 0;
+        if (!handle1 || err != GRIB_SUCCESS) {
+            morein2++;
+            if (handle1)
+                grib_handle_delete(handle1);
+            return 0;
+        }
     }
 
     if (compare_handles(handle1, handle2, options)) {
@@ -543,13 +662,22 @@ int grib_tool_new_handle_action(grib_runtime_options* options, grib_handle* hand
 int grib_tool_skip_handle(grib_runtime_options* options, grib_handle* h)
 {
     int err = 0;
-    if (!options->through_index && !options->random) {
+    if (options->random) {
+        /* -r: drop file1's matching message so the pairing stays aligned */
+        fill_pending(options);
+        handle1 = seek_partner(options, h);
+        if (handle1)
+            grib_handle_delete(handle1);
+        handle1 = NULL;
+    }
+    else if (!options->through_index) {
         handle1 = grib_handle_new_from_file(h->context, options->infile_extra->file, &err);
 
         if (!handle1 || err != GRIB_SUCCESS)
             morein2++;
 
         grib_handle_delete(handle1);
+        handle1 = NULL;
     }
 
     grib_handle_delete(h);
@@ -566,9 +694,23 @@ int grib_tool_finalise_action(grib_runtime_options* options)
 
     /*if (grib_options_on("w:")) return 0;*/
 
-    while ((handle1 = grib_handle_new_from_file(c, options->infile_extra->file, &err))) {
-        morein1++;
-        grib_handle_delete(handle1);
+    if (options->random) {
+        /* -r: drop file1 messages file2 did not have (-w excluded ones
+         * silently, the rest as errors). infile_extra->file is not opened
+         * in this mode.
+         * Fill first: the last match cleared pending1, so a file2 that is
+         * an exact sorted prefix of file1 must still be detected here */
+        fill_pending(options);
+        while (pending1) {
+            drop_pending(options);
+            fill_pending(options);
+        }
+    }
+    else {
+        while ((handle1 = grib_handle_new_from_file(c, options->infile_extra->file, &err))) {
+            morein1++;
+            grib_handle_delete(handle1);
+        }
     }
 
     error += morein1 + morein2;
