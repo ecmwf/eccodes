@@ -10,6 +10,7 @@
  */
 
 #include "Gen.h"
+#include <algorithm>
 #include <stdexcept>
 #include <vector>
 
@@ -191,28 +192,40 @@ int Gen::unpack_long(long* v, size_t* len)
     int type = GRIB_TYPE_UNDEFINED;
     int err = 0;
 
-    // This fallback converts exactly one value
     if (*len < 1)
         return GRIB_ARRAY_TOO_SMALL;
 
+    // The longs of an accessor with an unpack_double only are its converted doubles: all of
+    // them, as in unpack_float (an array key needs room for all its values)
     if (is_overridden_[UNPACK_DOUBLE] == 1) {
-        double val = 0.0;
-        size_t l = 1;
-        err = unpack_double(&val, &l);
+        // One value, the usual case, needs no allocation
+        double one = 0.0;
+        std::vector<double> many;
+        double* d = &one;
+        const size_t capacity = *len;
+        if (capacity > 1) {
+            many.resize(capacity);
+            d = many.data();
+        }
+        size_t dlen = capacity;
+        err = unpack_double(d, &dlen);
         if (is_overridden_[UNPACK_DOUBLE] == 1) {
-            if (err)
+            if (err) {
+                if (err == GRIB_ARRAY_TOO_SMALL)
+                    *len = dlen;
                 return err;
-            if (val == GRIB_MISSING_DOUBLE)
-                *v = GRIB_MISSING_LONG;
-            else
-                *v = (long)val;
-            *len = 1;
+            }
+            const size_t n = std::min(dlen, capacity);
+            for (size_t i = 0; i < n; ++i)
+                v[i] = (d[i] == GRIB_MISSING_DOUBLE) ? GRIB_MISSING_LONG : (long)d[i];
+            *len = n;
             grib_context_log(
                 context_, GRIB_LOG_DEBUG, "Casting double %s to long", name_);
             return GRIB_SUCCESS;
         }
     }
 
+    // A string is one value
     if (is_overridden_[UNPACK_STRING] == 1) {
         char val[GRIB_STRING_LENGTH];
         size_t l = sizeof(val);
@@ -250,9 +263,41 @@ int Gen::unpack_double(double* v, size_t* len)
     return unpack_helper<double>(this, v, len);
 }
 
+// The floats of an accessor without its own unpack_float are the converted doubles of its
+// unpack_double (accessors with a faster way override unpack_float)
 int Gen::unpack_float(float* v, size_t* len)
 {
+    if (is_overridden_[UNPACK_DOUBLE]) {
+        std::vector<double> d(*len);
+        size_t dlen = *len;
+        const int err = unpack_double(d.data(), &dlen);
+        if (is_overridden_[UNPACK_DOUBLE]) {
+            // The doubles of the unpack_double of the subclass
+            if (err == GRIB_SUCCESS) {
+                const size_t n = std::min(dlen, d.size());
+                for (size_t i = 0; i < n; ++i)
+                    v[i] = static_cast<float>(d[i]);
+            }
+            *len = dlen;
+            return err;
+        }
+    }
+    // No unpack_double: the cast of one long or string
     return unpack_helper<float>(this, v, len);
+}
+
+int Gen::unpack_float_as_double(float* v, size_t* len)
+{
+    std::vector<double> d(*len);
+    size_t dlen = *len;
+    const int err = unpack_double(d.data(), &dlen);
+    if (err == GRIB_SUCCESS) {
+        const size_t n = std::min(dlen, d.size());
+        for (size_t i = 0; i < n; ++i)
+            v[i] = static_cast<float>(d[i]);
+    }
+    *len = dlen;
+    return err;
 }
 
 int Gen::unpack_string(char* v, size_t* len)
@@ -267,8 +312,15 @@ int Gen::unpack_string(char* v, size_t* len)
         if (is_overridden_[UNPACK_DOUBLE] == 1) {
             if (err)
                 return err;
-            snprintf(v, 64, "%g", val);
-            *len = strlen(v);
+            char repres[64] = { 0 };
+            snprintf(repres, sizeof(repres), "%g", val);
+            const size_t size = strlen(repres) + 1;  // with the terminating NUL
+            if (*len < size) {
+                *len = size;
+                return GRIB_BUFFER_TOO_SMALL;
+            }
+            memcpy(v, repres, size);
+            *len = size - 1;
             grib_context_log(
                 context_, GRIB_LOG_DEBUG, "Casting double %s to string", name_);
             return GRIB_SUCCESS;
@@ -282,8 +334,15 @@ int Gen::unpack_string(char* v, size_t* len)
         if (is_overridden_[UNPACK_LONG] == 1) {
             if (err)
                 return err;
-            snprintf(v, 64, "%ld", val);
-            *len = strlen(v);
+            char repres[64] = { 0 };
+            snprintf(repres, sizeof(repres), "%ld", val);
+            const size_t size = strlen(repres) + 1;  // with the terminating NUL
+            if (*len < size) {
+                *len = size;
+                return GRIB_BUFFER_TOO_SMALL;
+            }
+            memcpy(v, repres, size);
+            *len = size - 1;
             grib_context_log(
                 context_, GRIB_LOG_DEBUG, "Casting long %s to string\n", name_);
             return GRIB_SUCCESS;

@@ -504,58 +504,17 @@ set_source_files_properties(accessor/DataCcsdsPackingNew.cc PROPERTIES
     COMPILE_DEFINITIONS "NDEBUG")
 
 # Simple packing: embed the compiled sources of packages/ecpack_simple (works for static and
-# shared libraries) and optimise the accessors that use its packing loops
+# shared libraries). The accessors that use it (accessor/DataSimplePacking.cc, DataG1SimplePacking.cc,
+# DataG2SimplePacking.cc) also hold the legacy simple packing: they get no options of ecpack_simple
 target_sources(eccodes PRIVATE $<TARGET_OBJECTS:ecpack_simple_objects>)
-set_source_files_properties(accessor/DataSimplePacking.cc accessor/DataG1SimplePacking.cc accessor/DataG2SimplePacking.cc
-    PROPERTIES COMPILE_OPTIONS "${ECPACK_SIMPLE_OPT_FLAGS}")
 
 # Spectral complex packing: embed the compiled sources of packages/ecpack_spectral_complex and optimise
 # the accessor code that uses the library (the legacy code in DataComplexPacking.cc is unchanged)
 target_sources(eccodes PRIVATE $<TARGET_OBJECTS:ecpack_spectral_complex_objects>)
 set_source_files_properties(accessor/DataComplexPackingNew.cc PROPERTIES COMPILE_OPTIONS "${ECPACK_SPECTRAL_COMPLEX_OPT_FLAGS}")
 
-# The legacy CCSDS decoder must decode the same bits as the new one, but it does the scaling
-# arithmetic of the decoder itself. It gets the floating-point options that this compiler needs for
-# correct results (ECPACK_CCSDS_FP_SAFETY_FLAGS, packages/ecpack_ccsds/cmake/ecpack_ccsdsFloatingPoint.cmake: e.g.
-# -fno-fast-math for icx/icpx, whose default floating-point model changes the decoded values), not
-# the optimisation flags of the new implementation
-if( ECPACK_CCSDS_FP_SAFETY_FLAGS )
-    get_source_file_property( ECCODES_LEGACY_CCSDS_OPTIONS accessor/DataCcsdsPackingLegacy.cc COMPILE_OPTIONS )
-    if( ECCODES_LEGACY_CCSDS_OPTIONS STREQUAL "NOTFOUND" )
-        set( ECCODES_LEGACY_CCSDS_OPTIONS "" )
-    endif()
-    set_source_files_properties(accessor/DataCcsdsPackingLegacy.cc PROPERTIES
-        COMPILE_OPTIONS "${ECCODES_LEGACY_CCSDS_OPTIONS};${ECPACK_CCSDS_FP_SAFETY_FLAGS}")
-endif()
-
-# The same for the legacy spectral complex code (accessor/DataComplexPacking.cc), which must decode the
-# same values as ecpack_spectral_complex: the floating-point options that this compiler needs for IEEE
-# arithmetic (ECPACK_SPECTRAL_COMPLEX_FP_SAFETY_FLAGS: e.g. -Kieee for nvc++, whose default pow and
-# division of the laplacian factors are off by a few ulps)
-if( ECPACK_SPECTRAL_COMPLEX_FP_SAFETY_FLAGS )
-    get_source_file_property( ECCODES_LEGACY_SPECTRAL_COMPLEX_OPTIONS accessor/DataComplexPacking.cc COMPILE_OPTIONS )
-    if( ECCODES_LEGACY_SPECTRAL_COMPLEX_OPTIONS STREQUAL "NOTFOUND" )
-        set( ECCODES_LEGACY_SPECTRAL_COMPLEX_OPTIONS "" )
-    endif()
-    set_source_files_properties(accessor/DataComplexPacking.cc PROPERTIES
-        COMPILE_OPTIONS "${ECCODES_LEGACY_SPECTRAL_COMPLEX_OPTIONS};${ECPACK_SPECTRAL_COMPLEX_FP_SAFETY_FLAGS}")
-endif()
-
-# The other legacy packing code (the accessors and the bit, scaling and float functions they use) must
-# round like ecpack_simple: a field packed by one and repacked by the other must decode to the same
-# values (ECC-406: simple packing repacked as second order). It gets the floating-point options that
-# this compiler needs for IEEE arithmetic (ECPACK_SIMPLE_FP_SAFETY_FLAGS: e.g. -fp-model=precise -no-fma
-# for icc, -fno-fast-math for icx/icpx, -Kieee -Mnofma for nvc++; nothing changes for GCC and Clang on
-# x86-64), not the optimisation flags of the new implementations. Sources with options of their own
-# (above) keep them.
-if( ECPACK_SIMPLE_FP_SAFETY_FLAGS )
-    set( ECCODES_LEGACY_PACKING_SOURCES ${eccodes_src_files} )
-    list( FILTER ECCODES_LEGACY_PACKING_SOURCES INCLUDE REGEX
-          "^(accessor/Data[A-Za-z0-9]*|grib_bits|grib_scaling|grib_optimize_decimal_factor|grib_ieeefloat|grib_ibmfloat)\\.cc$" )
-    foreach( _eccodes_src ${ECCODES_LEGACY_PACKING_SOURCES} )
-        get_source_file_property( _eccodes_options ${_eccodes_src} COMPILE_OPTIONS )
-        if( _eccodes_options STREQUAL "NOTFOUND" )
-            set_source_files_properties( ${_eccodes_src} PROPERTIES COMPILE_OPTIONS "${ECPACK_SIMPLE_FP_SAFETY_FLAGS}" )
-        endif()
-    endforeach()
-endif()
+# The legacy packing code (e.g. accessor/DataCcsdsPackingLegacy.cc, accessor/DataComplexPacking.cc,
+# accessor/DataSimplePacking.cc) gets no floating-point options from the ecpack packages: it is compiled
+# with the user's flags. With a compiler whose default floating-point model is not IEEE (e.g. icx/icpx,
+# icc, nvc++) it is the user's responsibility to pass the options for IEEE arithmetic (e.g. in
+# CMAKE_CXX_FLAGS).

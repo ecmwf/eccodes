@@ -68,37 +68,42 @@ int G2ConceptDir::unpack_string(char* v, size_t* len)
         }
     }
 
-    const size_t dsize = string_length() - 1;  // size for destination string "v"
+    char result[256] = { 0 };
     if (preferLocal) {
         // ECC-806: Local concepts precedence order
         if (mode_ == 1) {
-            snprintf(v, dsize, "%s", masterDir);  // conceptsDir1
+            snprintf(result, sizeof(result), "%s", masterDir);  // conceptsDir1
         }
         else {
-            snprintf(v, dsize, "%s", localDir);  // conceptsDir2
+            snprintf(result, sizeof(result), "%s", localDir);  // conceptsDir2
         }
     }
     else {
         if (mode_ == 1) {
-            snprintf(v, dsize, "%s", localDir);  // conceptsDir1
+            snprintf(result, sizeof(result), "%s", localDir);  // conceptsDir1
         }
         else {
-            snprintf(v, dsize, "%s", masterDir);  // conceptsDir2
+            snprintf(result, sizeof(result), "%s", masterDir);  // conceptsDir2
         }
     }
 
     // Override if datasetForLocal exists and is not unknown
     if (datasetForLocalExists && !STR_EQUAL(datasetForLocal, "unknown")) {
         if (mode_ == 1) {
-            snprintf(v, dsize, "%s", masterDir);  // conceptsDir1
+            snprintf(result, sizeof(result), "%s", masterDir);  // conceptsDir1
         }
         else {
-            snprintf(v, dsize, "grib2/localConcepts/%s", datasetForLocal);  // conceptsDir2
+            snprintf(result, sizeof(result), "grib2/localConcepts/%s", datasetForLocal);  // conceptsDir2
         }
     }
 
-    size = strlen(v);
+    size = strlen(result);
     ECCODES_ASSERT(size > 0);
+    if (*len < size + 1) {  // with the terminating NUL
+        *len = size + 1;
+        return GRIB_BUFFER_TOO_SMALL;
+    }
+    memcpy(v, result, size + 1);
     *len = size + 1;
     return err;
 }

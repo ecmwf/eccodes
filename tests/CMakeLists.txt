@@ -43,6 +43,7 @@ list(APPEND test_c_bins
     unit_tests
     bufr_keys_iter
     bufr_keys_iter_header
+    codes_get_string_small_buffer
     grib_keys_iter
     grib_keys_iter_skip
     grib_geo_iter
@@ -137,8 +138,10 @@ if( HAVE_BUILD_TOOLS )
     # These tests do not require any data downloads
     # and are generally quick
     list(APPEND tests_basic
+        grib_double_array_as_long
         codes_info
         codes_deprecated
+        codes_get_string_small_buffer
         unit_tests
         julian
         grib_dump_samples
@@ -500,7 +503,6 @@ if( HAVE_BUILD_TOOLS )
         grib_list
         grib_second_order
         grib_second_order_repack_exact
-        grib_decimal_scale_factor_exact
         grib_multi_from_message
         grib_change_scanning
         grib_statistics
@@ -749,15 +751,28 @@ if( HAVE_BUILD_TOOLS )
                       COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/grib_simple_packing_legacy.sh
                       TEST_DEPENDS eccodes_download_gribs )
 
+    # These three tests expect the legacy packing code to round like IEEE arithmetic. It is compiled with
+    # the user's flags only, so they are enabled only if CMAKE_CXX_FLAGS has the options for it:
+    # -fno-fast-math -ffp-contract=off (GCC, Clang, icx/icpx), -fp-model=precise -no-fma (icc) or
+    # -Kieee -Mnofma (nvc++)
+    set( ECCODES_TESTS_IEEE_FLAGS OFF )
+    if( CMAKE_CXX_FLAGS MATCHES "-fno-fast-math|-fp-model=precise|-Kieee" AND
+        CMAKE_CXX_FLAGS MATCHES "-ffp-contract=off|-no-fma|-Mnofma" )
+        set( ECCODES_TESTS_IEEE_FLAGS ON )
+    endif()
     ecbuild_add_test( TARGET eccodes_t_grib_spectral_complex_legacy
                       TYPE SCRIPT
-                      CONDITION ENABLE_EXTRA_TESTS
+                      CONDITION ENABLE_EXTRA_TESTS AND ECCODES_TESTS_IEEE_FLAGS
                       COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/grib_spectral_complex_legacy.sh
                       TEST_DEPENDS eccodes_download_gribs )
+    ecbuild_add_test( TARGET eccodes_t_grib_decimal_scale_factor_exact
+                      TYPE SCRIPT
+                      CONDITION ENABLE_EXTRA_TESTS AND ECCODES_TESTS_IEEE_FLAGS
+                      COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/grib_decimal_scale_factor_exact.sh )
 
     ecbuild_add_test( TARGET eccodes_t_grib_spectral_complex_optimal
                       TYPE SCRIPT
-                      CONDITION ENABLE_EXTRA_TESTS
+                      CONDITION ENABLE_EXTRA_TESTS AND ECCODES_TESTS_IEEE_FLAGS
                       COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/grib_spectral_complex_optimal.sh
                       TEST_DEPENDS eccodes_download_gribs )
 
@@ -839,6 +854,7 @@ else()
     # No command line tools
     list(APPEND tests_no_tools
         unit_tests
+        codes_get_string_small_buffer
         julian
         bufr_check_descriptors
         grib_sh_imag

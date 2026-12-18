@@ -36,6 +36,10 @@ int UnpackBufrValues::unpack_string_array(char** /*buffer*/, size_t* /*len*/)
 int UnpackBufrValues::unpack_string(char* buffer, size_t* len)
 {
     grib_accessor* data = (grib_accessor*)data_accessor_;
+    if (*len < 2) {  // "0" and the terminating NUL
+        *len = 2;
+        return GRIB_BUFFER_TOO_SMALL;
+    }
     strcpy(buffer, "0");
     *len = 1;
 

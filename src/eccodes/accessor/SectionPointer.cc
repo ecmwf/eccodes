@@ -46,7 +46,7 @@ long SectionPointer::get_native_type()
     return GRIB_TYPE_BYTES;
 }
 
-int SectionPointer::unpack_string(char* v, size_t* /*len*/)
+int SectionPointer::unpack_string(char* v, size_t* len)
 {
     //   unsigned char* p=NULL;
     //   char* s=v;
@@ -61,7 +61,14 @@ int SectionPointer::unpack_string(char* v, size_t* /*len*/)
     //   }
     //   *len=length;
 
-    snprintf(v, 64, "%ld_%ld", byte_offset(), byte_count());
+    char result[64] = { 0 };
+    snprintf(result, sizeof(result), "%ld_%ld", byte_offset(), byte_count());
+    const size_t size = strlen(result) + 1;  // with the terminating NUL
+    if (*len < size) {
+        *len = size;
+        return GRIB_BUFFER_TOO_SMALL;
+    }
+    memcpy(v, result, size);
     return GRIB_SUCCESS;
 }
 
