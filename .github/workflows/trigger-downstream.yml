@@ -634,15 +634,7 @@ jobs:
 
   hermes_server:
     name: hermes-server
-    needs:
-      - ci-approval
-      - context
-      - label-gate
-      - validate
-      - resolve
-      - fdb
-      - mars_client_cpp
-      - metkit
+    needs: [ci-approval, context, label-gate, validate, resolve, mars_client_cpp, metkit]
     runs-on: ubuntu-latest
     steps:
       - id: mint

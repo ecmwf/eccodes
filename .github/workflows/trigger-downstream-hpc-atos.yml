@@ -109,6 +109,8 @@ jobs:
     outputs:
       metkit: ${{ steps.r-metkit.outcome == 'success' && steps.r-metkit.outputs.json || '' }}
       metkit-ref: ${{ steps.r-metkit.outcome == 'success' && steps.r-metkit.outputs.own-sha || '' }}
+      mir: ${{ steps.r-mir.outcome == 'success' && steps.r-mir.outputs.json || '' }}
+      mir-ref: ${{ steps.r-mir.outcome == 'success' && steps.r-mir.outputs.own-sha || '' }}
       fdb: ${{ steps.r-fdb.outcome == 'success' && steps.r-fdb.outputs.json || '' }}
       fdb-ref: ${{ steps.r-fdb.outcome == 'success' && steps.r-fdb.outputs.own-sha || '' }}
       gribjump: ${{ steps.r-gribjump.outcome == 'success' && steps.r-gribjump.outputs.json || '' }}
@@ -121,7 +123,7 @@ jobs:
         with:
           client-id: ${{ vars.CI_READER_APP_CLIENT_ID }}
           private-key: ${{ secrets.CI_READER_APP_PRIVATE_KEY }}
-          repositories: ecbuild,eccodes,eccodes-python,eckit,fdb,findlibs,gribjump,metkit,odc,stack-dependencies
+          repositories: atlas,ecbuild,eccodes,eccodes-python,eckit,fckit,fdb,findlibs,gribjump,metkit,mir,odc,stack-dependencies
           permissions: contents:read actions:read pull-requests:read
       - name: Pin the commits the upstream's CI resolved
         env:
@@ -164,6 +166,44 @@ jobs:
         env:
           R_PINS: ${{ steps.r-metkit.outputs.pins }}
           R_ARTIFACTS: ${{ steps.r-metkit.outputs.artifacts }}
+        run: 'echo "PINS=${R_PINS}" >> "$GITHUB_ENV"
+
+          echo "EXPECTED=${EXPECTED} ${R_ARTIFACTS}" >> "$GITHUB_ENV"'
+      - id: pick-mir
+        if: (needs['label-gate'].outputs.depth == 'all' || needs['label-gate'].outputs.depth >= 1)
+        uses: ecmwf/ci-infrastructure/actions/pick-ref@main
+        with:
+          repo: ecmwf/mir
+          try-branch: ${{ needs.context.outputs.head-branch }}
+          fallback-ref: develop
+          token: ${{ steps.mint.outputs.token }}
+      - if: (needs['label-gate'].outputs.depth == 'all' || needs['label-gate'].outputs.depth >= 1)
+        uses: actions/checkout@v6
+        with:
+          repository: ecmwf/mir
+          ref: ${{ steps.pick-mir.outputs.ref }}
+          token: ${{ steps.mint.outputs.token }}
+          persist-credentials: false
+          path: .downstream/mir
+          sparse-checkout: .ci
+      - name: Resolve mir
+        id: r-mir
+        if: (needs['label-gate'].outputs.depth == 'all' || needs['label-gate'].outputs.depth >= 1)
+        continue-on-error: true
+        uses: ecmwf/ci-infrastructure/actions/resolve-deps@main
+        with:
+          manifest: .downstream/mir/.ci/manifest.toml
+          current-branch: ${{ steps.pick-mir.outputs.ref }}
+          pin: ${{ env.PINS }}
+          expected-artifacts: ${{ env.EXPECTED }}
+          matrix: build-hpc
+          token: ${{ steps.mint.outputs.token }}
+          rebuild-missing: 'true'
+      - name: Carry mir's commits to the next consumer
+        if: steps.r-mir.outcome == 'success'
+        env:
+          R_PINS: ${{ steps.r-mir.outputs.pins }}
+          R_ARTIFACTS: ${{ steps.r-mir.outputs.artifacts }}
         run: 'echo "PINS=${R_PINS}" >> "$GITHUB_ENV"
 
           echo "EXPECTED=${EXPECTED} ${R_ARTIFACTS}" >> "$GITHUB_ENV"'
@@ -248,9 +288,10 @@ jobs:
       - id: plans
         env:
           PLANS_0: ${{ steps.r-metkit.outputs.dispatch-plans || '[]' }}
-          PLANS_1: ${{ steps.r-fdb.outputs.dispatch-plans || '[]' }}
-          PLANS_2: ${{ steps.r-gribjump.outputs.dispatch-plans || '[]' }}
-        run: 'plans=$(printf ''%s\n'' "${PLANS_0}" "${PLANS_1}" "${PLANS_2}" | jq -cs ''add // []'')
+          PLANS_1: ${{ steps.r-mir.outputs.dispatch-plans || '[]' }}
+          PLANS_2: ${{ steps.r-fdb.outputs.dispatch-plans || '[]' }}
+          PLANS_3: ${{ steps.r-gribjump.outputs.dispatch-plans || '[]' }}
+        run: 'plans=$(printf ''%s\n'' "${PLANS_0}" "${PLANS_1}" "${PLANS_2}" "${PLANS_3}" | jq -cs ''add // []'')
 
           echo "dispatch-plans=${plans}" >> "$GITHUB_OUTPUT"'
 
@@ -262,7 +303,7 @@ jobs:
         uses: ecmwf/ci-infrastructure/actions/dispatch-producers@main
         with:
           dispatch-plans: ${{ needs.resolve.outputs.dispatch-plans }}
-          repositories: ecbuild,eccodes,eccodes-python,eckit,fdb,findlibs,gribjump,metkit,odc,stack-dependencies
+          repositories: atlas,ecbuild,eccodes,eccodes-python,eckit,fckit,fdb,findlibs,gribjump,metkit,mir,odc,stack-dependencies
           client-id: ${{ vars.CI_DISPATCHER_APP_CLIENT_ID }}
           app-private-key: ${{ secrets.CI_DISPATCHER_APP_PRIVATE_KEY }}
     if: ${{ needs['label-gate'].outputs.run == 'true' }}
@@ -418,6 +459,25 @@ jobs:
       resolved-ref: ${{ needs.resolve.outputs.metkit-ref }}
     secrets: inherit
 
+  mir:
+    name: mir
+    needs: [ci-approval, context, label-gate, validate, resolve, rebuild-producers]
+    if: ${{ (!cancelled() && !failure() && needs['validate'].result == 'success' && needs['resolve'].result == 'success') && needs['label-gate'].outputs.run == 'true' && (needs['label-gate'].outputs.depth == 'all' || needs['label-gate'].outputs.depth >= 1) && !contains(needs['label-gate'].outputs.quarantined, ',mir,') }}
+    uses: ecmwf/mir/.github/workflows/cross-repo-trigger-hpc-atos.yml@develop
+    permissions:
+      actions: read
+      contents: read
+    with:
+      from-repo: ${{ github.repository }}
+      from-sha: ${{ needs.context.outputs.head-sha }}
+      from-jobs: '["eccodes/build-hpc"]'
+      branch: ${{ needs.context.outputs.head-branch }}
+      fallback-ref: develop
+      pin: ${{ needs.resolve.outputs.pins }}
+      resolved: ${{ needs.resolve.outputs.mir }}
+      resolved-ref: ${{ needs.resolve.outputs.mir-ref }}
+    secrets: inherit
+
   report-result:
     needs:
       - ci-approval
@@ -429,6 +489,7 @@ jobs:
       - mars_hpss
       - mars_server
       - metkit
+      - mir
     if: ${{ (always() && needs.context.outputs.ci-conclusion == 'success') && needs['label-gate'].outputs.run == 'true' }}
     runs-on: ubuntu-latest
     permissions:
@@ -439,7 +500,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           state=success
-          for r in ${{ needs.validate.result }} ${{ needs.fdb.result }} ${{ needs.gribjump.result }} ${{ needs.mars_hpss.result }} ${{ needs.mars_server.result }} ${{ needs.metkit.result }}; do
+          for r in ${{ needs.validate.result }} ${{ needs.fdb.result }} ${{ needs.gribjump.result }} ${{ needs.mars_hpss.result }} ${{ needs.mars_server.result }} ${{ needs.metkit.result }} ${{ needs.mir.result }}; do
             if [ "$r" = failure ] || [ "$r" = cancelled ]; then
               state=failure
             fi
