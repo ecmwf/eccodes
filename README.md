@@ -36,6 +36,22 @@ several formats with a key/value approach.
 Documentation can be found here:
    https://confluence.ecmwf.int/display/ECC/ecCodes+Home
 
+EXPERIMENTAL PACKING LIBRARIES
+------------------------------
+
+The directory [packages](packages) has new, experimental implementations of three packing types.
+They are built with ecCodes, but the existing code stays the default. An environment variable
+selects the new implementation at runtime:
+
+| Packing type | Library | Selected with |
+|---|---|---|
+| CCSDS (`grid_ccsds`) | [ecpack_ccsds](packages/ecpack_ccsds/README.md) | `ECCODES_USE_ECPACK_CCSDS=1` |
+| Simple packing (`grid_simple`) | [ecpack_simple](packages/ecpack_simple/README.md) | `ECCODES_USE_ECPACK_SIMPLE=1` |
+| Spectral complex packing (`spectral_complex`) | [ecpack_spectral_complex](packages/ecpack_spectral_complex/README.md) | `ECCODES_USE_ECPACK_SPECTRAL_COMPLEX=1` |
+
+Without libaec, ecpack_ccsds is the only implementation of CCSDS packing and needs no variable.
+The libraries and their interfaces are likely to change.
+
 INSTALLATION
 ------------
 
