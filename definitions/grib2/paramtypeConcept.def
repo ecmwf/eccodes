@@ -5,7 +5,7 @@
 # some specific wave parameters outside the wave table
 # to be replaced if entries in wave part of 4.2 available
 'wave' = {
-          true = is_one_of(paramId,140101,141101,143101,144101,145101,140102,141102,143102,144102,145102);
+          true = is_one_of(paramId,140101,141101,143101,144101,145101,140102,141102,143102,144102,145102,140219);
           true = is_one_of(MTG2Switch,1,2);
          }
 'satellite' = {
