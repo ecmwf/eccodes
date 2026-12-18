@@ -478,6 +478,35 @@ jobs:
       resolved-ref: ${{ needs.resolve.outputs.mir-ref }}
     secrets: inherit
 
+  pgen:
+    name: pgen
+    needs: [ci-approval, context, label-gate, validate, resolve, fdb, mir]
+    runs-on: ubuntu-latest
+    steps:
+      - id: mint
+        uses: ecmwf/ci-infrastructure/actions/mint-token@main
+        with:
+          client-id: ${{ vars.CI_DISPATCHER_APP_CLIENT_ID }}
+          private-key: ${{ secrets.CI_DISPATCHER_APP_PRIVATE_KEY }}
+          repositories: pgen
+          permissions: actions:write
+      - name: Dispatch pgen (private consumer)
+        uses: ecmwf/ci-infrastructure/actions/dispatch-and-wait@main
+        with:
+          consumer-repo: ecmwf/pgen
+          workflow-file: cross-repo-trigger-hpc-atos.yml
+          ref: develop
+          from-repo: ${{ github.repository }}
+          from-sha: ${{ needs.context.outputs.head-sha }}
+          from-jobs: '["eccodes/build-hpc"]'
+          branch: ${{ needs.context.outputs.head-branch }}
+          fallback-ref: develop
+          pin: ${{ needs.resolve.outputs.pins }}
+          token: ${{ steps.mint.outputs.token }}
+          artifact-names: ''
+          wait-for-run-conclusion: 'true'
+    if: ${{ needs['label-gate'].outputs.run == 'true' && (needs['label-gate'].outputs.depth == 'all' || needs['label-gate'].outputs.depth >= 3) && !contains(needs['label-gate'].outputs.quarantined, ',pgen,') }}
+
   report-result:
     needs:
       - ci-approval
@@ -490,6 +519,7 @@ jobs:
       - mars_server
       - metkit
       - mir
+      - pgen
     if: ${{ (always() && needs.context.outputs.ci-conclusion == 'success') && needs['label-gate'].outputs.run == 'true' }}
     runs-on: ubuntu-latest
     permissions:
@@ -500,7 +530,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           state=success
-          for r in ${{ needs.validate.result }} ${{ needs.fdb.result }} ${{ needs.gribjump.result }} ${{ needs.mars_hpss.result }} ${{ needs.mars_server.result }} ${{ needs.metkit.result }} ${{ needs.mir.result }}; do
+          for r in ${{ needs.validate.result }} ${{ needs.fdb.result }} ${{ needs.gribjump.result }} ${{ needs.mars_hpss.result }} ${{ needs.mars_server.result }} ${{ needs.metkit.result }} ${{ needs.mir.result }} ${{ needs.pgen.result }}; do
             if [ "$r" = failure ] || [ "$r" = cancelled ]; then
               state=failure
             fi
