@@ -17,10 +17,9 @@ void Mtg2SwitchDefault::init(const long len, grib_arguments* arg)
 {
     Long::init(len, arg);
 
-    grib_handle* h = get_enclosing_handle();
 
     if (context_->debug) {
-        const int numActualArgs   = arg->get_count();
+        const int numActualArgs = arg->get_count();
         const int numExpectedArgs = 4;
         if (numActualArgs != numExpectedArgs) {
             grib_context_log(context_, GRIB_LOG_FATAL, "Accessor %s (key %s): %d arguments provided but expected %d",
@@ -28,10 +27,10 @@ void Mtg2SwitchDefault::init(const long len, grib_arguments* arg)
         }
     }
 
-    tablesVersion_           = arg->get_name(h, 0);
-    tablesVersionMTG2Switch_ = arg->get_name(h, 1);
-    marsClass_               = arg->get_name(h, 2);
-    MTG2SwitchViaTablesVersion_ = arg->get_name(h, 3);
+    tablesVersion_ = arg->get_name(0);
+    tablesVersionMTG2Switch_ = arg->get_name(1);
+    marsClass_ = arg->get_name(2);
+    MTG2SwitchViaTablesVersion_ = arg->get_name(3);
 
     length_ = 0;
     flags_ |= GRIB_ACCESSOR_FLAG_READ_ONLY;
@@ -43,12 +42,12 @@ void Mtg2SwitchDefault::init(const long len, grib_arguments* arg)
 //  0 = pre-MTG2 encoding used
 //  1 = post-MTG2 encoding used
 //  2 = post-MTG2 encoding with paramId + chemId used
-int Mtg2SwitchDefault::unpack_long(long* val, size_t* len)
+int Mtg2SwitchDefault::unpack_long(long* val, size_t* /*len*/)
 {
-    grib_handle* h     = get_enclosing_handle();
-    int err            = 0;
+    grib_handle* h = get_enclosing_handle();
+    int err = 0;
     long tablesVersion = 0, tablesVersionMTG2Switch = 0;
-    char marsClass[32] = {0,};
+    char marsClass[32] = { 0 };
 
     err = grib_get_long(h, tablesVersion_, &tablesVersion);
     if (err) return err;

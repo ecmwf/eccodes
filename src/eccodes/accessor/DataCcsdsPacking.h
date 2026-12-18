@@ -20,9 +20,10 @@ class DataCcsdsPacking : public Values
 {
 public:
     DataCcsdsPacking() :
-        Values() { }
-    const AccessorType& accessor_type() const override {{ return accessor_type_; }}
+        Values() {}
+    const AccessorType& accessor_type() const override { return accessor_type_; }
     int pack_double(const double* val, size_t* len) override;
+    int pack_float(const float* val, size_t* len) override;
     int pack_bytes(const unsigned char*, size_t* len) override;
     int unpack_double(double* val, size_t* len) override;
     int unpack_float(float* val, size_t* len) override;
@@ -43,10 +44,24 @@ private:
     const char* ccsds_block_size_ = nullptr;
     const char* ccsds_rsi_ = nullptr;
 
-    template <typename T> int unpack(T* val, size_t* len);
+    template <typename T>
+    int unpack(T* val, size_t* len);
+
+    // The implementations (DataCcsdsPacking.cc selects one):
+    // - DataCcsdsPackingLegacy.cc: packing parameters as in legacy ecCodes, coding with libaec
+    // - DataCcsdsPackingNew.cc: packing parameters with the ecpack_simple library, coding with ecpack_ccsds
+    int pack_double_legacy(const double* val, size_t* len);
+    template <typename T>
+    int pack_new(const T* val, size_t* len);  // floats: not converted (the codes of the converted doubles)
+    template <typename T>
+    int pack(const T* val, size_t* len);
+    template <typename T>
+    int unpack_legacy(T* val, size_t* len);
+    template <typename T>
+    int unpack_new(T* val, size_t* len);
 
 public:
-    static constexpr AccessorType accessor_type_{"data_ccsds_packing"};
+    static constexpr AccessorType accessor_type_{ "data_ccsds_packing" };
 };
 
 }  // namespace eccodes::accessor

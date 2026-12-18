@@ -11,9 +11,6 @@
 #include "grib_iterator_factory.h"
 #include "accessor/Iterator.h"
 #include "ExceptionHandler.h"
-#include "sync/Mutex.h"
-
-static eccodes::sync::Mutex mutex;
 
 struct table_entry
 {
@@ -21,6 +18,7 @@ struct table_entry
     eccodes::geo_iterator::Iterator** iterator;
 };
 
+// clang-format off
 static const struct table_entry table[] = {
     { "gaussian", &grib_iterator_gaussian, },
     { "gaussian_reduced", &grib_iterator_gaussian_reduced, },
@@ -35,11 +33,12 @@ static const struct table_entry table[] = {
     { "space_view", &grib_iterator_space_view, },
     // { "unstructured", &grib_iterator_unstructured, },
 };
+// clang-format on
 
 eccodes::geo_iterator::Iterator* grib_iterator_factory(grib_handle* h, grib_arguments* args, unsigned long flags, int* error)
 {
     size_t i = 0, num_table_entries = 0;
-    const char* type = (char*)args->get_name(h, 0);
+    const char* type = (char*)args->get_name(0);
     *error = GRIB_NOT_IMPLEMENTED;
 
     num_table_entries = sizeof(table) / sizeof(table[0]);
@@ -47,12 +46,10 @@ eccodes::geo_iterator::Iterator* grib_iterator_factory(grib_handle* h, grib_argu
         if (strcmp(type, table[i].type) == 0) {
             eccodes::geo_iterator::Iterator* builder = *(table[i].iterator);
             eccodes::geo_iterator::Iterator* it = builder->create();
-            it->flags_              = flags;
+            it->flags_ = flags;
 
-            {
-                eccodes::sync::LockGuard<eccodes::sync::Mutex> lock(mutex);
-                *error = it->init(h, args);
-            }
+            // No global lock: init() only works on the new iterator and the caller's handle
+            *error = it->init(h, args);
 
             if (*error == GRIB_SUCCESS)
                 return it;
@@ -70,7 +67,7 @@ eccodes::geo_iterator::Iterator* grib_iterator_factory(grib_handle* h, grib_argu
 
 static int grib_get_data_(const grib_handle* h, double* lats, double* lons, double* values)
 {
-    int err             = 0;
+    int err = 0;
     eccodes::geo_iterator::Iterator* iter = NULL;
     double *lat, *lon, *val;
 
@@ -121,7 +118,7 @@ static double* pointer_to_data(unsigned int i, unsigned int j,
 /* Apply the scanning mode flags which may require data array to be transformed
  * to standard west-to-east (+i) south-to-north (+j) mode.
  * The data array passed in should have 'numPoints' elements.
-*/
+ */
 int transform_iterator_data(grib_context* context, double* data,
                             long iScansNegatively, long jScansPositively,
                             long jPointsAreConsecutive, long alternativeRowScanning,
@@ -143,7 +140,7 @@ int transform_iterator_data(grib_context* context, double* data,
         nx > 0 && ny > 0) {
         /* Regular grid +i -j: convert from we:ns to we:sn */
         size_t row_size = ((size_t)nx) * sizeof(double);
-        data2           = (double*)grib_context_malloc(context, row_size);
+        data2 = (double*)grib_context_malloc(context, row_size);
         if (!data2) {
             grib_context_log(context, GRIB_LOG_ERROR, "Geoiterator data: Error allocating %ld bytes", row_size);
             return GRIB_OUT_OF_MEMORY;

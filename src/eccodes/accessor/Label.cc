@@ -34,8 +34,10 @@ long Label::get_native_type()
 int Label::unpack_string(char* val, size_t* len)
 {
     size_t vlen = strlen(name_);
-    if (vlen > *len)
+    if (*len < vlen + 1) {  // with the terminating NUL
+        *len = vlen + 1;
         return GRIB_BUFFER_TOO_SMALL;
+    }
     *len = vlen;
     strcpy(val, name_);
     return GRIB_SUCCESS;

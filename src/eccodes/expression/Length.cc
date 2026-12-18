@@ -10,7 +10,8 @@
 
 #include "Length.h"
 
-namespace eccodes::expression {
+namespace eccodes::expression
+{
 
 const char* Length::get_name() const
 {
@@ -20,8 +21,8 @@ const char* Length::get_name() const
 int Length::evaluate_long(grib_handle* h, long* result) const
 {
     int err = 0;
-    char mybuf[1024] = {0,};
-    size_t size = 1024;
+    char mybuf[GRIB_STRING_LENGTH_MAX] = { 0 };
+    size_t size = GRIB_STRING_LENGTH_MAX;
     if ((err = grib_get_string_internal(h, name_, mybuf, &size)) != GRIB_SUCCESS)
         return err;
 
@@ -31,8 +32,8 @@ int Length::evaluate_long(grib_handle* h, long* result) const
 
 int Length::evaluate_double(grib_handle* h, double* result) const
 {
-    char mybuf[1024] = {0,};
-    size_t size = 1024;
+    char mybuf[GRIB_STRING_LENGTH_MAX] = { 0 };
+    size_t size = GRIB_STRING_LENGTH_MAX;
     int err = 0;
     if ((err = grib_get_string_internal(h, name_, mybuf, &size)) != GRIB_SUCCESS)
         return err;
@@ -43,7 +44,7 @@ int Length::evaluate_double(grib_handle* h, double* result) const
 
 const char* Length::evaluate_string(grib_handle* h, char* buf, size_t* size, int* err) const
 {
-    char mybuf[1024] = {0,};
+    char mybuf[GRIB_STRING_LENGTH_MAX] = { 0 };
     ECCODES_ASSERT(buf);
     if ((*err = grib_get_string_internal(h, name_, mybuf, size)) != GRIB_SUCCESS)
         return NULL;
@@ -52,7 +53,7 @@ const char* Length::evaluate_string(grib_handle* h, char* buf, size_t* size, int
     return buf;
 }
 
-void Length::print(grib_context* c, grib_handle* f, FILE* out) const
+void Length::print(grib_context* /*c*/, grib_handle* f, FILE* out) const
 {
     fprintf(out, "access('%s", name_);
     if (f) {
@@ -87,13 +88,14 @@ Length::Length(grib_context* c, const char* name)
     name_ = grib_context_strdup_persistent(c, name);
 }
 
-int Length::native_type(grib_handle* h) const
+int Length::native_type(grib_handle* /*h*/) const
 {
     return GRIB_TYPE_LONG;
 }
 
-} // namespace eccodes::expression
+}  // namespace eccodes::expression
 
-grib_expression* new_length_expression(grib_context* c, const char* name) {
+grib_expression* new_length_expression(grib_context* c, const char* name)
+{
     return new eccodes::expression::Length(c, name);
 }

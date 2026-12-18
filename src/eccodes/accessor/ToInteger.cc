@@ -18,8 +18,8 @@ void ToInteger::init(const long len, grib_arguments* arg)
     Gen::init(len, arg);
     grib_handle* hand = get_enclosing_handle();
 
-    key_        = arg->get_name(hand, 0);
-    start_      = arg->get_long(hand, 1);
+    key_ = arg->get_name(0);
+    start_ = arg->get_long(hand, 1);
     str_length_ = arg->get_long(hand, 2);
 
     flags_ |= GRIB_ACCESSOR_FLAG_READ_ONLY;
@@ -28,12 +28,8 @@ void ToInteger::init(const long len, grib_arguments* arg)
 
 int ToInteger::value_count(long* count)
 {
-    size_t size = 0;
-
-    int err = grib_get_size(get_enclosing_handle(), key_, &size);
-    *count  = size;
-
-    return err;
+    *count = 1;
+    return 0;
 }
 
 size_t ToInteger::string_length()
@@ -59,8 +55,8 @@ long ToInteger::get_native_type()
 
 int ToInteger::unpack_string(char* val, size_t* len)
 {
-    int err        = 0;
-    char buff[512] = {0,};
+    int err = 0;
+    char buff[512] = { 0 };
     size_t size = sizeof(buff);
     size_t length = string_length();
 
@@ -80,25 +76,32 @@ int ToInteger::unpack_string(char* val, size_t* len)
         length = size;
     }
 
-    memcpy(val, buff + start_, length);
+    // The substring begins at start_, so only size - start_ characters can be copied
+    const size_t start = (size_t)start_;
+    if (start >= size)
+        length = 0;
+    else if (length > size - start)
+        length = size - start;
+
+    memcpy(val, buff + start, length);
 
     val[length] = 0;
-    *len        = length;
+    *len = length;
     return GRIB_SUCCESS;
 }
 
-int ToInteger::pack_string(const char* val, size_t* len)
+int ToInteger::pack_string(const char* /*val*/, size_t* /*len*/)
 {
     return GRIB_NOT_IMPLEMENTED;
 }
 
-int ToInteger::pack_long(const long* v, size_t* len)
+int ToInteger::pack_long(const long* /*v*/, size_t* /*len*/)
 {
     grib_context_log(context_, GRIB_LOG_ERROR, "Should not pack %s as an integer", name_);
     return GRIB_NOT_IMPLEMENTED;
 }
 
-int ToInteger::pack_double(const double* v, size_t* len)
+int ToInteger::pack_double(const double* /*v*/, size_t* /*len*/)
 {
     grib_context_log(context_, GRIB_LOG_ERROR, "Should not pack %s as a double", name_);
     return GRIB_NOT_IMPLEMENTED;
@@ -106,15 +109,21 @@ int ToInteger::pack_double(const double* v, size_t* len)
 
 int ToInteger::unpack_long(long* v, size_t* len)
 {
-    char val[1024] = {0,};
-    size_t l   = sizeof(val);
+    if (*len < 1) {
+        grib_context_log(context_, GRIB_LOG_ERROR, "Wrong size for %s, it contains %d values", name_, 1);
+        *len = 0;
+        return GRIB_ARRAY_TOO_SMALL;
+    }
+    char val[GRIB_STRING_LENGTH] = { 0 };
+    size_t l = sizeof(val);
     char* last = NULL;
-    int err    = unpack_string(val, &l);
+    int err = unpack_string(val, &l);
 
     if (err)
         return err;
 
     *v = strtol(val, &last, 10);
+    *len = 1;
     /* if (*last) {err=GRIB_WRONG_CONVERSION;} */
 
     return GRIB_SUCCESS;
@@ -122,11 +131,17 @@ int ToInteger::unpack_long(long* v, size_t* len)
 
 int ToInteger::unpack_double(double* v, size_t* len)
 {
+    if (*len < 1) {
+        grib_context_log(context_, GRIB_LOG_ERROR, "Wrong size for %s, it contains %d values", name_, 1);
+        *len = 0;
+        return GRIB_ARRAY_TOO_SMALL;
+    }
     size_t l = 1;
     long val = 0;
-    int err  = unpack_long(&val, &l);
+    int err = unpack_long(&val, &l);
 
     *v = (double)val;
+    *len = 1;
     return err;
 }
 

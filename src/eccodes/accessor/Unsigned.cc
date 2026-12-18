@@ -18,13 +18,13 @@ void Unsigned::init(const long len, grib_arguments* arg)
 {
     Long::init(len, arg);
     nbytes_ = len;
-    arg_    = arg;
+    arg_ = arg;
 
     if (flags_ & GRIB_ACCESSOR_FLAG_TRANSIENT) {
         length_ = 0;
         if (!vvalue_)
             vvalue_ = (grib_virtual_value*)grib_context_malloc_clear(context_, sizeof(grib_virtual_value));
-        vvalue_->type   = GRIB_TYPE_LONG;
+        vvalue_->type = GRIB_TYPE_LONG;
         vvalue_->length = len;
     }
     else {
@@ -64,13 +64,13 @@ int value_is_missing(long val)
 
 int Unsigned::pack_long_unsigned_helper(const long* val, size_t* len, int check)
 {
-    int ret   = 0;
-    long off  = 0;
+    int ret = 0;
+    long off = 0;
     long rlen = 0;
 
-    size_t buflen         = 0;
-    unsigned char* buf    = NULL;
-    unsigned long i       = 0;
+    size_t buflen = 0;
+    unsigned char* buf = NULL;
+    unsigned long i = 0;
     unsigned long missing = 0;
 
     int err = value_count(&rlen);
@@ -120,8 +120,8 @@ int Unsigned::pack_long_unsigned_helper(const long* val, size_t* len, int check)
                     unsigned long maxval = NumericLimits<unsigned long>::max(nbits);
                     if (maxval > 0 && v > maxval) { /* See ECC-1002 */
                         grib_context_log(context_, GRIB_LOG_ERROR,
-                            "Key \"%s\": Trying to encode value of %ld but the maximum allowable value is %lu (number of bits=%ld)",
-                             name_, v, maxval, nbits);
+                                         "Key \"%s\": Trying to encode value of %ld but the maximum allowable value is %lu (number of bits=%ld)",
+                                         name_, v, maxval, nbits);
                         long edition = -1;
                         if (grib_get_long_internal(get_enclosing_handle(), "edition", &edition) == GRIB_SUCCESS && edition == 1) {
                             grib_context_log(context_, GRIB_LOG_ERROR, "Hint: Consider using GRIB edition 2");
@@ -138,7 +138,7 @@ int Unsigned::pack_long_unsigned_helper(const long* val, size_t* len, int check)
             len[0] = 1;
         if (*len > 1)
             grib_context_log(context_, GRIB_LOG_WARNING,
-                "grib_accessor_unsigned : Trying to pack %d values in a scalar %s, packing first value", *len, name_);
+                             "grib_accessor_unsigned : Trying to pack %d values in a scalar %s, packing first value", *len, name_);
         len[0] = 1;
         return ret;
     }
@@ -151,7 +151,7 @@ int Unsigned::pack_long_unsigned_helper(const long* val, size_t* len, int check)
     for (i = 0; i < *len; i++)
         grib_encode_unsigned_long(buf, val[i], &off, nbytes_ * 8);
 
-    ret = grib_set_long_internal(get_enclosing_handle(), arg_->get_name(parent_->h, 0), *len);
+    ret = grib_set_long_internal(get_enclosing_handle(), arg_->get_name(0), *len);
 
     if (ret == GRIB_SUCCESS)
         grib_buffer_replace(this, buf, buflen, 1, 1);
@@ -164,13 +164,13 @@ int Unsigned::pack_long_unsigned_helper(const long* val, size_t* len, int check)
 
 int Unsigned::unpack_long(long* val, size_t* len)
 {
-    long rlen             = 0;
-    unsigned long i       = 0;
+    long rlen = 0;
+    unsigned long i = 0;
     unsigned long missing = 0;
-    long count            = 0;
-    int err               = 0;
-    long pos              = offset_ * 8;
-    grib_handle* hand     = get_enclosing_handle();
+    long count = 0;
+    int err = 0;
+    long pos = offset_ * 8;
+    grib_handle* hand = get_enclosing_handle();
 
     err = value_count(&count);
     if (err)
@@ -222,7 +222,15 @@ int Unsigned::value_count(long* len)
         *len = 1;
         return 0;
     }
-    return grib_get_long_internal(get_enclosing_handle(), arg_->get_name(parent_->h, 0), len);
+    int err = grib_get_long_internal(get_enclosing_handle(), arg_->get_name(0), len);
+    if (err == GRIB_SUCCESS && *len < 0) {
+        // The number of elements is read from the message and its key can be signed e.g., Nj in GRIB1
+        grib_context_log(context_, GRIB_LOG_ERROR, "%s: Invalid number of elements %ld (%s)",
+                         name_, *len, arg_->get_name(0));
+        *len = 0;
+        return GRIB_DECODING_ERROR;
+    }
+    return err;
 }
 
 long Unsigned::byte_offset()
@@ -242,8 +250,8 @@ long Unsigned::next_offset()
 
 int Unsigned::is_missing()
 {
-    const unsigned char ff  = 0xff;
-    unsigned long offset    = offset_;
+    const unsigned char ff = 0xff;
+    unsigned long offset = offset_;
     const grib_handle* hand = get_enclosing_handle();
 
     if (length_ == 0) {

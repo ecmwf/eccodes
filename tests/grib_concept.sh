@@ -91,4 +91,13 @@ ${tools_dir}/grib_set -s centre=lfpw,paramId=85001156 $ECCODES_SAMPLES_PATH/GRIB
 grib_check_key_equals $tmp productDefinitionTemplateNumber,stepType '8 accum'
 grib_check_key_equals $tmp paramId,shortName '85001156 PREC_CONVEC'
 
-rm -f $tmp
+# Many centres without local concepts: they must share the entries of the concepts cache
+set -e
+tempFilt="tmp.concept.filt"
+awk 'BEGIN { for (c = 1000; c < 1600; c++) printf "set centre=%d; write;\n", c }' > $tempFilt
+${tools_dir}/grib_filter -o $tmp $tempFilt $ECCODES_SAMPLES_PATH/GRIB2.tmpl
+count=`${tools_dir}/grib_count $tmp`
+[ $count -eq 600 ]
+${tools_dir}/grib_ls -p centre,typeOfLevel,shortName $tmp > /dev/null
+
+rm -f $tmp $tempFilt

@@ -19,11 +19,12 @@ class Lookup : public Long
 {
 public:
     Lookup() :
-        Long() { }
-    const AccessorType& accessor_type() const override {{ return accessor_type_; }}
+        Long() {}
+    const AccessorType& accessor_type() const override { return accessor_type_; }
     int pack_long(const long* val, size_t* len) override;
     int unpack_long(long* val, size_t* len) override;
     int unpack_string(char*, size_t* len) override;
+    int unpack_bytes(unsigned char*, size_t* len) override;
     long byte_count() override;
     long byte_offset() override;
     void dump(eccodes::Dumper*) override;
@@ -36,8 +37,10 @@ private:
     long loffset_ = 0;
     grib_expression* real_name_ = nullptr;
 
+    int check_message_boundary(long offset);
+
 public:
-    static constexpr AccessorType accessor_type_{"lookup"};
+    static constexpr AccessorType accessor_type_{ "lookup" };
 };
 
 }  // namespace eccodes::accessor

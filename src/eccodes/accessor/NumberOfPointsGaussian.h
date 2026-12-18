@@ -19,8 +19,8 @@ class NumberOfPointsGaussian : public Long
 {
 public:
     NumberOfPointsGaussian() :
-        Long() { }
-    const AccessorType& accessor_type() const override {{ return accessor_type_; }}
+        Long() {}
+    const AccessorType& accessor_type() const override { return accessor_type_; }
     int unpack_long(long* val, size_t* len) override;
     void init(const long, grib_arguments*) override;
 
@@ -35,12 +35,13 @@ private:
     const char* lat_last_ = nullptr;
     const char* lon_last_ = nullptr;
     const char* support_legacy_ = nullptr;
+    bool in_legacy_check_ = false;
 
-    int unpack_long_new(long* val, size_t* len);
-    int unpack_long_with_legacy_support(long* val, size_t* len);
+    int unpack_long_new(long* val);
+    int unpack_long_with_legacy_support(long* val);
 
 public:
-    static constexpr AccessorType accessor_type_{"number_of_points_gaussian"};
+    static constexpr AccessorType accessor_type_{ "number_of_points_gaussian" };
 };
 
 }  // namespace eccodes::accessor

@@ -16,7 +16,7 @@
  * Test that second order packing gives the same result as simple packing with optimizeScaleFactor=1
  * philippe.marguinaud@meteo.fr, 2016/02
  */
-#include "grib_gridded_values.h" // array 'values' defined here
+#include "grib_gridded_values.h"  // array 'values' defined here
 
 #define NLON 81
 #define NLAT 166
@@ -53,7 +53,7 @@ static double calc_error(const double* zval1, const double* zval2)
     return sqrt(zerr);
 }
 
-int main(int argc, char* argv[])
+int main(int /*argc*/, char* /*argv*/[])
 {
     const int bitsPerValue[11] = { 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18 };
     int ipackingType, ibitsPerValue, ioptimizeScaleFactor;

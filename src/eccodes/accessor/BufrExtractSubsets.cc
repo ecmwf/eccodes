@@ -20,7 +20,7 @@ void BufrExtractSubsets::get_accessors()
 
     const grib_handle* h = get_enclosing_handle();
     numericValuesAccessor_ = grib_find_accessor(h, numericValues_);
-    packAccessor_          = grib_find_accessor(h, pack_);
+    packAccessor_ = grib_find_accessor(h, pack_);
 }
 
 void BufrExtractSubsets::init(const long len, grib_arguments* arg)
@@ -28,13 +28,13 @@ void BufrExtractSubsets::init(const long len, grib_arguments* arg)
     Gen::init(len, arg);
     int n = 0;
 
-    length_        = 0;
-    numericValues_ = arg->get_name(get_enclosing_handle(), n++);
-    pack_          = arg->get_name(get_enclosing_handle(), n++);
+    length_ = 0;
+    numericValues_ = arg->get_name(n++);
+    pack_ = arg->get_name(n++);
     flags_ |= GRIB_ACCESSOR_FLAG_FUNCTION;
 
     numericValuesAccessor_ = NULL;
-    packAccessor_          = NULL;
+    packAccessor_ = NULL;
 }
 
 long BufrExtractSubsets::get_native_type()
@@ -42,12 +42,17 @@ long BufrExtractSubsets::get_native_type()
     return GRIB_TYPE_LONG;
 }
 
-int BufrExtractSubsets::pack_long(const long* val, size_t* len)
+int BufrExtractSubsets::pack_long(const long* /*val*/, size_t* /*len*/)
 {
     size_t l = 1;
     long v[1];
 
     get_accessors();
+    if (!packAccessor_) {
+        // The data section (section 4) could not be decoded so its keys were not created
+        grib_context_log(context_, GRIB_LOG_ERROR, "Could not extract subset(s): Unable to find accessor %s", pack_);
+        return GRIB_NOT_FOUND;
+    }
 
     v[0] = 1;
     int err = packAccessor_->pack_long(v, &l);

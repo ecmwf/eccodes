@@ -30,8 +30,8 @@ class BufrDataArray : public Gen
 {
 public:
     BufrDataArray() :
-        Gen() { }
-    const AccessorType& accessor_type() const override {{ return accessor_type_; }}
+        Gen() {}
+    const AccessorType& accessor_type() const override { return accessor_type_; }
     long get_native_type() override;
     int pack_double(const double* val, size_t* len) override;
     int pack_long(const long* val, size_t* len) override;
@@ -47,7 +47,7 @@ public:
     void accessor_bufr_data_array_set_unpackMode(int);
     grib_accessors_list* accessor_bufr_data_array_get_dataAccessors();
     grib_trie_with_rank* accessor_bufr_data_array_get_dataAccessorsTrie();
-    grib_vsarray* accessor_bufr_data_array_get_stringValues();
+    grib_vsarray* accessor_bufr_data_array_get_stringValues(int* err);
 
 private:
     const char* bufrDataEncodedName_ = nullptr;
@@ -64,11 +64,13 @@ private:
     long* refOverrides_ = nullptr;
     int* hasRefOverride_ = nullptr;
     long numberOfSubsets_ = 0;
+    long numberOfDecodedSubsets_ = 0;  // number of subsets held by numericValues_ and stringValues_
     long compressedData_ = 0;
     grib_vdarray* numericValues_ = nullptr;
     grib_vsarray* stringValues_ = nullptr;
     grib_viarray* elementsDescriptorsIndex_ = nullptr;
     int do_decode_ = 0;
+    int decode_error_ = 0;
     int bitmapStartElementsDescriptorsIndex_ = 0;
     int bitmapCurrentElementsDescriptorsIndex_ = 0;
     int bitmapSize_ = 0;
@@ -78,6 +80,7 @@ private:
     int unpackMode_ = 0;
     int bitsToEndData_ = 0;
     grib_section* dataKeys_ = nullptr;
+    grib_accessor* dataKeysGroup_ = nullptr;
     double* inputBitmap_ = nullptr;
     int nInputBitmap_ = 0;
     int iInputBitmap_ = 0;
@@ -120,18 +123,20 @@ private:
     int encode_overridden_reference_value(grib_context*, grib_buffer*, long*, bufr_descriptor*);
     int build_bitmap(unsigned char*, long*, int, grib_iarray*, int);
     int consume_bitmap(int);
-    int build_bitmap_new_data(unsigned char*, long*, int, grib_iarray*, int);
-    int get_next_bitmap_descriptor_index_new_bitmap(grib_iarray*, int);
+    int build_bitmap_new_data(int, grib_iarray*, int);
+    int get_next_bitmap_descriptor_index_new_bitmap(grib_iarray*);
     int get_next_bitmap_descriptor_index(grib_iarray*, grib_darray*);
     void push_zero_element(grib_darray*);
     grib_accessor* create_attribute_variable(const char*, grib_section*, int, char*, double, long, unsigned long);
     grib_accessor* create_accessor_from_descriptor(grib_accessor*, grib_section*, long, long, int, int, int, int);
-    grib_iarray* set_subset_list( grib_context*, long, long, long, const long*, size_t);
+    grib_iarray* set_subset_list(long, long, long, const long*, size_t);
     void print_bitmap_debug_info(grib_context*, bitmap_s*, grib_accessors_list*, int);
-    int create_keys(long, long, long);
+    void delete_keys();
+    int create_keys();
     void set_input_replications(grib_handle*);
     void set_input_bitmap(grib_handle*);
     int process_elements(int, long, long, long);
+    int process_elements_helper(int, long, long, long);
     void self_clear();
     grib_darray* decode_numeric_array(grib_context* c, unsigned char* data, long* pos, bufr_descriptor* bd, int canBeMissing, int*);
 
@@ -144,7 +149,7 @@ private:
     friend int encode_replication(grib_context*, BufrDataArray*, int, grib_buffer*, unsigned char*, long*, int, long, grib_darray*, long*);
 
 public:
-    static constexpr AccessorType accessor_type_{"bufr_data_array"};
+    static constexpr AccessorType accessor_type_{ "bufr_data_array" };
 };
 
 }  // namespace eccodes::accessor

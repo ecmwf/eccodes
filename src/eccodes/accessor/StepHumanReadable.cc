@@ -16,12 +16,11 @@ namespace eccodes::accessor
 void StepHumanReadable::init(const long len, grib_arguments* params)
 {
     Gen::init(len, params);
-    int n          = 0;
-    grib_handle* h = get_enclosing_handle();
+    int n = 0;
 
-    stepUnits_ = params->get_name(h, n++);
-    step_      = params->get_name(h, n++);
-    length_    = 0;
+    stepUnits_ = params->get_name(n++);
+    step_ = params->get_name(n++);
+    length_ = 0;
     flags_ |= GRIB_ACCESSOR_FLAG_READ_ONLY;
 }
 
@@ -32,7 +31,7 @@ long StepHumanReadable::get_native_type()
 
 static int get_step_human_readable(grib_handle* h, char* result, size_t* length)
 {
-    int err     = 0;
+    int err = 0;
     size_t slen = 2;
     long step, hour, minute, second;
 
@@ -44,22 +43,29 @@ static int get_step_human_readable(grib_handle* h, char* result, size_t* length)
     if ((err = grib_get_long(h, "step", &step)) != GRIB_SUCCESS)
         return err;
 
-    hour   = step / 3600;
+    hour = step / 3600;
     minute = step / 60 % 60;
     second = step % 60;
     /* sprintf(result, "%ld:%ld:%ld", hour, minute, second); */
 
+    char buf[128] = { 0 };
     if (second) {
-        snprintf(result, 1024, "%ldh %ldm %lds", hour, minute, second);
+        snprintf(buf, sizeof(buf), "%ldh %ldm %lds", hour, minute, second);
     }
     else {
         if (minute)
-            snprintf(result, 1024, "%ldh %ldm", hour, minute);
+            snprintf(buf, sizeof(buf), "%ldh %ldm", hour, minute);
         else
-            snprintf(result, 1024, "%ldh", hour);
+            snprintf(buf, sizeof(buf), "%ldh", hour);
     }
 
-    *length = strlen(result);
+    const size_t size = strlen(buf) + 1;  // with the terminating NUL
+    if (*length < size) {
+        *length = size;
+        return GRIB_BUFFER_TOO_SMALL;
+    }
+    memcpy(result, buf, size);
+    *length = size - 1;
     return GRIB_SUCCESS;
 }
 
@@ -67,7 +73,7 @@ int StepHumanReadable::unpack_string(char* buffer, size_t* len)
 {
     grib_handle* h = get_enclosing_handle();
     long stepUnits = 0;
-    int err        = 0;
+    int err = 0;
 
     /* Save the current value of stepUnits */
     err = grib_get_long_internal(h, stepUnits_, &stepUnits);

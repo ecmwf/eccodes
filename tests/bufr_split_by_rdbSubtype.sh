@@ -57,6 +57,22 @@ status=$?
 set -e
 [ $status -eq 1 ]
 
+# Section 1 length and local section beyond the end of the message
+tempBufr=temp.${label}.bufr
+printf 'BUFR\000\000\026\004\000\001\000\000\000\142\000\000\000\2007777' > $tempBufr
+set +e
+${tools_dir}/bufr_split_by_rdbSubtype $tempBufr
+status=$?
+set -e
+[ $status -eq 1 ]
+
+printf 'BUFR\000\000\014\0047777' > $tempBufr
+set +e
+${tools_dir}/bufr_split_by_rdbSubtype $tempBufr
+status=$?
+set -e
+[ $status -eq 1 ]
+
 
 # Clean up
 # -------------

@@ -16,31 +16,45 @@ namespace eccodes::accessor
 void DataG1ComplexPacking::init(const long v, grib_arguments* args)
 {
     DataComplexPacking::init(v, args);
-    half_byte_    = args->get_name(get_enclosing_handle(), carg_++);
-    N_            = args->get_name(get_enclosing_handle(), carg_++);
-    packingType_  = args->get_name(get_enclosing_handle(), carg_++);
-    ieee_packing_ = args->get_name(get_enclosing_handle(), carg_++);
-    precision_    = args->get_name(get_enclosing_handle(), carg_++);
-    edition_      = 1;
+    half_byte_ = args->get_name(carg_++);
+    N_ = args->get_name(carg_++);
+    packingType_ = args->get_name(carg_++);
+    ieee_packing_ = args->get_name(carg_++);
+    precision_ = args->get_name(carg_++);
+    edition_ = 1;
     flags_ |= GRIB_ACCESSOR_FLAG_DATA;
 }
 
 int DataG1ComplexPacking::pack_double(const double* val, size_t* len)
 {
-    int ret             = GRIB_SUCCESS;
-    long seclen         = 0;
-    long sub_j          = 0;
-    long sub_k          = 0;
-    long sub_m          = 0;
-    long n              = 0;
-    long half_byte      = 0;
+    return pack(val, len);
+}
+
+int DataG1ComplexPacking::pack_float(const float* val, size_t* len)
+{
+    // Floats are packed by the ecpack_spectral_complex library only: the legacy code packs doubles
+    if (!use_new_spectral_complex())
+        return pack_float_as_double(val, len);
+    return pack(val, len);
+}
+
+template <typename T>
+int DataG1ComplexPacking::pack(const T* val, size_t* len)
+{
+    int ret = GRIB_SUCCESS;
+    long seclen = 0;
+    long sub_j = 0;
+    long sub_k = 0;
+    long sub_m = 0;
+    long n = 0;
+    long half_byte = 0;
     long bits_per_value = 0;
-    size_t buflen       = 0;
+    size_t buflen = 0;
 
     if (*len == 0)
         return GRIB_NO_VALUES;
 
-    //     //TODO(masn): spectral_ieee does not work
+    //     //TODO(maee): spectral_ieee does not work
     //     if (c->ieee_packing && ieee_packing_ ) {
     //         grib_handle* h       = get_enclosing_handle();
     //         grib_context* c      = context_ ;
@@ -71,9 +85,12 @@ int DataG1ComplexPacking::pack_double(const double* val, size_t* len)
 
     dirty_ = 1;
 
-    ECCODES_ASSERT((sub_j == sub_k) && (sub_m == sub_j));
+    if (sub_j != sub_k || sub_j != sub_m) {
+        grib_context_log(context_, GRIB_LOG_ERROR, "%s: Invalid pentagonal resolution parameters", accessor_type().c_str());
+        return GRIB_ENCODING_ERROR;
+    }
 
-    ret = DataComplexPacking::pack_double(val, len);
+    ret = pack_values(val, len);
 
     if (ret == GRIB_SUCCESS) {
         n = offset_ + 4 * ((sub_k + 1) * (sub_k + 2));
@@ -96,7 +113,7 @@ int DataG1ComplexPacking::pack_double(const double* val, size_t* len)
         if (ret != GRIB_SUCCESS)
             return ret;
 
-        buflen    = 32 * (sub_k + 1) * (sub_k + 2) + (*len - (sub_k + 1) * (sub_k + 2)) * bits_per_value + 18 * 8;
+        buflen = 32 * (sub_k + 1) * (sub_k + 2) + (*len - (sub_k + 1) * (sub_k + 2)) * bits_per_value + 18 * 8;
         half_byte = seclen * 8 - buflen;
         if (context_->debug == -1) {
             fprintf(stderr, "ECCODES DEBUG: half_byte=%ld\n", half_byte);

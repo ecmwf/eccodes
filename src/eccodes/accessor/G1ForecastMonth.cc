@@ -16,16 +16,15 @@ namespace eccodes::accessor
 void G1ForecastMonth::init(const long l, grib_arguments* c)
 {
     Long::init(l, c);
-    grib_handle* h  = get_enclosing_handle();
-    int n           = 0;
+    int n = 0;
     const int count = c->get_count();
     if (count == 6) { /* GRIB1 case -- this needs to be refactored */
-        verification_yearmonth_ = c->get_name(h, n++);
-        base_date_              = c->get_name(h, n++);
-        day_                    = c->get_name(h, n++);
-        hour_                   = c->get_name(h, n++);
-        fcmonth_                = c->get_name(h, n++);
-        check_                  = c->get_name(h, n++);
+        verification_yearmonth_ = c->get_name(n++);
+        base_date_ = c->get_name(n++);
+        day_ = c->get_name(n++);
+        hour_ = c->get_name(n++);
+        fcmonth_ = c->get_name(n++);
+        check_ = c->get_name(n++);
     }
 }
 
@@ -34,20 +33,20 @@ void G1ForecastMonth::dump(eccodes::Dumper* dumper)
     dumper->dump_long(this, NULL);
 }
 
-static int calculate_fcmonth(grib_accessor* a, long verification_yearmonth, long base_date, long day, long hour, long* result)
+static int calculate_fcmonth(long verification_yearmonth, long base_date, long day, long hour, long* result)
 {
     long base_yearmonth = 0;
-    long vyear          = 0;
-    long vmonth         = 0;
-    long byear          = 0;
-    long bmonth         = 0;
-    long fcmonth        = 0;
+    long vyear = 0;
+    long vmonth = 0;
+    long byear = 0;
+    long bmonth = 0;
+    long fcmonth = 0;
 
     base_yearmonth = base_date / 100;
 
-    vyear  = verification_yearmonth / 100;
+    vyear = verification_yearmonth / 100;
     vmonth = verification_yearmonth % 100;
-    byear  = base_yearmonth / 100;
+    byear = base_yearmonth / 100;
     bmonth = base_yearmonth % 100;
 
     fcmonth = (vyear - byear) * 12 + (vmonth - bmonth);
@@ -58,7 +57,7 @@ static int calculate_fcmonth(grib_accessor* a, long verification_yearmonth, long
     return GRIB_SUCCESS;
 }
 
-static int unpack_long_edition2(grib_accessor* a, long* val, size_t* len)
+static int unpack_long_edition2(grib_accessor* a, long* val)
 {
     int err = 0;
     grib_handle* h = a->get_enclosing_handle();
@@ -91,29 +90,29 @@ static int unpack_long_edition2(grib_accessor* a, long* val, size_t* len)
         return err;
 
     dstep = (((double)forecastTime) * 3600) / 86400; /* as a fraction of a day */
-    jul2  = jul_base + dstep;
+    jul2 = jul_base + dstep;
 
     if ((err = grib_julian_to_datetime(jul2, &year2, &month2, &day2, &hour2, &minute2, &second2)) != GRIB_SUCCESS)
         return err;
 
     verification_yearmonth = year2 * 100 + month2;
-    if ((err = calculate_fcmonth(a, verification_yearmonth, dataDate, day, hour, val)) != GRIB_SUCCESS)
+    if ((err = calculate_fcmonth(verification_yearmonth, dataDate, day, hour, val)) != GRIB_SUCCESS)
         return err;
 
     return GRIB_SUCCESS;
 }
 
-int G1ForecastMonth::unpack_long_edition1(long* val, size_t* len)
+int G1ForecastMonth::unpack_long_edition1(long* val)
 {
     int err = 0;
 
     long verification_yearmonth = 0;
-    long base_date              = 0;
-    long day                    = 0;
-    long hour                   = 0;
-    long gribForecastMonth      = 0;
-    long check                  = 0;
-    long fcmonth                = 0;
+    long base_date = 0;
+    long day = 0;
+    long hour = 0;
+    long gribForecastMonth = 0;
+    long check = 0;
+    long fcmonth = 0;
 
     if ((err = grib_get_long_internal(get_enclosing_handle(),
                                       verification_yearmonth_, &verification_yearmonth)) != GRIB_SUCCESS)
@@ -129,7 +128,7 @@ int G1ForecastMonth::unpack_long_edition1(long* val, size_t* len)
     if ((err = grib_get_long_internal(get_enclosing_handle(), check_, &check)) != GRIB_SUCCESS)
         return err;
 
-    if ((err = calculate_fcmonth(this, verification_yearmonth, base_date, day, hour, val)) != GRIB_SUCCESS)
+    if ((err = calculate_fcmonth(verification_yearmonth, base_date, day, hour, val)) != GRIB_SUCCESS)
         return err;
 
     /* Verification - compare gribForecastMonth with fcmonth */
@@ -138,7 +137,7 @@ int G1ForecastMonth::unpack_long_edition1(long* val, size_t* len)
         if (check) {
             grib_context_log(context_, GRIB_LOG_ERROR, "%s=%ld (%s-%s)=%ld", fcmonth_,
                              gribForecastMonth, base_date_, verification_yearmonth_, fcmonth);
-            ECCODES_ASSERT(gribForecastMonth == fcmonth);
+            return GRIB_DECODING_ERROR;
         }
         else {
             *val = gribForecastMonth;
@@ -149,25 +148,25 @@ int G1ForecastMonth::unpack_long_edition1(long* val, size_t* len)
     return GRIB_SUCCESS;
 }
 
-int G1ForecastMonth::unpack_long(long* val, size_t* len)
+int G1ForecastMonth::unpack_long(long* val, size_t* /*len*/)
 {
-    int err           = 0;
+    int err = 0;
     grib_handle* hand = get_enclosing_handle();
-    long edition      = 0;
+    long edition = 0;
 
     if ((err = grib_get_long(hand, "edition", &edition)) != GRIB_SUCCESS)
         return err;
 
     if (edition == 1)
-        return unpack_long_edition1(val, len);
+        return unpack_long_edition1(val);
     if (edition == 2)
-        return unpack_long_edition2(this, val, len);
+        return unpack_long_edition2(this, val);
 
     return GRIB_UNSUPPORTED_EDITION;
 }
 
-/* TODO(masn): Check for a valid date */
-int G1ForecastMonth::pack_long(const long* val, size_t* len)
+/* TODO(maee): Check for a valid date */
+int G1ForecastMonth::pack_long(const long* val, size_t* /*len*/)
 {
     return grib_set_long_internal(get_enclosing_handle(), fcmonth_, *val);
 }

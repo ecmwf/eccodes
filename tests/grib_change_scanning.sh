@@ -122,6 +122,15 @@ Latitude Longitude Value
 EOF
 diff $tempRef $tempText
 
+# eckit::geo iterates the message with alternativeRowScanning: the points (and values) as the message with the rows
+# swapped (the same points, in a different order)
+if [ $HAVE_ECKIT_GEO -eq 1 ]; then
+    for l in 1 2; do
+        ECCODES_ECKIT_GEO=$l ${tools_dir}/grib_get_data -F "%.2f" $tempGribA | sed 1d | sort > $tempText
+        sed 1d $tempRef | sort | diff - $tempText
+    done
+fi
+
 # It must fail when Ni=missing (reduced grids)
 set +e
 ${tools_dir}/grib_set -s swapScanningAlternativeRows=1 $ECCODES_SAMPLES_PATH/reduced_gg_pl_96_grib2.tmpl $tempGribB 2>/dev/null
@@ -136,6 +145,34 @@ ${tools_dir}/grib_set -s swapScanningAlternativeRows=1 $tempGribA $tempGribB
 status=$?
 set -e
 [ $status -ne 0 ]
+
+# Ni*Nj larger than the number of values
+${tools_dir}/grib_set -s Ni=17 $ECCODES_SAMPLES_PATH/GRIB2.tmpl $tempGribA
+for k in swapScanningX swapScanningY swapScanningAlternativeRows; do
+    set +e
+    ${tools_dir}/grib_set -s $k=1 $tempGribA $tempGribB 2>$tempText
+    status=$?
+    set -e
+    [ $status -ne 0 ]
+    grep -q "Array size mismatch" $tempText
+done
+
+# Data section shorter than numberOfValues
+cat > $tempFilt <<EOF
+  set Ni = 8;
+  set Nj = 2;
+  set packingType = "grid_ieee";
+  set values = { 1, 2, 3, 4, 5, 6, 7, 8, 9 };
+  write;
+EOF
+${tools_dir}/grib_filter -o $tempGribA $tempFilt $ECCODES_SAMPLES_PATH/GRIB2.tmpl
+${tools_dir}/grib_set -s numberOfValues=16 $tempGribA $tempGribB
+set +e
+${tools_dir}/grib_set -s swapScanningAlternativeRows=1 $tempGribB $tempGribA 2>$tempText
+status=$?
+set -e
+[ $status -ne 0 ]
+grep -q "Data section size mismatch" $tempText
 
 # ECC-1492
 grib_check_key_equals "$ECCODES_SAMPLES_PATH/GRIB1.tmpl" iScansNegatively,iScansPositively '0 1'

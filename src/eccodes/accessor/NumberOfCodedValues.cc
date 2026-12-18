@@ -16,24 +16,23 @@ namespace eccodes::accessor
 void NumberOfCodedValues::init(const long l, grib_arguments* c)
 {
     Long::init(l, c);
-    grib_handle* h  = get_enclosing_handle();
 
-    int n             = 0;
-    bitsPerValue_     = c->get_name(h, n++);
-    offsetBeforeData_ = c->get_name(h, n++);
-    offsetAfterData_  = c->get_name(h, n++);
-    unusedBits_       = c->get_name(h, n++);
-    numberOfValues_   = c->get_name(h, n++);
+    int n = 0;
+    bitsPerValue_ = c->get_name(n++);
+    offsetBeforeData_ = c->get_name(n++);
+    offsetAfterData_ = c->get_name(n++);
+    unusedBits_ = c->get_name(n++);
+    numberOfValues_ = c->get_name(n++);
     flags_ |= GRIB_ACCESSOR_FLAG_READ_ONLY;
     flags_ |= GRIB_ACCESSOR_FLAG_FUNCTION;
     length_ = 0;
 }
 
-int NumberOfCodedValues::unpack_long(long* val, size_t* len)
+int NumberOfCodedValues::unpack_long(long* val, size_t* /*len*/)
 {
-    int ret  = GRIB_SUCCESS;
+    int ret = GRIB_SUCCESS;
     long bpv = 0, offsetBeforeData = 0, offsetAfterData = 0, unusedBits = 0, numberOfValues;
-    grib_handle* h  = get_enclosing_handle();
+    grib_handle* h = get_enclosing_handle();
 
     if ((ret = grib_get_long_internal(h, bitsPerValue_, &bpv)) != GRIB_SUCCESS)
         return ret;
@@ -49,9 +48,10 @@ int NumberOfCodedValues::unpack_long(long* val, size_t* len)
 
     if (bpv != 0) {
         grib_context_log(context_, GRIB_LOG_DEBUG,
-                        "NumberOfCodedValues: offsetAfterData=%ld offsetBeforeData=%ld unusedBits=%ld bpv=%ld",
-                        offsetAfterData, offsetBeforeData, unusedBits, bpv);
-        DEBUG_ASSERT(offsetAfterData > offsetBeforeData);
+                         "NumberOfCodedValues: offsetAfterData=%ld offsetBeforeData=%ld unusedBits=%ld bpv=%ld",
+                         offsetAfterData, offsetBeforeData, unusedBits, bpv);
+        /* The data section can be empty (ECC-941) or too short in a corrupt message:
+           a negative count is reported as an error by the data accessor */
         *val = ((offsetAfterData - offsetBeforeData) * 8 - unusedBits) / bpv;
     }
     else {

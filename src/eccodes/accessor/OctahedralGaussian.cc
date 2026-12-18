@@ -16,13 +16,12 @@ namespace eccodes::accessor
 void OctahedralGaussian::init(const long l, grib_arguments* c)
 {
     Long::init(l, c);
-    int n             = 0;
-    grib_handle* hand = get_enclosing_handle();
+    int n = 0;
 
-    N_         = c->get_name(hand, n++);
-    Ni_        = c->get_name(hand, n++);
-    plpresent_ = c->get_name(hand, n++);
-    pl_        = c->get_name(hand, n++);
+    N_ = c->get_name(n++);
+    Ni_ = c->get_name(n++);
+    plpresent_ = c->get_name(n++);
+    pl_ = c->get_name(n++);
 }
 
 /* Returns 1 (=true) if input pl array is Octahedral, 0 otherwise.
@@ -67,13 +66,13 @@ static int is_pl_octahedral(const long pl[], size_t size)
     return 1; /* it's octahedral */
 }
 
-int OctahedralGaussian::unpack_long(long* val, size_t* len)
+int OctahedralGaussian::unpack_long(long* val, size_t* /*len*/)
 {
     int ret = GRIB_SUCCESS;
     long Ni;
-    long plpresent    = 0;
-    long* pl          = NULL; /* pl array */
-    size_t plsize     = 0;
+    long plpresent = 0;
+    long* pl = NULL; /* pl array */
+    size_t plsize = 0;
     grib_handle* hand = get_enclosing_handle();
 
     grib_context* c = context_;
@@ -97,7 +96,10 @@ int OctahedralGaussian::unpack_long(long* val, size_t* len)
 
     if ((ret = grib_get_size(hand, pl_, &plsize)) != GRIB_SUCCESS)
         return ret;
-    ECCODES_ASSERT(plsize); /* pl array must have at least one element */
+    if (plsize == 0) { /* pl array must have at least one element */
+        grib_context_log(c, GRIB_LOG_ERROR, "Key %s (unpack_long): pl array cannot be empty!", name_);
+        return GRIB_WRONG_GRID;
+    }
 
     pl = (long*)grib_context_malloc_clear(c, sizeof(long) * plsize);
     if (!pl) {
@@ -106,14 +108,14 @@ int OctahedralGaussian::unpack_long(long* val, size_t* len)
     if ((ret = grib_get_long_array_internal(hand, pl_, pl, &plsize)) != GRIB_SUCCESS)
         return ret;
 
-    /* pl[0] is guaranteed to exist. Have already asserted previously */
+    /* pl[0] is guaranteed to exist. Have already checked previously */
     *val = is_pl_octahedral(pl, plsize);
     grib_context_free(c, pl);
 
     return ret;
 }
 
-int OctahedralGaussian::pack_long(const long* val, size_t* len)
+int OctahedralGaussian::pack_long(const long* /*val*/, size_t* /*len*/)
 {
     return GRIB_NOT_IMPLEMENTED;
 }

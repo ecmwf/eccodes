@@ -16,10 +16,10 @@ namespace eccodes::accessor
 void MarsParam::init(const long l, grib_arguments* c)
 {
     Ascii::init(l, c);
-    int n    = 0;
-    paramId_ = c->get_name(get_enclosing_handle(), n++);
-    table_   = c->get_name(get_enclosing_handle(), n++);
-    param_   = c->get_name(get_enclosing_handle(), n++);
+    int n = 0;
+    paramId_ = c->get_name(n++);
+    table_ = c->get_name(n++);
+    param_ = c->get_name(n++);
 }
 
 // For an implementation of pack_string, see
@@ -32,7 +32,7 @@ int MarsParam::unpack_string(char* val, size_t* len)
 {
     long param = 0;
     long table = 0;
-    int ret    = 0;
+    int ret = 0;
 
     if (table_ != NULL && (ret = grib_get_long_internal(get_enclosing_handle(), table_, &table)) != GRIB_SUCCESS)
         return ret;
@@ -40,8 +40,20 @@ int MarsParam::unpack_string(char* val, size_t* len)
         return ret;
 
     /*if (table==200) table=128;*/
-    snprintf(val, 32, "%ld.%ld", param, table);
-    *len = strlen(val) + 1;
+    char buf[64] = { 0 };
+    snprintf(buf, sizeof(buf), "%ld.%ld", param, table);
+    const size_t size = strlen(buf) + 1;
+
+    if (*len < size) {
+        grib_context_log(context_, GRIB_LOG_ERROR,
+                         "%s: Buffer too small for %s. It is %zu bytes long (len=%zu)",
+                         accessor_type().c_str(), name_, size, *len);
+        *len = size;
+        return GRIB_BUFFER_TOO_SMALL;
+    }
+
+    memcpy(val, buf, size);
+    *len = size;
 
     return GRIB_SUCCESS;
 }

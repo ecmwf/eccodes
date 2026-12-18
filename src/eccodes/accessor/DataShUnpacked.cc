@@ -20,18 +20,17 @@ typedef double (*decode_float_proc)(unsigned long);
 void DataShUnpacked::init(const long v, grib_arguments* args)
 {
     DataSimplePacking::init(v, args);
-    grib_handle* hand = get_enclosing_handle();
 
-    GRIBEX_sh_bug_present_  = args->get_name(hand, carg_++);
-    ieee_floats_            = args->get_name(hand, carg_++);
-    laplacianOperatorIsSet_ = args->get_name(hand, carg_++);
-    laplacianOperator_      = args->get_name(hand, carg_++);
-    sub_j_                  = args->get_name(hand, carg_++);
-    sub_k_                  = args->get_name(hand, carg_++);
-    sub_m_                  = args->get_name(hand, carg_++);
-    pen_j_                  = args->get_name(hand, carg_++);
-    pen_k_                  = args->get_name(hand, carg_++);
-    pen_m_                  = args->get_name(hand, carg_++);
+    GRIBEX_sh_bug_present_ = args->get_name(carg_++);
+    ieee_floats_ = args->get_name(carg_++);
+    laplacianOperatorIsSet_ = args->get_name(carg_++);
+    laplacianOperator_ = args->get_name(carg_++);
+    sub_j_ = args->get_name(carg_++);
+    sub_k_ = args->get_name(carg_++);
+    sub_m_ = args->get_name(carg_++);
+    pen_j_ = args->get_name(carg_++);
+    pen_k_ = args->get_name(carg_++);
+    pen_m_ = args->get_name(carg_++);
 
     flags_ |= GRIB_ACCESSOR_FLAG_DATA;
     length_ = 0;
@@ -44,6 +43,7 @@ int DataShUnpacked::value_count(long* count)
     long sub_j = 0;
     long sub_k = 0;
     long sub_m = 0;
+    long pen_j = 0;
 
     if ((ret = grib_get_long_internal(get_enclosing_handle(), sub_j_, &sub_j)) != GRIB_SUCCESS)
         return ret;
@@ -51,10 +51,19 @@ int DataShUnpacked::value_count(long* count)
         return ret;
     if ((ret = grib_get_long_internal(get_enclosing_handle(), sub_m_, &sub_m)) != GRIB_SUCCESS)
         return ret;
+    if ((ret = grib_get_long_internal(get_enclosing_handle(), pen_j_, &pen_j)) != GRIB_SUCCESS)
+        return ret;
 
     if (sub_j != sub_k || sub_j != sub_m) {
         grib_context_log(context_, GRIB_LOG_ERROR, "sub_j=%ld, sub_k=%ld, sub_m=%ld\n", sub_j, sub_k, sub_m);
-        ECCODES_ASSERT((sub_j == sub_k) && (sub_j == sub_m));
+        return GRIB_DECODING_ERROR;
+    }
+    /* The sub-set cannot be larger than the full truncation. The upper limit (as in DataComplexPacking::unpack_real)
+     * prevents an overflow below and in the size computations of the callers */
+    if (sub_j < 0 || sub_j > pen_j || pen_j > 0xFFFF) {
+        grib_context_log(context_, GRIB_LOG_ERROR, "%s: Invalid truncation: sub_j=%ld, pen_j=%ld",
+                         accessor_type().c_str(), sub_j, pen_j);
+        return GRIB_DECODING_ERROR;
     }
     *count = (sub_j + 1) * (sub_j + 2);
     return ret;
@@ -62,35 +71,35 @@ int DataShUnpacked::value_count(long* count)
 
 int DataShUnpacked::unpack_double(double* val, size_t* len)
 {
-    size_t i      = 0;
-    int ret       = GRIB_SUCCESS;
-    long hcount   = 0;
-    long lcount   = 0;
-    long hpos     = 0;
-    long lup      = 0;
-    long mmax     = 0;
-    long n_vals   = 0;
+    size_t i = 0;
+    int ret = GRIB_SUCCESS;
+    long hcount = 0;
+    long lcount = 0;
+    long hpos = 0;
+    long lup = 0;
+    long mmax = 0;
+    long n_vals = 0;
     double* scals = NULL;
     /* double *pscals=NULL; */
     double dummy = 0;
 
-    double s                 = 0;
-    double d                 = 0;
+    double s = 0;
+    double d = 0;
     double laplacianOperator = 0;
-    unsigned char* buf       = NULL;
-    unsigned char* hres      = NULL;
-    unsigned char* lres      = NULL;
+    unsigned char* buf = NULL;
+    unsigned char* hres = NULL;
+    unsigned char* lres = NULL;
     unsigned long packed_offset;
     long lpos = 0;
 
-    long maxv                  = 0;
+    long maxv = 0;
     long GRIBEX_sh_bug_present = 0;
-    long ieee_floats           = 0;
+    long ieee_floats = 0;
 
-    long offsetdata           = 0;
-    long bits_per_value       = 0;
-    double reference_value    = 0;
-    long binary_scale_factor  = 0;
+    long offsetdata = 0;
+    long bits_per_value = 0;
+    double reference_value = 0;
+    long binary_scale_factor = 0;
     long decimal_scale_factor = 0;
 
     long sub_j = 0;
@@ -107,7 +116,7 @@ int DataShUnpacked::unpack_double(double* val, size_t* len)
     decode_float_proc decode_float = NULL;
 
     n_vals = 0;
-    err    = value_count(&n_vals);
+    err = value_count(&n_vals);
     if (err)
         return err;
 
@@ -143,24 +152,49 @@ int DataShUnpacked::unpack_double(double* val, size_t* len)
     switch (ieee_floats) {
         case 0:
             decode_float = grib_long_to_ibm;
-            bytes        = 4;
+            bytes = 4;
             break;
         case 1:
             decode_float = grib_long_to_ieee;
-            bytes        = 4;
+            bytes = 4;
             break;
         case 2:
             decode_float = grib_long_to_ieee64;
-            bytes        = 8;
+            bytes = 8;
             break;
         default:
             return GRIB_NOT_IMPLEMENTED;
     }
 
-    ECCODES_ASSERT(sub_j == sub_k);
-    ECCODES_ASSERT(sub_j == sub_m);
-    ECCODES_ASSERT(pen_j == pen_k);
-    ECCODES_ASSERT(pen_j == pen_m);
+    if (sub_j != sub_k || sub_j != sub_m || pen_j != pen_k || pen_j != pen_m) {
+        grib_context_log(context_, GRIB_LOG_ERROR, "%s: Invalid pentagonal resolution parameters", accessor_type().c_str());
+        return GRIB_DECODING_ERROR;
+    }
+
+    // Same checks as in DataComplexPacking::unpack_real
+    if (sub_j < 0 || sub_j > pen_j || pen_j > 0xFFFF) {
+        grib_context_log(context_, GRIB_LOG_ERROR, "%s: Invalid pentagonal resolution parameters (J=%ld, JS=%ld)",
+                         accessor_type().c_str(), pen_j, sub_j);
+        return GRIB_DECODING_ERROR;
+    }
+
+    // Check the data section holds the (JS+1)*(JS+2) unpacked coefficients
+    {
+        long seclen = 0, offsetsection = 0;
+        if ((ret = grib_get_long_internal(get_enclosing_handle(), seclen_, &seclen)) != GRIB_SUCCESS)
+            return ret;
+        if ((ret = grib_get_long_internal(get_enclosing_handle(), offsetsection_, &offsetsection)) != GRIB_SUCCESS)
+            return ret;
+        const size_t hsize = bytes * (size_t)(sub_j + 1) * (sub_j + 2);
+        const long dataSize = seclen - (offsetdata - offsetsection);
+        if (dataSize < 0 || offsetdata < 0 || hsize > (size_t)dataSize ||
+            offsetdata + hsize > get_enclosing_handle()->buffer->ulength) {
+            grib_context_log(context_, GRIB_LOG_ERROR,
+                             "%s: Data section size mismatch: size of data=%ld, size required=%zu (JS=%ld)",
+                             accessor_type().c_str(), dataSize, hsize, sub_j);
+            return GRIB_DECODING_ERROR;
+        }
+    }
 
     buf = get_enclosing_handle()->buffer->data;
 
@@ -231,6 +265,21 @@ int DataShUnpacked::unpack_double(double* val, size_t* len)
     grib_context_free(context_, scals);
 
     return ret;
+}
+
+int DataShUnpacked::unpack_float(float* val, size_t* len)
+{
+    return unpack_float_from_double(val, len);
+}
+
+int DataShUnpacked::unpack_double_element(size_t idx, double* val)
+{
+    return unpack_double_element_set(&idx, 1, val);
+}
+
+int DataShUnpacked::unpack_double_element_set(const size_t* index_array, size_t len, double* val_array)
+{
+    return unpack_double_element_set_from_array(index_array, len, val_array);
 }
 
 }  // namespace eccodes::accessor

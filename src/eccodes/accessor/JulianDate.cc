@@ -16,30 +16,29 @@ namespace eccodes::accessor
 void JulianDate::init(const long l, grib_arguments* c)
 {
     Double::init(l, c);
-    grib_handle* h = get_enclosing_handle();
     const int arg_count = c->get_count();
-    ECCODES_ASSERT( arg_count == 2 || arg_count == 6);
+    ECCODES_ASSERT(arg_count == 2 || arg_count == 6);
 
     int n = 0;
-    year_  = c->get_name(h, n++);
-    month_ = c->get_name(h, n++);
+    year_ = c->get_name(n++);
+    month_ = c->get_name(n++);
 
-    day_ = c->get_name(h, n++);
+    day_ = c->get_name(n++);
     if (day_ == NULL) {
-        hour_   = 0;
+        hour_ = 0;
         minute_ = 0;
         second_ = 0;
-        ymd_    = year_;
-        hms_    = month_;
-        year_   = 0;
-        month_  = 0;
+        ymd_ = year_;
+        hms_ = month_;
+        year_ = 0;
+        month_ = 0;
     }
     else {
-        ymd_    = 0;
-        hms_    = 0;
-        hour_   = c->get_name(h, n++);
-        minute_ = c->get_name(h, n++);
-        second_ = c->get_name(h, n++);
+        ymd_ = 0;
+        hms_ = 0;
+        hour_ = c->get_name(n++);
+        minute_ = c->get_name(n++);
+        second_ = c->get_name(n++);
     }
     sep_[0] = ' ';
     sep_[1] = 0;
@@ -55,7 +54,7 @@ void JulianDate::dump(eccodes::Dumper* dumper)
     dumper->dump_string(this, NULL);
 }
 
-int JulianDate::unpack_double(double* val, size_t* len)
+int JulianDate::unpack_double(double* val, size_t* /*len*/)
 {
     int ret = 0;
     long hour, minute, second;
@@ -101,10 +100,10 @@ int JulianDate::unpack_double(double* val, size_t* len)
     return ret;
 }
 
-int JulianDate::pack_double(const double* val, size_t* len)
+int JulianDate::pack_double(const double* val, size_t* /*len*/)
 {
-    int ret     = 0;
-    long hour   = 0;
+    int ret = 0;
+    long hour = 0;
     long minute = 0;
     long second = 0;
     long ymd = 0, hms = 0;
@@ -149,6 +148,7 @@ int JulianDate::unpack_string(char* val, size_t* len)
     long year, month, day, ymd, hms;
     const char* sep = sep_;
     grib_handle* h = get_enclosing_handle();
+    char result[256] = { 0 };
 
     if (*len < 15)
         return GRIB_BUFFER_TOO_SMALL;
@@ -184,7 +184,7 @@ int JulianDate::unpack_string(char* val, size_t* len)
         // ECC-1999: If hms_ is passed in in 'hhmm' format
         // its largest value would be 2459
         if (hms < 2500) {
-            hms *= 100; // convert to seconds e.g., 1205 -> 120500
+            hms *= 100;  // convert to seconds e.g., 1205 -> 120500
         }
 
         hour = hms / 10000;
@@ -195,20 +195,26 @@ int JulianDate::unpack_string(char* val, size_t* len)
     }
 
     if (sep[1] != 0 && sep[2] != 0 && sep[3] != 0 && sep[4] != 0) {
-        snprintf(val, 1024, "%04ld%c%02ld%c%02ld%c%02ld%c%02ld%c%02ld",
+        snprintf(result, sizeof(result), "%04ld%c%02ld%c%02ld%c%02ld%c%02ld%c%02ld",
                  year, sep[0], month, sep[1], day, sep[2], hour, sep[3], minute, sep[4], second);
     }
     else if (sep[0] != 0) {
-        snprintf(val, 1024, "%04ld%02ld%02ld%c%02ld%02ld%02ld", year, month, day, sep[0], hour, minute, second);
+        snprintf(result, sizeof(result), "%04ld%02ld%02ld%c%02ld%02ld%02ld", year, month, day, sep[0], hour, minute, second);
     }
     else {
-        snprintf(val, 1024, "%04ld%02ld%02ld%02ld%02ld%02ld", year, month, day, hour, minute, second);
+        snprintf(result, sizeof(result), "%04ld%02ld%02ld%02ld%02ld%02ld", year, month, day, hour, minute, second);
     }
-    *len = strlen(val) + 1;
+    const size_t size = strlen(result) + 1;  // with the terminating NUL
+    if (*len < size) {
+        *len = size;
+        return GRIB_BUFFER_TOO_SMALL;
+    }
+    memcpy(val, result, size);
+    *len = size;
     return ret;
 }
 
-int JulianDate::pack_string(const char* val, size_t* len)
+int JulianDate::pack_string(const char* val, size_t* /*len*/)
 {
     int ret = 0;
     long hour, minute, second;
@@ -271,12 +277,12 @@ int JulianDate::pack_string(const char* val, size_t* len)
     return ret;
 }
 
-int JulianDate::unpack_long(long* val, size_t* len)
+int JulianDate::unpack_long(long* /*val*/, size_t* /*len*/)
 {
     grib_context_log(context_, GRIB_LOG_ERROR, " Cannot unpack %s as long", name_);
     return GRIB_NOT_IMPLEMENTED;
 }
-int JulianDate::pack_long(const long* v, size_t* len)
+int JulianDate::pack_long(const long* /*v*/, size_t* /*len*/)
 {
     grib_context_log(context_, GRIB_LOG_ERROR, " Cannot pack %s as long", name_);
     return GRIB_NOT_IMPLEMENTED;
@@ -284,11 +290,11 @@ int JulianDate::pack_long(const long* v, size_t* len)
 
 int JulianDate::pack_expression(grib_expression* e)
 {
-    size_t len        = 1;
-    long lval         = 0;
-    double dval       = 0;
-    const char* cval  = NULL;
-    int ret           = 0;
+    size_t len = 1;
+    long lval = 0;
+    double dval = 0;
+    const char* cval = NULL;
+    int ret = 0;
     grib_handle* hand = get_enclosing_handle();
 
     switch (e->native_type(hand)) {
@@ -313,8 +319,8 @@ int JulianDate::pack_expression(grib_expression* e)
         }
 
         case GRIB_TYPE_STRING: {
-            char tmp[1024];
-            len  = sizeof(tmp);
+            char tmp[GRIB_STRING_LENGTH];
+            len = sizeof(tmp);
             cval = e->evaluate_string(hand, tmp, &len, &ret);
             if (ret != GRIB_SUCCESS) {
                 grib_context_log(context_, GRIB_LOG_ERROR, "Unable to set %s as string", name_);

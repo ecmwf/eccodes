@@ -17,15 +17,14 @@ namespace eccodes::accessor
 void OptimalStepUnits::init(const long l, grib_arguments* c)
 {
     Gen::init(l, c);
-    grib_handle* hand = get_enclosing_handle();
     int n = 0;
 
-    forecast_time_value_ = c->get_name(hand, n++);
-    forecast_time_unit_  = c->get_name(hand, n++);
-    time_range_value_    = c->get_name(hand, n++);
-    time_range_unit_     = c->get_name(hand, n++);
-    length_              = 0;
-    overwriteStepUnits_  = eccodes::Unit{ eccodes::Unit::Value::MISSING }.value<long>();
+    forecast_time_value_ = c->get_name(n++);
+    forecast_time_unit_ = c->get_name(n++);
+    time_range_value_ = c->get_name(n++);
+    time_range_unit_ = c->get_name(n++);
+    length_ = 0;
+    overwriteStepUnits_ = eccodes::Unit{ eccodes::Unit::Value::MISSING }.value<long>();
 }
 
 void OptimalStepUnits::dump(eccodes::Dumper* dumper)
@@ -40,10 +39,10 @@ size_t OptimalStepUnits::string_length()
 
 int OptimalStepUnits::pack_expression(grib_expression* e)
 {
-    const char* cval  = NULL;
-    int ret           = 0;
-    long lval         = 0;
-    size_t len        = 1;
+    const char* cval = NULL;
+    int ret = 0;
+    long lval = 0;
+    size_t len = 1;
     grib_handle* hand = get_enclosing_handle();
 
     if (strcmp(e->class_name(), "long") == 0) {
@@ -51,8 +50,8 @@ int OptimalStepUnits::pack_expression(grib_expression* e)
         ret = pack_long(&lval, &len);
     }
     else {
-        char tmp[1024];
-        len  = sizeof(tmp);
+        char tmp[GRIB_STRING_LENGTH];
+        len = sizeof(tmp);
         cval = e->evaluate_string(hand, tmp, &len, &ret);
         if (ret != GRIB_SUCCESS) {
             grib_context_log(context_, GRIB_LOG_ERROR,
@@ -68,14 +67,14 @@ int OptimalStepUnits::pack_expression(grib_expression* e)
     return ret;
 }
 
-int OptimalStepUnits::pack_long(const long* val, size_t* len)
+int OptimalStepUnits::pack_long(const long* val, size_t* /*len*/)
 {
     grib_handle* h = get_enclosing_handle();
 
-    long start_step      = 0;
+    long start_step = 0;
     long start_step_unit = 0;
-    long end_step        = 0;
-    long end_step_unit   = 0;
+    long end_step = 0;
+    long end_step_unit = 0;
     int ret;
 
     auto supported_units = eccodes::Unit::list_supported_units();
@@ -139,7 +138,7 @@ int OptimalStepUnits::pack_long(const long* val, size_t* len)
     return GRIB_SUCCESS;
 }
 
-int OptimalStepUnits::unpack_long(long* val, size_t* len)
+int OptimalStepUnits::unpack_long(long* val, size_t* /*len*/)
 {
     grib_handle* h = get_enclosing_handle();
 
@@ -150,7 +149,7 @@ int OptimalStepUnits::unpack_long(long* val, size_t* len)
         }
 
         auto forecast_time_opt = get_step(h, forecast_time_value_, forecast_time_unit_);
-        auto time_range_opt    = get_step(h, time_range_value_, time_range_unit_);
+        auto time_range_opt = get_step(h, time_range_value_, time_range_unit_);
 
         if (forecast_time_opt && time_range_opt) {
             auto [step_a, step_b] = find_common_units(forecast_time_opt.value().optimize_unit(),
@@ -203,7 +202,13 @@ int OptimalStepUnits::unpack_string(char* val, size_t* len)
     size_t unit_len = 0;
     if ((ret = unpack_long(&unit, &unit_len)) != GRIB_SUCCESS)
         return ret;
-    *len = snprintf(val, *len, "%s", eccodes::Unit{ unit }.value<std::string>().c_str());
+    const std::string str = eccodes::Unit{ unit }.value<std::string>();
+    if (*len < str.size() + 1) {  // with the terminating NUL
+        *len = str.size() + 1;
+        return GRIB_BUFFER_TOO_SMALL;
+    }
+    memcpy(val, str.c_str(), str.size() + 1);
+    *len = str.size();
     return GRIB_SUCCESS;
 }
 

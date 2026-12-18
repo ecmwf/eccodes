@@ -14,7 +14,11 @@
 #include "ExceptionHandler.h"
 
 #include <cfloat>
+#include <climits>
+#include <cmath>
 #include <iostream>
+#include <limits>
+#include <string>
 #include <vector>
 
 #define NUMBER(x) (sizeof(x) / sizeof(x[0]))
@@ -35,7 +39,7 @@ static void compare_doubles(const double d1, const double d2, const double epsil
 
 static void check_float_representation(const double val, const double expected, const FloatRep rep)
 {
-    double out             = 0;
+    double out = 0;
     const double tolerance = 1e-9;
     if (rep == IBM_FLOAT)
         ECCODES_ASSERT(grib_nearest_smaller_ibm_float(val, &out) == GRIB_SUCCESS);
@@ -81,7 +85,7 @@ static void test_get_build_date()
     const char* bdate = codes_get_build_date();
     ECCODES_ASSERT(bdate != NULL);
     /* Should be of the format YYYY.MM.DD or empty (not implemented) */
-    ECCODES_ASSERT( strlen(bdate) == 0 || isdigit(bdate[0]) );
+    ECCODES_ASSERT(strlen(bdate) == 0 || isdigit(bdate[0]));
 }
 
 static void test_grib_nearest_smaller_ibmfloat()
@@ -108,11 +112,32 @@ static void test_grib_nearest_smaller_ieeefloat()
     check_float_representation(7.85, 7.8499999046325, IEEE_FLOAT);
 }
 
+static void test_grib_long_to_ieee()
+{
+    printf("Running %s ...\n", __func__);
+
+    ECCODES_ASSERT(grib_long_to_ieee(0x3f800000) == 1.0);
+    ECCODES_ASSERT(grib_long_to_ieee(0xbf800000) == -1.0);
+    ECCODES_ASSERT(grib_long_to_ieee(0x7f7fffff) == FLT_MAX);
+
+    /* Exponent 255 (infinity or NaN) is not in the IEEE table: decoded as infinity or NaN */
+    const double inf = std::numeric_limits<double>::infinity();
+    ECCODES_ASSERT(grib_long_to_ieee(0x7f800000) == inf);
+    ECCODES_ASSERT(std::isnan(grib_long_to_ieee(0x7fffffff)));
+    ECCODES_ASSERT(grib_long_to_ieee(0xff800000) == -inf);
+    ECCODES_ASSERT(std::isnan(grib_long_to_ieee(0xffffffff)));
+    {
+        double e1 = 0, e2 = 0;
+        ECCODES_ASSERT(grib_ieeefloat_error(grib_long_to_ieee(0x7f800000), &e1) == GRIB_OUT_OF_RANGE);
+        ECCODES_ASSERT(grib_ieeefloat_error(FLT_MAX, &e2) == GRIB_SUCCESS);
+    }
+}
+
 static void test_gaussian_latitudes(int order)
 {
     printf("Running %s ...\n", __func__);
 
-    int ret       = 0;
+    int ret = 0;
     const int num = 2 * order;
     double lat1 = 0, lat2 = 0;
     double* lats = (double*)malloc(sizeof(double) * num);
@@ -131,7 +156,7 @@ static void test_gaussian_latitudes(int order)
 static void test_grib_get_reduced_row_legacy()
 {
     printf("Running %s ...\n", __func__);
-    long npoints=0, ilon_first=0, ilon_last=0;
+    long npoints = 0, ilon_first = 0, ilon_last = 0;
 
     grib_get_reduced_row_legacy(25, 0.0, 100.0, &npoints, &ilon_first, &ilon_last);
     // printf("Result: npoints=%ld, ilon_first=%ld, ilon_last=%ld\n", npoints, ilon_first, ilon_last);
@@ -143,18 +168,36 @@ static void test_grib_get_reduced_row_legacy()
     grib_get_reduced_row_legacy(200, 0.0, 359.0, &npoints, &ilon_first, &ilon_last);
 }
 
+static void test_normalise_longitude_in_degrees()
+{
+    printf("Running %s ...\n", __func__);
+
+    ECCODES_ASSERT(normalise_longitude_in_degrees(0) == 0);
+    ECCODES_ASSERT(normalise_longitude_in_degrees(360) == 360);
+    ECCODES_ASSERT(normalise_longitude_in_degrees(-10) == 350);
+    ECCODES_ASSERT(normalise_longitude_in_degrees(-360) == 0);
+    ECCODES_ASSERT(normalise_longitude_in_degrees(370.5) == 10.5);
+    ECCODES_ASSERT(normalise_longitude_in_degrees(720) == 360);
+    ECCODES_ASSERT(normalise_longitude_in_degrees(-725.25) == 354.75);
+
+    // Huge values e.g., GRIB2 angles scaled by a large basic angle. Must not loop forever
+    double lon = normalise_longitude_in_degrees(5.15396e18);
+    ECCODES_ASSERT(lon >= 0 && lon <= 360);
+    lon = normalise_longitude_in_degrees(-5.15396e18);
+    ECCODES_ASSERT(lon >= 0 && lon <= 360);
+}
 
 static void test_gaussian_latitude_640()
 {
     printf("Running %s ...\n", __func__);
 
     /* Test latitudes for one specific Gaussian number */
-    const int order        = 640;
-    const int num          = 2 * order;
-    int ret                = 0;
+    const int order = 640;
+    const int num = 2 * order;
+    int ret = 0;
     const double tolerance = 1e-6;
-    double* lats           = (double*)malloc(sizeof(double) * num);
-    ret                    = codes_get_gaussian_latitudes(order, lats);
+    double* lats = (double*)malloc(sizeof(double) * num);
+    ret = codes_get_gaussian_latitudes(order, lats);
     ECCODES_ASSERT(ret == GRIB_SUCCESS);
 
     compare_doubles(lats[0], 89.892396, tolerance);
@@ -200,41 +243,53 @@ static void test_string_splitting()
 {
     printf("Running %s ...\n", __func__);
 
-    int i          = 0;
+    int i = 0;
     char input[80] = "Born|To|Be|Wild";
-    char** list    = 0;
+    char** list = 0;
 
-    list           = string_split(input, "|");
-    if (!list) { ECCODES_ASSERT(!"List is NULL"); return; }
+    list = string_split(input, "|");
+    if (!list) {
+        ECCODES_ASSERT(!"List is NULL");
+        return;
+    }
     for (i = 0; list[i] != NULL; ++i) {} /* count how many tokens */
     ECCODES_ASSERT(i == 4);
     if (!list[0] || !STR_EQUAL(list[0], "Born")) ECCODES_ASSERT(0);
-    if (!list[1] || !STR_EQUAL(list[1], "To"))   ECCODES_ASSERT(0);
-    if (!list[2] || !STR_EQUAL(list[2], "Be"))   ECCODES_ASSERT(0);
+    if (!list[1] || !STR_EQUAL(list[1], "To")) ECCODES_ASSERT(0);
+    if (!list[2] || !STR_EQUAL(list[2], "Be")) ECCODES_ASSERT(0);
     if (!list[3] || !STR_EQUAL(list[3], "Wild")) ECCODES_ASSERT(0);
     ECCODES_ASSERT(list[4] == NULL);
-    for (i = 0; list[i] != NULL; ++i) free(list[i]);
+    for (i = 0; list[i] != NULL; ++i)
+        free(list[i]);
     free(list);
 
     strcpy(input, "12345|a gap|");
     list = string_split(input, "|");
-    if (!list) { ECCODES_ASSERT(0); return; }
+    if (!list) {
+        ECCODES_ASSERT(0);
+        return;
+    }
     for (i = 0; list[i] != NULL; ++i) {} /* count how many tokens */
     ECCODES_ASSERT(i == 2);
     if (!list[0] || !STR_EQUAL(list[0], "12345")) ECCODES_ASSERT(0);
     if (!list[1] || !STR_EQUAL(list[1], "a gap")) ECCODES_ASSERT(0);
     ECCODES_ASSERT(list[2] == NULL);
-    for (i = 0; list[i] != NULL; ++i) free(list[i]);
+    for (i = 0; list[i] != NULL; ++i)
+        free(list[i]);
     free(list);
 
     strcpy(input, "Steppenwolf");
     list = string_split(input, ",");
-    if (!list) { ECCODES_ASSERT(0); return; }
+    if (!list) {
+        ECCODES_ASSERT(0);
+        return;
+    }
     for (i = 0; list[i] != NULL; ++i) {} /* count how many tokens */
     ECCODES_ASSERT(i == 1);
     if (!list[0] || !STR_EQUAL(list[0], "Steppenwolf")) ECCODES_ASSERT(0);
     ECCODES_ASSERT(list[1] == NULL);
-    for (i = 0; list[i] != NULL; ++i) free(list[i]);
+    for (i = 0; list[i] != NULL; ++i)
+        free(list[i]);
     free(list);
 
     /* Note: currently cannot cope with */
@@ -254,7 +309,7 @@ static void test_assertion_catching()
     printf("Running %s ...\n", __func__);
 
     char empty[] = "";
-    char** list  = NULL;
+    char** list = NULL;
     ECCODES_ASSERT(assertion_caught == 0);
     codes_set_codes_assertion_failed_proc(&my_assertion_proc);
 
@@ -273,7 +328,7 @@ static void test_assertion_catching()
     free(list);
 }
 
-static void my_logging_proc(const grib_context* c, int level, const char* mesg)
+static void my_logging_proc(const grib_context* /*c*/, int /*level*/, const char* /*mesg*/)
 {
     logging_caught = 1;
 }
@@ -305,11 +360,11 @@ static void test_logging_file()
         grib_context_set_logging_file(context, fp);
         grib_context_log(context, GRIB_LOG_ERROR, "test_logging_file: sent to /dev/null");
     }
-    grib_context_set_logging_file(context, stderr); // restore
+    grib_context_set_logging_file(context, stderr);  // restore
     grib_context_log(context, GRIB_LOG_ERROR, "test_logging_file: Can you see me now?");
 }
 
-static void my_print_proc(const grib_context* c, void* descriptor, const char* mesg)
+static void my_print_proc(const grib_context* /*c*/, void* /*descriptor*/, const char* /*mesg*/)
 {
 }
 static void test_print_proc()
@@ -324,8 +379,8 @@ static void test_concept_condition_strings()
 {
     printf("Running %s ...\n", __func__);
 
-    int err           = 0;
-    char result[1024] = {0,};
+    int err = 0;
+    char result[1024] = { 0 };
     grib_context* context = NULL;
     grib_handle* h = grib_handle_new_from_samples(context, "GRIB2");
     if (!h) return;
@@ -361,35 +416,35 @@ static void test_string_trimming()
     char* pE = e;
 
     string_lrtrim(&pA, 0, 1); /*right only*/
-    ECCODES_ASSERT( strcmp(pA, " Standing")==0 );
+    ECCODES_ASSERT(strcmp(pA, " Standing") == 0);
 
     string_lrtrim(&pB, 1, 0); /*left only*/
-    ECCODES_ASSERT( strcmp(pB, "Weeping ")==0 );
+    ECCODES_ASSERT(strcmp(pB, "Weeping ") == 0);
 
     string_lrtrim(&pC, 1, 1); /*both ends*/
-    ECCODES_ASSERT( strcmp(pC, "Silhouette")==0 );
+    ECCODES_ASSERT(strcmp(pC, "Silhouette") == 0);
 
     string_lrtrim(&pD, 1, 1); /*make sure other spaces are not removed*/
-    ECCODES_ASSERT( strcmp(pD, "The Forest Of October")==0 );
+    ECCODES_ASSERT(strcmp(pD, "The Forest Of October") == 0);
 
     string_lrtrim(&pE, 1, 1); /* Other chars */
-    ECCODES_ASSERT( strcmp(pE, "Apostle In Triumph")==0 );
+    ECCODES_ASSERT(strcmp(pE, "Apostle In Triumph") == 0);
 }
 
 static void test_string_ends_with()
 {
     printf("Running %s ...\n", __func__);
 
-    ECCODES_ASSERT( string_ends_with("GRIB2.tmpl", "tmpl") == 1 );
-    ECCODES_ASSERT( string_ends_with("GRIB2.tmpl", ".tmpl") == 1 );
-    ECCODES_ASSERT( string_ends_with("", "") == 1 );
-    ECCODES_ASSERT( string_ends_with(".", ".") == 1 );
-    ECCODES_ASSERT( string_ends_with("Bam", "") == 1 );
+    ECCODES_ASSERT(string_ends_with("GRIB2.tmpl", "tmpl") == 1);
+    ECCODES_ASSERT(string_ends_with("GRIB2.tmpl", ".tmpl") == 1);
+    ECCODES_ASSERT(string_ends_with("", "") == 1);
+    ECCODES_ASSERT(string_ends_with(".", ".") == 1);
+    ECCODES_ASSERT(string_ends_with("Bam", "") == 1);
 
-    ECCODES_ASSERT( string_ends_with("GRIB2.tmpl", "tmp") == 0 );
-    ECCODES_ASSERT( string_ends_with("GRIB2.tmpl", "tmpl0") == 0 );
-    ECCODES_ASSERT( string_ends_with("GRIB2.tmpl", "1.tmpl") == 0 );
-    ECCODES_ASSERT( string_ends_with("GRIB2.tmpl", " ") == 0 );
+    ECCODES_ASSERT(string_ends_with("GRIB2.tmpl", "tmp") == 0);
+    ECCODES_ASSERT(string_ends_with("GRIB2.tmpl", "tmpl0") == 0);
+    ECCODES_ASSERT(string_ends_with("GRIB2.tmpl", "1.tmpl") == 0);
+    ECCODES_ASSERT(string_ends_with("GRIB2.tmpl", " ") == 0);
 }
 
 static void test_string_to_long()
@@ -397,32 +452,32 @@ static void test_string_to_long()
     printf("Running %s ...\n", __func__);
 
     long lVal = 0;
-    ECCODES_ASSERT( string_to_long("0", &lVal, 1) == GRIB_SUCCESS);
-    ECCODES_ASSERT( lVal == 0 );
+    ECCODES_ASSERT(string_to_long("0", &lVal, 1) == GRIB_SUCCESS);
+    ECCODES_ASSERT(lVal == 0);
 
-    ECCODES_ASSERT( string_to_long("42", &lVal, 1) == GRIB_SUCCESS);
-    ECCODES_ASSERT( lVal == 42 );
+    ECCODES_ASSERT(string_to_long("42", &lVal, 1) == GRIB_SUCCESS);
+    ECCODES_ASSERT(lVal == 42);
 
-    ECCODES_ASSERT( string_to_long("-1", &lVal, 1) == GRIB_SUCCESS);
-    ECCODES_ASSERT( lVal == -1 );
-    ECCODES_ASSERT( string_to_long("+999", &lVal, 1) == GRIB_SUCCESS);
-    ECCODES_ASSERT( lVal == 999 );
+    ECCODES_ASSERT(string_to_long("-1", &lVal, 1) == GRIB_SUCCESS);
+    ECCODES_ASSERT(lVal == -1);
+    ECCODES_ASSERT(string_to_long("+999", &lVal, 1) == GRIB_SUCCESS);
+    ECCODES_ASSERT(lVal == 999);
 
-    ECCODES_ASSERT( string_to_long("15MB", &lVal, 0) == GRIB_SUCCESS);
-    ECCODES_ASSERT( lVal == 15 );
+    ECCODES_ASSERT(string_to_long("15MB", &lVal, 0) == GRIB_SUCCESS);
+    ECCODES_ASSERT(lVal == 15);
 
     // illegal cases
-    ECCODES_ASSERT( string_to_long("4000000000000000000000", &lVal, 1) == GRIB_INVALID_ARGUMENT);
-    ECCODES_ASSERT( string_to_long("XY", &lVal, 1) == GRIB_INVALID_ARGUMENT);
-    ECCODES_ASSERT( string_to_long("A6", &lVal, 1) == GRIB_INVALID_ARGUMENT);
-    ECCODES_ASSERT( string_to_long("5K", &lVal, 1) == GRIB_INVALID_ARGUMENT);
+    ECCODES_ASSERT(string_to_long("4000000000000000000000", &lVal, 1) == GRIB_INVALID_ARGUMENT);
+    ECCODES_ASSERT(string_to_long("XY", &lVal, 1) == GRIB_INVALID_ARGUMENT);
+    ECCODES_ASSERT(string_to_long("A6", &lVal, 1) == GRIB_INVALID_ARGUMENT);
+    ECCODES_ASSERT(string_to_long("5K", &lVal, 1) == GRIB_INVALID_ARGUMENT);
 }
 
 static void test_string_replace_char()
 {
     printf("Running %s ...\n", __func__);
 
-    char input[32] = {0,};
+    char input[32] = { 0 };
     strncpy(input, "Mask Of Zoro", sizeof(input));
     string_replace_char(input, ' ', '-');
     ECCODES_ASSERT(STR_EQUAL(input, "Mask-Of-Zoro"));
@@ -441,14 +496,14 @@ static void test_gribex_mode()
     grib_context* c = grib_context_get_default();
     printf("Running %s ...\n", __func__);
 
-    ECCODES_ASSERT( grib_get_gribex_mode(c) == 0 ); /* default is OFF */
+    ECCODES_ASSERT(grib_get_gribex_mode(c) == 0); /* default is OFF */
     grib_gribex_mode_on(c);
     codes_gribex_mode_on(c);
-    ECCODES_ASSERT( grib_get_gribex_mode(c) == 1 );
+    ECCODES_ASSERT(grib_get_gribex_mode(c) == 1);
     grib_gribex_mode_off(c);
     codes_gribex_mode_off(c);
-    ECCODES_ASSERT( grib_get_gribex_mode(c) == 0 );
-    ECCODES_ASSERT( codes_get_gribex_mode(c) == 0 );
+    ECCODES_ASSERT(grib_get_gribex_mode(c) == 0);
+    ECCODES_ASSERT(codes_get_gribex_mode(c) == 0);
 }
 
 static void test_gts_header_mode()
@@ -464,14 +519,38 @@ static void test_gts_header_mode()
     ECCODES_ASSERT(c->gts_header_on == 0);
 }
 
+static void test_metar_without_end_mark()
+{
+    // A METAR report passed in memory without its final '=': decoding must not go beyond the message
+    printf("Running %s ...\n", __func__);
+
+    const char* report = "METAR LQMO 021350Z 35003KT 9999 FEW030 12/10 Q1013 RMK SLP134";
+    const size_t len = strlen(report);
+    std::vector<unsigned char> buf(2 * len + 2, 0xFF);
+    memcpy(buf.data(), report, len);
+
+    grib_handle* h = grib_handle_new_from_message(NULL, buf.data(), len);
+    ECCODES_ASSERT(h);
+    for (size_t i = len; i < buf.size(); i++) {
+        ECCODES_ASSERT(buf[i] == 0xFF);
+    }
+
+    char remark[32] = { 0 };
+    size_t slen = sizeof(remark);
+    ECCODES_ASSERT(CODES_SUCCESS == codes_get_string(h, "remark", remark, &slen));
+    ECCODES_ASSERT(STR_EQUAL(remark, "SLP134"));
+
+    codes_handle_delete(h);
+}
+
 static void test_data_quality_checks()
 {
     grib_context* c = grib_context_get_default();
     printf("Running %s ...\n", __func__);
 
-    grib_context_set_data_quality_checks(c, 1);//warning
-    grib_context_set_data_quality_checks(c, 2);//error
-    grib_context_set_data_quality_checks(c, 0);//no checks
+    grib_context_set_data_quality_checks(c, 1);  // warning
+    grib_context_set_data_quality_checks(c, 2);  // error
+    grib_context_set_data_quality_checks(c, 0);  // no checks
 }
 
 static void test_edition_change_missing_value()
@@ -514,6 +593,35 @@ static void test_edition_change_missing_value()
     }
 }
 
+static void test_get_message_wrong_total_length()
+{
+    // A totalLength larger than the buffer the handle was created from must not be returned as the message size
+    printf("Running %s ...\n", __func__);
+
+    grib_handle* h = grib_handle_new_from_samples(NULL, "GRIB2");
+    ECCODES_ASSERT(h);
+
+    size_t len = 0;
+    ECCODES_ASSERT(CODES_SUCCESS == codes_get_message_size(h, &len));
+    std::vector<unsigned char> message(len);
+    ECCODES_ASSERT(CODES_SUCCESS == codes_get_message_copy(h, message.data(), &len));
+    codes_handle_delete(h);
+
+    message[14] += 0x10;  // GRIB2 octets 9-16: totalLength is now 4096 bytes more than we have
+
+    h = codes_handle_new_from_message_copy(NULL, message.data(), len);
+    ECCODES_ASSERT(h);
+
+    const void* buffer = NULL;
+    size_t size = 0;
+    ECCODES_ASSERT(CODES_SUCCESS == codes_get_message(h, &buffer, &size));
+    ECCODES_ASSERT(size == len);
+    ECCODES_ASSERT(CODES_SUCCESS == codes_get_message_size(h, &size));
+    ECCODES_ASSERT(size == len);
+
+    codes_handle_delete(h);
+}
+
 static void test_bufr_multi_element_constant_arrays()
 {
     grib_context* c = grib_context_get_default();
@@ -527,11 +635,11 @@ static void test_grib_binary_search()
 {
     printf("Running %s ...\n", __func__);
 
-    double array_asc[] = {-0.1, 33.4, 56.1, 101.8};
-    double array_desc[] = {88, 78, 0, -88};
+    double array_asc[] = { -0.1, 33.4, 56.1, 101.8 };
+    double array_desc[] = { 88, 78, 0, -88 };
     const size_t idx_asc_max = NUMBER(array_asc) - 1;
     const size_t idx_desc_max = NUMBER(array_desc) - 1;
-    size_t idx_upper=0, idx_lower = 0;
+    size_t idx_upper = 0, idx_lower = 0;
 
     grib_binary_search(array_asc, idx_asc_max, 56.0, &idx_upper, &idx_lower);
     ECCODES_ASSERT(idx_lower == 1 && idx_upper == 2);
@@ -555,9 +663,9 @@ static void test_parse_keyval_string()
     int err = 0;
     int values_required = 1;
     int count = 0;
-    grib_values values1[128] = {{0},};
-    grib_values values2[128] = {{0},};
-    grib_values values3[128] = {{0},};
+    grib_values values1[128] = {};
+    grib_values values2[128] = {};
+    grib_values values3[128] = {};
     const int max_count = 128;
     char input1[] = "key1=value1,key2!=value2";
     char input2[] = "x=14";
@@ -566,48 +674,48 @@ static void test_parse_keyval_string()
     count = max_count;
     err = parse_keyval_string(NULL, input1,
                               values_required, GRIB_TYPE_UNDEFINED, values1, &count);
-    ECCODES_ASSERT( !err );
-    ECCODES_ASSERT( count == 2 );
+    ECCODES_ASSERT(!err);
+    ECCODES_ASSERT(count == 2);
     grib_print_values("print values test: values1", values1, stdout, count);
 
-    ECCODES_ASSERT( strcmp(values1[0].name, "key1")==0 );
-    ECCODES_ASSERT( strcmp(values1[0].string_value, "value1")==0 );
-    ECCODES_ASSERT( values1[0].equal == 1 );
-    ECCODES_ASSERT( strcmp(values1[1].name, "key2")==0 );
-    ECCODES_ASSERT( strcmp(values1[1].string_value, "value2")==0 );
-    ECCODES_ASSERT( values1[1].equal == 0 );
+    ECCODES_ASSERT(strcmp(values1[0].name, "key1") == 0);
+    ECCODES_ASSERT(strcmp(values1[0].string_value, "value1") == 0);
+    ECCODES_ASSERT(values1[0].equal == 1);
+    ECCODES_ASSERT(strcmp(values1[1].name, "key2") == 0);
+    ECCODES_ASSERT(strcmp(values1[1].string_value, "value2") == 0);
+    ECCODES_ASSERT(values1[1].equal == 0);
     /* Note how the input is modified by the tokenizer (thanks to strtok_r) */
-    ECCODES_ASSERT( strcmp(input1, "key1=value1")==0 );
-    free( (void*)values1[0].name );
-    free( (void*)values1[1].name );
-    free( (void*)values1[0].string_value );
-    free( (void*)values1[1].string_value );
+    ECCODES_ASSERT(strcmp(input1, "key1=value1") == 0);
+    free((void*)values1[0].name);
+    free((void*)values1[1].name);
+    free((void*)values1[0].string_value);
+    free((void*)values1[1].string_value);
 
     count = max_count;
     err = parse_keyval_string(NULL, input2,
                               values_required, GRIB_TYPE_LONG, values2, &count);
-    ECCODES_ASSERT( !err );
-    ECCODES_ASSERT( count == 1 );
+    ECCODES_ASSERT(!err);
+    ECCODES_ASSERT(count == 1);
     grib_print_values("print values test: values2", values2, stdout, count);
-    ECCODES_ASSERT( strcmp(values2[0].name, "x")==0 );
-    ECCODES_ASSERT( values2[0].long_value == 14 );
-    ECCODES_ASSERT( values2[0].equal == 1 );
-    free( (void*)values2[0].name );
+    ECCODES_ASSERT(strcmp(values2[0].name, "x") == 0);
+    ECCODES_ASSERT(values2[0].long_value == 14);
+    ECCODES_ASSERT(values2[0].equal == 1);
+    free((void*)values2[0].name);
 
     count = max_count;
     err = parse_keyval_string(NULL, input3,
                               values_required, GRIB_TYPE_DOUBLE, values3, &count);
-    ECCODES_ASSERT( !err );
-    ECCODES_ASSERT( count == 1 );
+    ECCODES_ASSERT(!err);
+    ECCODES_ASSERT(count == 1);
     grib_print_values("print values test: values3", values3, stdout, count);
-    ECCODES_ASSERT( strcmp(values3[0].name, "mars.level")==0 );
-    free( (void*)values3[0].name );
+    ECCODES_ASSERT(strcmp(values3[0].name, "mars.level") == 0);
+    free((void*)values3[0].name);
 }
 
 static void test_time_conversions()
 {
     printf("Running %s ...\n", __func__);
-    long result = convert_to_minutes(120, 13); // 120s = 2mins
+    long result = convert_to_minutes(120, 13);  // 120s = 2mins
     ECCODES_ASSERT(result == 2);
 }
 
@@ -615,44 +723,44 @@ static void test_dates()
 {
     printf("Running %s ...\n", __func__);
 
-    ECCODES_ASSERT( is_date_valid(1979,12, 1, 0,0,0) );
-    ECCODES_ASSERT( is_date_valid(1900, 1, 1, 0,0,0) );
-    ECCODES_ASSERT( is_date_valid(1964, 4, 6, 0,0,0) );
-    ECCODES_ASSERT( is_date_valid(2023, 3, 4, 0,0,0) );
-    ECCODES_ASSERT( is_date_valid(2023, 3, 4, 12,0,0) );
-    ECCODES_ASSERT( is_date_valid(2023, 3, 4, 0,10,0) );
-    ECCODES_ASSERT( is_date_valid(2023, 3, 4, 0,0,59) );
-    ECCODES_ASSERT( is_date_valid(0000, 3, 4, 0,0,0) );
-    ECCODES_ASSERT( is_date_valid(2020, 2, 29, 0,0,0) );//leap year
+    ECCODES_ASSERT(is_date_valid(1979, 12, 1, 0, 0, 0));
+    ECCODES_ASSERT(is_date_valid(1900, 1, 1, 0, 0, 0));
+    ECCODES_ASSERT(is_date_valid(1964, 4, 6, 0, 0, 0));
+    ECCODES_ASSERT(is_date_valid(2023, 3, 4, 0, 0, 0));
+    ECCODES_ASSERT(is_date_valid(2023, 3, 4, 12, 0, 0));
+    ECCODES_ASSERT(is_date_valid(2023, 3, 4, 0, 10, 0));
+    ECCODES_ASSERT(is_date_valid(2023, 3, 4, 0, 0, 59));
+    ECCODES_ASSERT(is_date_valid(0000, 3, 4, 0, 0, 0));
+    ECCODES_ASSERT(is_date_valid(2020, 2, 29, 0, 0, 0));  // leap year
 
-    ECCODES_ASSERT( !is_date_valid(  10, -1, 1, 0,0,0) );// bad months
-    ECCODES_ASSERT( !is_date_valid(1900, 0,  1, 0,0,0) );
-    ECCODES_ASSERT( !is_date_valid(1900, 13, 1, 0,0,0) );
+    ECCODES_ASSERT(!is_date_valid(10, -1, 1, 0, 0, 0));  // bad months
+    ECCODES_ASSERT(!is_date_valid(1900, 0, 1, 0, 0, 0));
+    ECCODES_ASSERT(!is_date_valid(1900, 13, 1, 0, 0, 0));
 
-    ECCODES_ASSERT( !is_date_valid(1900, 5,  0, 0,0,0) ); // bad days
-    ECCODES_ASSERT( !is_date_valid(2000, 5, 32, 0,0,0) );
-    ECCODES_ASSERT( !is_date_valid(2000, 5, -7, 0,0,0) );
+    ECCODES_ASSERT(!is_date_valid(1900, 5, 0, 0, 0, 0));  // bad days
+    ECCODES_ASSERT(!is_date_valid(2000, 5, 32, 0, 0, 0));
+    ECCODES_ASSERT(!is_date_valid(2000, 5, -7, 0, 0, 0));
 
-    ECCODES_ASSERT( !is_date_valid(2000, 5, 8, 99,0,0) );//bad hours
-    ECCODES_ASSERT( !is_date_valid(2000, 5, 9, -1,0,0) );
+    ECCODES_ASSERT(!is_date_valid(2000, 5, 8, 99, 0, 0));  // bad hours
+    ECCODES_ASSERT(!is_date_valid(2000, 5, 9, -1, 0, 0));
 
-    ECCODES_ASSERT( !is_date_valid(2000, 5, 8, 0, 61,0) );//bad mins
-    ECCODES_ASSERT( !is_date_valid(2000, 5, 9, 0,-1, 0) );
+    ECCODES_ASSERT(!is_date_valid(2000, 5, 8, 0, 61, 0));  // bad mins
+    ECCODES_ASSERT(!is_date_valid(2000, 5, 9, 0, -1, 0));
 
-    ECCODES_ASSERT( !is_date_valid(2000, 5, 8, 0, 1, -1) );//bad secs
-    ECCODES_ASSERT( !is_date_valid(2000, 5, 9, 0, 1, 60) );
+    ECCODES_ASSERT(!is_date_valid(2000, 5, 8, 0, 1, -1));  // bad secs
+    ECCODES_ASSERT(!is_date_valid(2000, 5, 9, 0, 1, 60));
 
-    ECCODES_ASSERT( !is_date_valid(2023, 2, 29, 0,0,0) );//Feb
+    ECCODES_ASSERT(!is_date_valid(2023, 2, 29, 0, 0, 0));  // Feb
 }
 
 void test_scale_factor_scaled_values()
 {
     printf("Running %s ...\n", __func__);
 
-    int err =0;
+    int err = 0;
     int64_t value, factor;
-    const int64_t scaled_value_max = 4294967295; // usually 4 octets
-    const int64_t scale_factor_max = 255; // usually 1 octet
+    const int64_t scaled_value_max = 4294967295;  // usually 4 octets
+    const int64_t scale_factor_max = 255;         // usually 1 octet
 
     err = compute_scaled_value_and_scale_factor(0, scaled_value_max, scale_factor_max, &value, &factor);
     ECCODES_ASSERT(!err);
@@ -761,23 +869,23 @@ void test_sarray()
 void test_codes_get_product_name()
 {
     printf("Running %s ...\n", __func__);
-    ECCODES_ASSERT( STR_EQUAL("ANY",   codes_get_product_name(PRODUCT_ANY)) );
-    ECCODES_ASSERT( STR_EQUAL("GRIB",  codes_get_product_name(PRODUCT_GRIB)) );
-    ECCODES_ASSERT( STR_EQUAL("BUFR",  codes_get_product_name(PRODUCT_BUFR)) );
-    ECCODES_ASSERT( STR_EQUAL("GTS",   codes_get_product_name(PRODUCT_GTS)) );
-    ECCODES_ASSERT( STR_EQUAL("METAR", codes_get_product_name(PRODUCT_METAR)) );
-    ECCODES_ASSERT( STR_EQUAL("TAF",   codes_get_product_name(PRODUCT_TAF)) );
+    ECCODES_ASSERT(STR_EQUAL("ANY", codes_get_product_name(PRODUCT_ANY)));
+    ECCODES_ASSERT(STR_EQUAL("GRIB", codes_get_product_name(PRODUCT_GRIB)));
+    ECCODES_ASSERT(STR_EQUAL("BUFR", codes_get_product_name(PRODUCT_BUFR)));
+    ECCODES_ASSERT(STR_EQUAL("GTS", codes_get_product_name(PRODUCT_GTS)));
+    ECCODES_ASSERT(STR_EQUAL("METAR", codes_get_product_name(PRODUCT_METAR)));
+    ECCODES_ASSERT(STR_EQUAL("TAF", codes_get_product_name(PRODUCT_TAF)));
 }
 
 void test_codes_get_type_name()
 {
     printf("Running %s ...\n", __func__);
-    ECCODES_ASSERT( STR_EQUAL("long",    codes_get_type_name(GRIB_TYPE_LONG)) );
-    ECCODES_ASSERT( STR_EQUAL("string",  grib_get_type_name(GRIB_TYPE_STRING)) );
-    ECCODES_ASSERT( STR_EQUAL("double",  grib_get_type_name(GRIB_TYPE_DOUBLE)) );
-    ECCODES_ASSERT( STR_EQUAL("bytes",   grib_get_type_name(GRIB_TYPE_BYTES)) );
-    ECCODES_ASSERT( STR_EQUAL("label",   grib_get_type_name(GRIB_TYPE_LABEL)) );
-    ECCODES_ASSERT( STR_EQUAL("section", grib_get_type_name(GRIB_TYPE_SECTION)) );
+    ECCODES_ASSERT(STR_EQUAL("long", codes_get_type_name(GRIB_TYPE_LONG)));
+    ECCODES_ASSERT(STR_EQUAL("string", grib_get_type_name(GRIB_TYPE_STRING)));
+    ECCODES_ASSERT(STR_EQUAL("double", grib_get_type_name(GRIB_TYPE_DOUBLE)));
+    ECCODES_ASSERT(STR_EQUAL("bytes", grib_get_type_name(GRIB_TYPE_BYTES)));
+    ECCODES_ASSERT(STR_EQUAL("label", grib_get_type_name(GRIB_TYPE_LABEL)));
+    ECCODES_ASSERT(STR_EQUAL("section", grib_get_type_name(GRIB_TYPE_SECTION)));
 }
 
 void test_grib_surface_type_requires_value()
@@ -785,19 +893,19 @@ void test_grib_surface_type_requires_value()
     printf("Running %s ...\n", __func__);
     int err = 0;
     int edition = 2;
-    ECCODES_ASSERT( codes_grib_surface_type_requires_value(edition, 103, &err) == 1 && !err );
-    ECCODES_ASSERT( codes_grib_surface_type_requires_value(edition, 160, &err) == 1 && !err );
-    ECCODES_ASSERT( codes_grib_surface_type_requires_value(edition, 10,  &err) == 0 && !err );
+    ECCODES_ASSERT(codes_grib_surface_type_requires_value(edition, 103, &err) == 1 && !err);
+    ECCODES_ASSERT(codes_grib_surface_type_requires_value(edition, 160, &err) == 1 && !err);
+    ECCODES_ASSERT(codes_grib_surface_type_requires_value(edition, 10, &err) == 0 && !err);
 
-    ECCODES_ASSERT( codes_grib_surface_type_requires_value(edition, -1, &err) == 0 );
-    ECCODES_ASSERT( err == GRIB_INVALID_ARGUMENT);
-    ECCODES_ASSERT( codes_grib_surface_type_requires_value(edition, 300, &err) == 0 );
-    ECCODES_ASSERT( err == GRIB_INVALID_ARGUMENT);
+    ECCODES_ASSERT(codes_grib_surface_type_requires_value(edition, -1, &err) == 0);
+    ECCODES_ASSERT(err == GRIB_INVALID_ARGUMENT);
+    ECCODES_ASSERT(codes_grib_surface_type_requires_value(edition, 300, &err) == 0);
+    ECCODES_ASSERT(err == GRIB_INVALID_ARGUMENT);
 
     // not implemented for edition 1
     edition = 1;
-    ECCODES_ASSERT( codes_grib_surface_type_requires_value(edition, 1, &err) == 0 );
-    ECCODES_ASSERT( err == GRIB_NOT_IMPLEMENTED );
+    ECCODES_ASSERT(codes_grib_surface_type_requires_value(edition, 1, &err) == 0);
+    ECCODES_ASSERT(err == GRIB_NOT_IMPLEMENTED);
 }
 
 void test_grib2_choose_PDTN()
@@ -806,10 +914,10 @@ void test_grib2_choose_PDTN()
     int det = true;
     int instant = true;
 
-    ECCODES_ASSERT( 0  == grib2_choose_PDTN(0,  det,  instant) );
-    ECCODES_ASSERT( 8  == grib2_choose_PDTN(0,  det, !instant) );
-    ECCODES_ASSERT( 1  == grib2_choose_PDTN(0, !det,  instant) );
-    ECCODES_ASSERT( 11 == grib2_choose_PDTN(0, !det, !instant) );
+    ECCODES_ASSERT(0 == grib2_choose_PDTN(0, det, instant));
+    ECCODES_ASSERT(8 == grib2_choose_PDTN(0, det, !instant));
+    ECCODES_ASSERT(1 == grib2_choose_PDTN(0, !det, instant));
+    ECCODES_ASSERT(11 == grib2_choose_PDTN(0, !det, !instant));
 }
 
 void test_grib2_select_PDTN()
@@ -826,50 +934,50 @@ void test_grib2_select_PDTN()
     // arguments = eps instant chemical chemical_srcsink chemical_distfn aerosol aerosol_optical
 
     // Chemicals
-    ECCODES_ASSERT( 40 == grib2_select_PDTN(!eps, instant,  chemical, 0, 0, 0, 0) );
-    ECCODES_ASSERT( 41 == grib2_select_PDTN(eps,  instant,  chemical, 0, 0, 0, 0) );
-    ECCODES_ASSERT( 42 == grib2_select_PDTN(!eps, !instant, chemical, 0, 0, 0, 0) );
-    ECCODES_ASSERT( 43 == grib2_select_PDTN(eps,  !instant, chemical, 0, 0, 0, 0) );
+    ECCODES_ASSERT(40 == grib2_select_PDTN(!eps, instant, chemical, 0, 0, 0, 0));
+    ECCODES_ASSERT(41 == grib2_select_PDTN(eps, instant, chemical, 0, 0, 0, 0));
+    ECCODES_ASSERT(42 == grib2_select_PDTN(!eps, !instant, chemical, 0, 0, 0, 0));
+    ECCODES_ASSERT(43 == grib2_select_PDTN(eps, !instant, chemical, 0, 0, 0, 0));
 
     // Chemical source/sink
-    ECCODES_ASSERT( 76 == grib2_select_PDTN(!eps, instant,  !chemical, chemical_srcsink, 0,0,0) );
-    ECCODES_ASSERT( 77 == grib2_select_PDTN(eps,  instant,  !chemical, chemical_srcsink, 0,0,0) );
-    ECCODES_ASSERT( 78 == grib2_select_PDTN(!eps, !instant, !chemical, chemical_srcsink, 0,0,0) );
-    ECCODES_ASSERT( 79 == grib2_select_PDTN(eps,  !instant, !chemical, chemical_srcsink, 0,0,0) );
+    ECCODES_ASSERT(76 == grib2_select_PDTN(!eps, instant, !chemical, chemical_srcsink, 0, 0, 0));
+    ECCODES_ASSERT(77 == grib2_select_PDTN(eps, instant, !chemical, chemical_srcsink, 0, 0, 0));
+    ECCODES_ASSERT(78 == grib2_select_PDTN(!eps, !instant, !chemical, chemical_srcsink, 0, 0, 0));
+    ECCODES_ASSERT(79 == grib2_select_PDTN(eps, !instant, !chemical, chemical_srcsink, 0, 0, 0));
 
     // Chemical distrib. function
-    ECCODES_ASSERT( 58 == grib2_select_PDTN(eps, instant,  0, 0, chemical_distfn, 0, 0) );
-    ECCODES_ASSERT( 68 == grib2_select_PDTN(eps, !instant,  0, 0, chemical_distfn, 0, 0) );
-    ECCODES_ASSERT( 57 == grib2_select_PDTN(!eps, instant,  0, 0, chemical_distfn, 0, 0) );
-    ECCODES_ASSERT( 67 == grib2_select_PDTN(!eps, !instant,  0, 0, chemical_distfn, 0, 0) );
+    ECCODES_ASSERT(58 == grib2_select_PDTN(eps, instant, 0, 0, chemical_distfn, 0, 0));
+    ECCODES_ASSERT(68 == grib2_select_PDTN(eps, !instant, 0, 0, chemical_distfn, 0, 0));
+    ECCODES_ASSERT(57 == grib2_select_PDTN(!eps, instant, 0, 0, chemical_distfn, 0, 0));
+    ECCODES_ASSERT(67 == grib2_select_PDTN(!eps, !instant, 0, 0, chemical_distfn, 0, 0));
 
     // Aerosols
-    ECCODES_ASSERT( 50 == grib2_select_PDTN(!eps, instant,  0, 0, 0, aerosol, 0) );
-    ECCODES_ASSERT( 46 == grib2_select_PDTN(!eps, !instant, 0, 0, 0, aerosol, 0) );
-    ECCODES_ASSERT( 45 == grib2_select_PDTN(eps, instant,   0, 0, 0, aerosol, 0) );
-    ECCODES_ASSERT( 85 == grib2_select_PDTN(eps, !instant,  0, 0, 0, aerosol, 0) );
+    ECCODES_ASSERT(50 == grib2_select_PDTN(!eps, instant, 0, 0, 0, aerosol, 0));
+    ECCODES_ASSERT(46 == grib2_select_PDTN(!eps, !instant, 0, 0, 0, aerosol, 0));
+    ECCODES_ASSERT(45 == grib2_select_PDTN(eps, instant, 0, 0, 0, aerosol, 0));
+    ECCODES_ASSERT(85 == grib2_select_PDTN(eps, !instant, 0, 0, 0, aerosol, 0));
 
     // Aerosol optical
-    ECCODES_ASSERT( 49 == grib2_select_PDTN(eps, instant,  0, 0, 0, 0, aerosol_optical) );
-    ECCODES_ASSERT( 48 == grib2_select_PDTN(!eps, instant, 0, 0, 0, 0, aerosol_optical) );
+    ECCODES_ASSERT(49 == grib2_select_PDTN(eps, instant, 0, 0, 0, 0, aerosol_optical));
+    ECCODES_ASSERT(48 == grib2_select_PDTN(!eps, instant, 0, 0, 0, 0, aerosol_optical));
 
     // Plain vanilla
-    ECCODES_ASSERT(  0 == grib2_select_PDTN(!eps, instant,  !chemical, !chemical_srcsink, !chemical_distfn, !aerosol, 0) );
-    ECCODES_ASSERT(  1 == grib2_select_PDTN(1,1,0,0,0, !aerosol,0) );
-    ECCODES_ASSERT(  8 == grib2_select_PDTN(0,0,0,0,0, !aerosol,0) );
-    ECCODES_ASSERT( 11 == grib2_select_PDTN(1,0,0,0,0, !aerosol,0) );
+    ECCODES_ASSERT(0 == grib2_select_PDTN(!eps, instant, !chemical, !chemical_srcsink, !chemical_distfn, !aerosol, 0));
+    ECCODES_ASSERT(1 == grib2_select_PDTN(1, 1, 0, 0, 0, !aerosol, 0));
+    ECCODES_ASSERT(8 == grib2_select_PDTN(0, 0, 0, 0, 0, !aerosol, 0));
+    ECCODES_ASSERT(11 == grib2_select_PDTN(1, 0, 0, 0, 0, !aerosol, 0));
 
-    //printf("%d\n", grib2_select_PDTN(!eps, instant,  !chemical, !chemical_srcsink, !chemical_distfn, aerosol, 0) );
-    ECCODES_ASSERT( 1 == grib2_is_PDTN_EPS(1) );
-    ECCODES_ASSERT( 1 == grib2_is_PDTN_EPS(11) );
-    ECCODES_ASSERT( 0 == grib2_is_PDTN_EPS(0) );
+    // printf("%d\n", grib2_select_PDTN(!eps, instant,  !chemical, !chemical_srcsink, !chemical_distfn, aerosol, 0) );
+    ECCODES_ASSERT(1 == grib2_is_PDTN_EPS(1));
+    ECCODES_ASSERT(1 == grib2_is_PDTN_EPS(11));
+    ECCODES_ASSERT(0 == grib2_is_PDTN_EPS(0));
 }
 
 void test_codes_get_error_message()
 {
     printf("Running %s ...\n", __func__);
     const char* errmsg = grib_get_error_message(6666);
-    ECCODES_ASSERT( STR_EQUAL(errmsg, "Unknown error -6666"));
+    ECCODES_ASSERT(STR_EQUAL(errmsg, "Unknown error -6666"));
 }
 
 void test_codes_context_set_debug()
@@ -911,12 +1019,13 @@ void test_codes_is_feature_enabled()
         "NETCDF",
         "FORTRAN",
         "GEOGRAPHY",
-        NULL};
+        NULL
+    };
     for (int i = 0; features[i]; ++i) {
         const char* f = features[i];
         printf("\tFeature %s enabled?\t%d\n", f, codes_is_feature_enabled(f));
     }
-    ECCODES_ASSERT( 0 == codes_is_feature_enabled("total rubbish") );
+    ECCODES_ASSERT(0 == codes_is_feature_enabled("total rubbish"));
 }
 
 void test_codes_get_features()
@@ -948,11 +1057,11 @@ static void test_grib_get_binary_scale_fact()
     ECCODES_ASSERT(err == GRIB_OUT_OF_RANGE);
     ECCODES_ASSERT(result == 0);
 
-    result = grib_get_binary_scale_fact(100, 0, 65, &err); // bpv too big
+    result = grib_get_binary_scale_fact(100, 0, 65, &err);  // bpv too big
     ECCODES_ASSERT(err == GRIB_OUT_OF_RANGE);
     ECCODES_ASSERT(result == 0);
 
-    result = grib_get_binary_scale_fact(100, 0, 0, &err); // bpv 0
+    result = grib_get_binary_scale_fact(100, 0, 0, &err);  // bpv 0
     ECCODES_ASSERT(err == GRIB_ENCODING_ERROR);
     ECCODES_ASSERT(result == 0);
 }
@@ -975,70 +1084,70 @@ static void test_expressions()
     grib_handle* h = grib_handle_new_from_samples(c, "GRIB2");
     if (!h) return;
 
-    grib_expression* eTrue = new_true_expression(c);
+    grib_expression* eTrue = new_true_expression();
     ECCODES_ASSERT(eTrue);
     const char* cname = eTrue->class_name();
-    ECCODES_ASSERT( cname && strlen(cname) > 0 );
+    ECCODES_ASSERT(cname && strlen(cname) > 0);
     err = eTrue->evaluate_double(h, &dVal);
     ECCODES_ASSERT(!err && dVal > 0);
     eTrue->print(c, h, stderr);
 
-    grib_expression* eUnOp = new_unop_expression(c, 0, 0, 0);
+    grib_expression* eUnOp = new_unop_expression(0, 0, 0);
     ECCODES_ASSERT(eUnOp);
     cname = eUnOp->class_name();
-    ECCODES_ASSERT( cname && strlen(cname) > 0 );
+    ECCODES_ASSERT(cname && strlen(cname) > 0);
 
-    grib_expression* eBinop = new_binop_expression(c, 0, 0, 0, 0);
+    grib_expression* eBinop = new_binop_expression(0, 0, 0, 0);
     ECCODES_ASSERT(eBinop);
     cname = eBinop->class_name();
-    ECCODES_ASSERT( cname && strlen(cname) > 0 );
+    ECCODES_ASSERT(cname && strlen(cname) > 0);
 
     grib_expression* eSubStr = new_sub_string_expression(c, "atest", 0, 1);
     ECCODES_ASSERT(eSubStr);
     cname = eSubStr->class_name();
-    ECCODES_ASSERT( cname && strlen(cname) > 0 );
+    ECCODES_ASSERT(cname && strlen(cname) > 0);
 
     grib_expression* eLen = new_length_expression(c, "abc");
     ECCODES_ASSERT(eLen);
     cname = eLen->class_name();
-    ECCODES_ASSERT( cname && strlen(cname) > 0 );
+    ECCODES_ASSERT(cname && strlen(cname) > 0);
 
     grib_expression* eIsInt = new_is_integer_expression(c, "edition", 0, 1);
     ECCODES_ASSERT(eIsInt);
     cname = eIsInt->class_name();
-    ECCODES_ASSERT( cname && strlen(cname) > 0 );
+    ECCODES_ASSERT(cname && strlen(cname) > 0);
     dVal = -1;
     err = eIsInt->evaluate_double(h, &dVal);
     ECCODES_ASSERT(!err && dVal > 0);
     const char* result = eIsInt->evaluate_string(h, buf, &size, &err);
-    ECCODES_ASSERT( STR_EQUAL(result, "1") );
+    ECCODES_ASSERT(STR_EQUAL(result, "1"));
 
-    grib_expression* eStrCmp = new_string_compare_expression(c, 0, 0, 0);
+    grib_expression* eStrCmp = new_string_compare_expression(0, 0, 0);
     ECCODES_ASSERT(eStrCmp);
     cname = eStrCmp->class_name();
-    ECCODES_ASSERT( cname && strlen(cname) > 0 );
+    ECCODES_ASSERT(cname && strlen(cname) > 0);
 
-    grib_expression* eLogAnd = new_logical_and_expression(c, 0, 0);
+    grib_expression* eLogAnd = new_logical_and_expression(0, 0);
     ECCODES_ASSERT(eLogAnd);
     cname = eLogAnd->class_name();
-    ECCODES_ASSERT( cname && strlen(cname) > 0 );
+    ECCODES_ASSERT(cname && strlen(cname) > 0);
 
-    grib_expression* eLogOr = new_logical_or_expression(c, 0 ,0);
+    grib_expression* eLogOr = new_logical_or_expression(0, 0);
     ECCODES_ASSERT(eLogOr);
     cname = eLogOr->class_name();
-    ECCODES_ASSERT( cname && strlen(cname) > 0 );
+    ECCODES_ASSERT(cname && strlen(cname) > 0);
 
     grib_expression* eIsInDict = new_is_in_dict_expression(c, "a", "list");
     ECCODES_ASSERT(eIsInDict);
     cname = eIsInDict->class_name();
-    ECCODES_ASSERT( cname && strlen(cname) > 0 );
+    ECCODES_ASSERT(cname && strlen(cname) > 0);
     eIsInDict->evaluate_double(h, &dVal);
     eIsInt->evaluate_string(h, buf, &size, &err);
 
     grib_expression* eIsInList = new_is_in_list_expression(c, "b", "list");
     ECCODES_ASSERT(eIsInList);
     cname = eIsInList->class_name();
-    ECCODES_ASSERT( cname && strlen(cname) > 0 );
+    ECCODES_ASSERT(cname && strlen(cname) > 0);
     printf("\n");
 }
 
@@ -1073,7 +1182,69 @@ static void test_stl_exceptions()
     ECCODES_ASSERT(e == GRIB_RUNTIME_ERROR);
 }
 
-void test_grib_is_all_bits_one() {
+static void test_accessor_store()
+{
+    printf("Running %s ...\n", __func__);
+
+    // More names than the embedded table of the store has slots
+    const size_t count = 5 * eccodes::AccessorStore::CAPACITY;
+    std::vector<char> dummies(count);  // their addresses stand in for accessors
+    auto accessor = [&](size_t i) { return reinterpret_cast<grib_accessor*>(&dummies[i]); };
+    auto name = [](size_t i) { return "key" + std::to_string(i); };
+
+    eccodes::AccessorStore store{};
+    for (size_t i = 0; i < count; ++i) {
+        ECCODES_ASSERT(store.exchange(name(i).c_str(), accessor(i)) == nullptr);
+    }
+    ECCODES_ASSERT(store.size() == count);
+    ECCODES_ASSERT(store.get("absent") == nullptr);
+    for (size_t i = 0; i < count; ++i) {
+        ECCODES_ASSERT(store.get(name(i).c_str()) == accessor(i));
+    }
+    ECCODES_ASSERT(store.exchange(name(0).c_str(), accessor(1)) == accessor(0));
+    ECCODES_ASSERT(store.size() == count);
+
+    for (size_t i = 0; i < count; i += 2) {
+        store.remove(name(i).c_str());
+    }
+    ECCODES_ASSERT(store.size() == count / 2);
+    for (size_t i = 0; i < count; ++i) {
+        ECCODES_ASSERT(store.get(name(i).c_str()) == (i % 2 ? accessor(i) : nullptr));
+    }
+    size_t visited = 0;
+    store.for_each([&](grib_accessor*) { ++visited; });
+    ECCODES_ASSERT(visited == count / 2);
+
+    store.clear();
+    ECCODES_ASSERT(store.size() == 0);
+    ECCODES_ASSERT(store.get(name(1).c_str()) == nullptr);
+    store.release();
+}
+
+static void test_bitmap_element_index()
+{
+    printf("Running %s ...\n", __func__);
+
+    grib_handle* h = grib_handle_new_from_samples(NULL, "GRIB2");
+    ECCODES_ASSERT(h);
+    ECCODES_ASSERT(grib_set_long(h, "bitmapPresent", 1) == GRIB_SUCCESS);
+    size_t count = 0;
+    ECCODES_ASSERT(grib_get_size(h, "bitmap", &count) == GRIB_SUCCESS);
+    ECCODES_ASSERT(count > 0);
+
+    double v = -1;
+    ECCODES_ASSERT(grib_get_double_element(h, "bitmap", 0, &v) == GRIB_SUCCESS);
+    ECCODES_ASSERT(grib_get_double_element(h, "bitmap", (int)count - 1, &v) == GRIB_SUCCESS);
+    // An index which is not one of the bits of the bitmap. The index is unsigned in the accessor,
+    // so a negative one is a very large one: it must not be read
+    ECCODES_ASSERT(grib_get_double_element(h, "bitmap", -1, &v) == GRIB_DECODING_ERROR);
+    ECCODES_ASSERT(grib_get_double_element(h, "bitmap", INT_MIN, &v) == GRIB_DECODING_ERROR);
+
+    grib_handle_delete(h);
+}
+
+void test_grib_is_all_bits_one()
+{
     printf("Running %s ...\n", __func__);
 
     // --- Edge cases for nbits ---
@@ -1194,7 +1365,28 @@ void test_grib_is_all_bits_one() {
     ECCODES_ASSERT(!grib_is_all_bits_one(0x1FFFFFFFFFFFFE, 53));
 }
 
-int main(int argc, char** argv)
+static void test_grib_multi_handle_append()
+{
+    printf("Running %s ...\n", __func__);
+    grib_context* c = grib_context_get_default();
+
+    // The GRIB2 sample has sections 1,3,4,5,6,7 but no local section (section 2)
+    grib_handle* h = grib_handle_new_from_samples(c, "GRIB2");
+    ECCODES_ASSERT(h);
+    grib_multi_handle* mh = grib_multi_handle_new(c);
+    ECCODES_ASSERT(mh);
+
+    ECCODES_ASSERT(grib_multi_handle_append(h, 4, mh) == GRIB_SUCCESS);
+    ECCODES_ASSERT(grib_multi_handle_append(h, 4, mh) == GRIB_SUCCESS);
+    ECCODES_ASSERT(grib_multi_handle_append(h, 2, mh) == GRIB_INVALID_SECTION_NUMBER);
+    ECCODES_ASSERT(grib_multi_handle_append(h, -1, mh) == GRIB_INVALID_SECTION_NUMBER);
+    ECCODES_ASSERT(grib_multi_handle_append(h, 9, mh) == GRIB_INVALID_SECTION_NUMBER);
+
+    grib_multi_handle_delete(mh);
+    grib_handle_delete(h);
+}
+
+int main(int /*argc*/, char** argv)
 {
     printf("Doing unit tests. ecCodes version = %ld\n", grib_get_api_version());
     printf("codes_print_api_version gives: ");
@@ -1203,6 +1395,7 @@ int main(int argc, char** argv)
 
     test_step_units();
     test_grib_get_reduced_row_legacy();
+    test_normalise_longitude_in_degrees();
 
     test_codes_context_set_debug();
     test_codes_get_error_message();
@@ -1230,9 +1423,11 @@ int main(int argc, char** argv)
     test_get_build_date();
     test_gribex_mode();
     test_gts_header_mode();
+    test_metar_without_end_mark();
     test_bufr_multi_element_constant_arrays();
     test_data_quality_checks();
     test_edition_change_missing_value();
+    test_get_message_wrong_total_length();
 
     test_concept_condition_strings();
 
@@ -1257,6 +1452,7 @@ int main(int argc, char** argv)
 
     test_grib_nearest_smaller_ibmfloat();
     test_grib_nearest_smaller_ieeefloat();
+    test_grib_long_to_ieee();
 
     test_string_splitting();
     test_string_ends_with();
@@ -1273,8 +1469,11 @@ int main(int argc, char** argv)
     test_filepool();
     test_expressions();
     test_grib_is_all_bits_one();
+    test_grib_multi_handle_append();
 
     test_stl_exceptions();
+    test_accessor_store();
+    test_bitmap_element_index();
 
     printf("\n\nProgram %s finished\n", argv[0]);
     return 0;

@@ -14,6 +14,7 @@
 label="bufr_operators_test"
 
 tempBufr=temp.$label.bufr
+tempOut=temp.$label.out.bufr
 tempFilt=temp.$label.filt
 tempLog=temp.$label.log
 tempRef=temp.$label.ref
@@ -53,6 +54,19 @@ cat > $tempRef <<EOF
 airTemperature=$HIGH_TEMPERATURE, width=26
 EOF
 diff $tempRef $tempLog
+
+# The width of an element cannot become negative
+# blockNumber (001001) has a width of 7 bits: 7 + (1 - 128) = -120
+cat > $tempFilt <<EOF
+ set unexpandedDescriptors={201001, 1001};
+ write;
+EOF
+set +e
+${tools_dir}/codes_bufr_filter -o $tempBufr $tempFilt $ECCODES_SAMPLES_PATH/BUFR4.tmpl 2>$tempLog
+status=$?
+set -e
+[ $status -ne 0 ]
+grep -q "invalid bit width -120" $tempLog
 
 
 #-----------------------------------------------------------
@@ -102,5 +116,28 @@ res=`${tools_dir}/bufr_get -s unpack=1 -p temperature $tempBufr`
 [ "$res" = "-101" ]
 
 
+#-----------------------------------------------------------
+# Test: operators which take no bits from the data section
+#-----------------------------------------------------------
+cat > $tempFilt <<EOF
+ set numberOfSubsets = 1;
+ set compressedData = 0;
+ set unexpandedDescriptors = { 101010, 235000 };
+ set pack=1;
+ write;
+EOF
+${tools_dir}/codes_bufr_filter -o $tempBufr $tempFilt $f
+${tools_dir}/bufr_dump -p $tempBufr > /dev/null
+
+# Claim more subsets than the (empty) data section can account for. Decoding should fail
+${tools_dir}/bufr_set -s numberOfSubsets=100 $tempBufr $tempOut
+set +e
+${tools_dir}/bufr_dump -p $tempOut > $tempLog 2>&1
+status=$?
+set -e
+[ $status -ne 0 ]
+grep -q "Number of elements exceeds" $tempLog
+
+
 # Clean up
-rm -f $tempBufr $tempRef $tempLog $tempFilt
+rm -f $tempBufr $tempOut $tempRef $tempLog $tempFilt

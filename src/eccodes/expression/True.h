@@ -12,9 +12,11 @@
 
 #include "Expression.h"
 
-namespace eccodes::expression {
+namespace eccodes::expression
+{
 
-class True : public Expression {
+class True : public Expression
+{
 public:
     True() = default;
 
@@ -29,4 +31,4 @@ public:
 
 }  // namespace eccodes::expression
 
-grib_expression* new_true_expression(grib_context*);
+grib_expression* new_true_expression();

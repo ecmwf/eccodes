@@ -22,10 +22,10 @@ namespace eccodes::action
 Assert::Assert(grib_context* context, grib_expression* expression)
 {
     class_name_ = "action_class_assert";
-    next_       = NULL;
-    name_       = grib_context_strdup_persistent(context, "assertion");
-    op_         = grib_context_strdup_persistent(context, "evaluate");
-    context_    = context;
+    next_ = NULL;
+    name_ = grib_context_strdup_persistent(context, "assertion");
+    op_ = grib_context_strdup_persistent(context, "evaluate");
+    context_ = context;
     expression_ = expression;
 }
 
@@ -37,7 +37,7 @@ Assert::~Assert()
     grib_context_free_persistent(context_, op_);
 }
 
-int Assert::create_accessor(grib_section* p, grib_loader* h)
+int Assert::create_accessor(grib_section* p, grib_loader* /*h*/)
 {
     grib_accessor* as = grib_accessor_factory(p, this, 0, NULL);
     if (!as)
@@ -54,18 +54,18 @@ int Assert::create_accessor(grib_section* p, grib_loader* h)
     return GRIB_SUCCESS;
 }
 
-//void Assert::dump(FILE* f, int lvl)
+// void Assert::dump(FILE* f, int lvl)
 //{
-    // int i = 0;
-    // for (i = 0; i < lvl; i++)
-    //     grib_context_print(act->context, f, "     ");
-    // grib_expression_print(act->context, self->expression, 0);
-    // printf("\n");
+//  int i = 0;
+//  for (i = 0; i < lvl; i++)
+//      grib_context_print(act->context, f, "     ");
+//  grib_expression_print(act->context, self->expression, 0);
+//  printf("\n");
 //}
 
 int Assert::execute(grib_handle* h)
 {
-    int ret    = 0;
+    int ret = 0;
     double res = 0;
 
     if ((ret = expression_->evaluate_double(h, &res)) != GRIB_SUCCESS)
@@ -82,7 +82,7 @@ int Assert::execute(grib_handle* h)
     }
 }
 
-int Assert::notify_change(grib_accessor* observer, grib_accessor* observed)
+int Assert::notify_change(grib_accessor* /*observer*/, grib_accessor* observed)
 {
     int ret = GRIB_SUCCESS;
     long lres;

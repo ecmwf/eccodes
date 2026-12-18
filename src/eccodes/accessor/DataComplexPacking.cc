@@ -9,6 +9,11 @@
  */
 
 #include "DataComplexPacking.h"
+#include "grib_ibmfloat.h"
+
+#include <cfloat>
+#include <cmath>
+#include <vector>
 
 namespace eccodes::accessor
 {
@@ -16,30 +21,29 @@ namespace eccodes::accessor
 void DataComplexPacking::init(const long v, grib_arguments* args)
 {
     DataSimplePacking::init(v, args);
-    grib_handle* gh = get_enclosing_handle();
 
-    GRIBEX_sh_bug_present_  = args->get_name(gh, carg_++);
-    ieee_floats_            = args->get_name(gh, carg_++);
-    laplacianOperatorIsSet_ = args->get_name(gh, carg_++);
-    laplacianOperator_      = args->get_name(gh, carg_++);
-    sub_j_                  = args->get_name(gh, carg_++);
-    sub_k_                  = args->get_name(gh, carg_++);
-    sub_m_                  = args->get_name(gh, carg_++);
-    pen_j_                  = args->get_name(gh, carg_++);
-    pen_k_                  = args->get_name(gh, carg_++);
-    pen_m_                  = args->get_name(gh, carg_++);
+    GRIBEX_sh_bug_present_ = args->get_name(carg_++);
+    ieee_floats_ = args->get_name(carg_++);
+    laplacianOperatorIsSet_ = args->get_name(carg_++);
+    laplacianOperator_ = args->get_name(carg_++);
+    sub_j_ = args->get_name(carg_++);
+    sub_k_ = args->get_name(carg_++);
+    sub_m_ = args->get_name(carg_++);
+    pen_j_ = args->get_name(carg_++);
+    pen_k_ = args->get_name(carg_++);
+    pen_m_ = args->get_name(carg_++);
 
     flags_ |= GRIB_ACCESSOR_FLAG_DATA;
 }
 
 int DataComplexPacking::value_count(long* count)
 {
-    int ret         = GRIB_SUCCESS;
+    int ret = GRIB_SUCCESS;
     grib_handle* gh = get_enclosing_handle();
-    long pen_j      = 0;
-    long pen_k      = 0;
-    long pen_m      = 0;
-    *count          = 0;
+    long pen_j = 0;
+    long pen_k = 0;
+    long pen_m = 0;
+    *count = 0;
 
     if (length_ == 0)
         return 0;
@@ -61,28 +65,119 @@ int DataComplexPacking::value_count(long* count)
     return ret;
 }
 
+/*
+ * Weighted least square fit of log(norm) over log(n(n+1)) for the rows ismin..ismax.
+ * Returns the laplacian operator (minus the slope).
+ * rowNorms: the largest absolute coefficient of each row
+ * zeps:     norms below zeps are set to zeps (no log(0)) and get a negligible weight
+ * norms, weights: work arrays of size ismax+1
+ */
+static double fit_laplacian_operator(const double* rowNorms, long ismin, long ismax, double zeps,
+                                     double* norms, double* weights)
+{
+    long loop;
+    double weightedSumOverX = 0.0, weightedSumOverY = 0.0, sumOfWeights = 0.0, x, y;
+    double numerator = 0.0, denominator = 0.0, slope;
+
+    /*
+     * Setup the weights
+     */
+    const double range = (double)(ismax - ismin + 1);
+    for (loop = ismin; loop <= ismax; loop++)
+        weights[loop] = range / (double)(loop - ismin + 1);
+
+    /*
+     * Ensure the norms have a value which is not too small in case of
+     * problems with math functions (e.g. LOG).
+     */
+    for (loop = ismin; loop <= ismax; loop++) {
+        norms[loop] = std::max(rowNorms[loop], zeps);
+        if (norms[loop] == zeps)
+            weights[loop] = 100.0 * zeps;
+    }
+
+    /*
+     * Do linear fit to find the slope
+     */
+    for (loop = ismin; loop <= ismax; loop++) {
+        x = log((double)(loop * (loop + 1)));
+        ECCODES_ASSERT(norms[loop] > 0);
+        y = log(norms[loop]);
+        weightedSumOverX = weightedSumOverX + x * weights[loop];
+        weightedSumOverY = weightedSumOverY + y * weights[loop];
+        sumOfWeights = sumOfWeights + weights[loop];
+    }
+    weightedSumOverX = weightedSumOverX / sumOfWeights;
+    weightedSumOverY = weightedSumOverY / sumOfWeights;
+
+    /*
+     * Perform a least square fit for the equation
+     */
+    for (loop = ismin; loop <= ismax; loop++) {
+        x = log((double)(loop * (loop + 1)));
+        y = log(norms[loop]);
+        numerator =
+            numerator + weights[loop] * (y - weightedSumOverY) * (x - weightedSumOverX);
+        denominator =
+            denominator + weights[loop] * ((x - weightedSumOverX) * (x - weightedSumOverX));
+    }
+    slope = numerator / denominator;
+
+    return -slope;
+}
+
+/*
+ * ECC-2393: Natural logarithm of the largest scaled coefficient, max(norm(n) * (n(n+1))^p),
+ * over the rows ismin..ismax with a non-zero norm. Returns -HUGE_VAL if all norms are zero.
+ */
+static double log_max_scaled_norm(const double* rowNorms, long ismin, long ismax, double p)
+{
+    double result = -HUGE_VAL;
+    for (long loop = ismin; loop <= ismax; loop++) {
+        if (rowNorms[loop] > 0)
+            result = std::max(result, log(rowNorms[loop]) + p * log((double)(loop * (loop + 1))));
+    }
+    return result;
+}
+
+/*
+ * ECC-2393: Largest laplacian operator for which no scaled coefficient of the rows
+ * ismin..ismax exceeds exp(logLimit): norm(n) * (n(n+1))^p <= exp(logLimit) for all n
+ */
+static double max_laplacian_operator(const double* rowNorms, long ismin, long ismax, double logLimit)
+{
+    double result = HUGE_VAL;
+    for (long loop = ismin; loop <= ismax; loop++) {
+        if (rowNorms[loop] > 0)
+            result = std::min(result, (logLimit - log(rowNorms[loop])) / log((double)(loop * (loop + 1))));
+    }
+    return result;
+}
+
 double calculate_pfactor(const grib_context* ctx, const double* spectralField, long fieldTruncation, long subsetTruncation)
 {
     /*long n_vals = ((fieldTruncation+1)*(fieldTruncation+2));*/
     long loop, index, m, n = 0;
     double pFactor, zeps = 1.0e-15;
     long ismin = (subsetTruncation + 1), ismax = (fieldTruncation + 1);
-    double *weights, range, *norms;
-    double weightedSumOverX = 0.0, weightedSumOverY = 0.0, sumOfWeights = 0.0, x, y;
-    double numerator = 0.0, denominator = 0.0, slope;
+    double *weights, *norms, *workNorms;
+
+    /*
+     * ECC-2393: Scaled coefficients above kOverflowLimit cannot be coded: the reference value
+     * is a 32-bit float (IEEE in GRIB2, |x| <= FLT_MAX) and the binary scale factor is at most 127.
+     * An operator limited because of an overflow keeps the scaled coefficients below
+     * kMaxScaledNorm, which leaves a margin for the rounding of the coded operator.
+     */
+    constexpr double kOverflowLimit = FLT_MAX / 2;
+    constexpr double kMaxScaledNorm = 1.0e30;
 
     /* Catch corner case. See GRIB-172 */
     if (ismax - ismin <= 1) {
         return 1; /* any value will do! we cannot do linear fit on a single point! */
     }
 
-    /*
-     * Setup the weights
-     */
-    range   = (double)(ismax - ismin + 1);
     weights = (double*)grib_context_malloc(ctx, (ismax + 1) * sizeof(double));
-    for (loop = ismin; loop <= ismax; loop++)
-        weights[loop] = range / (double)(loop - ismin + 1);
+    workNorms = (double*)grib_context_malloc(ctx, (ismax + 1) * sizeof(double));
 
     /*
      * Compute norms
@@ -118,46 +213,46 @@ double calculate_pfactor(const grib_context* ctx, const double* spectralField, l
     }
 
     /*
-     * Ensure the norms have a value which is not too small in case of
-     * problems with math functions (e.g. LOG).
+     * Catch corner case: fewer than two rows with non-negligible coefficients,
+     * e.g. a field zero-padded to a higher truncation. The fit would then be driven
+     * solely by the artificial zeps norms, giving a huge, meaningless operator
+     * and an IEEE float overflow when scaling. Same fallback as GRIB-172.
      */
+    long numValidNorms = 0;
     for (loop = ismin; loop <= ismax; loop++) {
-        norms[loop] = std::max(norms[loop], zeps);
-        if (norms[loop] == zeps)
-            weights[loop] = 100.0 * zeps;
+        if (norms[loop] > zeps)
+            numValidNorms++;
+    }
+    if (numValidNorms < 2) {
+        grib_context_free(ctx, weights);
+        grib_context_free(ctx, workNorms);
+        grib_context_free(ctx, norms);
+        return 1;
     }
 
-    /*
-     * Do linear fit to find the slope
-     */
-    for (loop = ismin; loop <= ismax; loop++) {
-        x = log((double)(loop * (loop + 1)));
-        ECCODES_ASSERT(norms[loop] > 0);
-        y                = log(norms[loop]);
-        weightedSumOverX = weightedSumOverX + x * weights[loop];
-        weightedSumOverY = weightedSumOverY + y * weights[loop];
-        sumOfWeights     = sumOfWeights + weights[loop];
-    }
-    weightedSumOverX = weightedSumOverX / sumOfWeights;
-    weightedSumOverY = weightedSumOverY / sumOfWeights;
+    pFactor = fit_laplacian_operator(norms, ismin, ismax, zeps, workNorms, weights);
 
     /*
-     * Perform a least square fit for the equation
+     * ECC-2393: For a very steep spectrum, most rows are below zeps and get a negligible
+     * weight: the slope is then fitted on a few steep rows just above the sub-truncation.
+     * Applied up to the full truncation, such an operator makes the scaled coefficients
+     * overflow. Fit again on the real norms (only zero rows are ignored); if the scaled
+     * coefficients would still be too large, use the largest operator that keeps them in range.
      */
-    for (loop = ismin; loop <= ismax; loop++) {
-        x = log((double)(loop * (loop + 1)));
-        y = log(norms[loop]);
-        numerator =
-            numerator + weights[loop] * (y - weightedSumOverY) * (x - weightedSumOverX);
-        denominator =
-            denominator + weights[loop] * ((x - weightedSumOverX) * (x - weightedSumOverX));
+    if (pFactor > 0 && log_max_scaled_norm(norms, ismin, ismax, pFactor) > log(kOverflowLimit)) {
+        const double fitted = pFactor;
+        pFactor = fit_laplacian_operator(norms, ismin, ismax, DBL_MIN, workNorms, weights);
+        if (log_max_scaled_norm(norms, ismin, ismax, pFactor) > log(kMaxScaledNorm))
+            pFactor = std::max(0.0, max_laplacian_operator(norms, ismin, ismax, log(kMaxScaledNorm)));
+        grib_context_log(ctx, GRIB_LOG_DEBUG,
+                         "calculate_pfactor: laplacian operator %g would make the scaled values overflow, using %g",
+                         fitted, pFactor);
     }
-    slope = numerator / denominator;
 
     grib_context_free(ctx, weights);
+    grib_context_free(ctx, workNorms);
     grib_context_free(ctx, norms);
 
-    pFactor = -slope;
     if (pFactor < -9999.9)
         pFactor = -9999.9;
     if (pFactor > 9999.9)
@@ -167,26 +262,32 @@ double calculate_pfactor(const grib_context* ctx, const double* spectralField, l
 
 int DataComplexPacking::pack_double(const double* val, size_t* len)
 {
+    if (use_new_spectral_complex())
+        return pack_new(val, len);
+
     grib_handle* gh = get_enclosing_handle();
 
-    size_t i      = 0;
-    int ret       = GRIB_SUCCESS;
-    long hcount   = 0;
-    long lcount   = 0;
-    long hpos     = 0;
-    long lup      = 0;
-    long mmax     = 0;
-    long n_vals   = 0;
+    size_t i = 0;
+    int ret = GRIB_SUCCESS;
+    long hcount = 0;
+    long lcount = 0;
+    long hpos = 0;
+    long lup = 0;
+    long mmax = 0;
+    long n_vals = 0;
+    // The factors and the packed data are freed on every return
+    std::vector<double> scalsStore;
     double* scals = NULL;
 
     double s = 0;
     double d = 0;
 
+    std::vector<unsigned char> bufStore;
     unsigned char* buf = NULL;
 
     size_t buflen = 0;
-    size_t hsize  = 0;
-    size_t lsize  = 0;
+    size_t hsize = 0;
+    size_t lsize = 0;
 
     unsigned char* hres = NULL;
     unsigned char* lres = NULL;
@@ -194,28 +295,29 @@ int DataComplexPacking::pack_double(const double* val, size_t* len)
     long lpos = 0;
     long maxv = 0;
 
-    long offsetdata              = 0;
-    long bits_per_value          = 0;
-    double reference_value       = 0;
-    long binary_scale_factor     = 0;
-    long decimal_scale_factor    = 0;
+    long offsetdata = 0;
+    long bits_per_value = 0;
+    double reference_value = 0;
+    long binary_scale_factor = 0;
+    long decimal_scale_factor = 0;
     long optimize_scaling_factor = 0;
-    long laplacianOperatorIsSet  = 0;
+    long laplacianOperatorIsSet = 0;
 
-    double laplacianOperator   = 0;
-    long sub_j                 = 0;
-    long sub_k                 = 0;
-    long sub_m                 = 0;
-    long pen_j                 = 0;
-    long pen_k                 = 0;
-    long pen_m                 = 0;
+    double laplacianOperator = 0;
+    long sub_j = 0;
+    long sub_k = 0;
+    long sub_m = 0;
+    long pen_j = 0;
+    long pen_k = 0;
+    long pen_m = 0;
     long GRIBEX_sh_bug_present = 0;
-    long ieee_floats           = 0;
-    double min                 = 0;
-    double max                 = 0;
-    double current_val         = 0;
-    short mixmax_unset         = 0;
+    long ieee_floats = 0;
+    double min = 0;
+    double max = 0;
+    double current_val = 0;
+    short mixmax_unset = 0;
     int bytes;
+    double max_float = 0;  // Largest value the 32-bit format of the unpacked subset can hold
 
     encode_float_proc encode_float = NULL;
 
@@ -262,15 +364,17 @@ int DataComplexPacking::pack_double(const double* val, size_t* len)
     switch (ieee_floats) {
         case 0:
             encode_float = grib_ibm_to_long;
-            bytes        = 4;
+            max_float = IbmTable::vmax;
+            bytes = 4;
             break;
         case 1:
             encode_float = grib_ieee_to_long;
-            bytes        = 4;
+            max_float = IeeeTable<double>::vmax;
+            bytes = 4;
             break;
         case 2:
             encode_float = grib_ieee64_to_long;
-            bytes        = 8;
+            bytes = 8;
             break;
         default:
             return GRIB_NOT_IMPLEMENTED;
@@ -280,6 +384,12 @@ int DataComplexPacking::pack_double(const double* val, size_t* len)
         grib_context_log(context_, GRIB_LOG_ERROR, "%s: Invalid pentagonal resolution parameters", accessor_type().c_str());
         return GRIB_ENCODING_ERROR;
     }
+    // The unpacked subset (JS) must lie within the field truncation (J)
+    if (sub_j > pen_j) {
+        grib_context_log(context_, GRIB_LOG_ERROR, "%s: Invalid subset truncation: JS=%ld is greater than J=%ld",
+                         accessor_type().c_str(), sub_j, pen_j);
+        return GRIB_ENCODING_ERROR;
+    }
 
     n_vals = (pen_j + 1) * (pen_j + 2);
 
@@ -287,13 +397,12 @@ int DataComplexPacking::pack_double(const double* val, size_t* len)
     // Note: in spectral_simple we have one less.
     // See definitions/grib2/templates/template.7.50.def
     //    transient numberOfPackedValues = numberOfValues - 1 : no_copy;
-    if ( (size_t)n_vals == *len + 1) {
-        char convertingFrom[128] = {0,};
+    if ((size_t)n_vals == *len + 1) {
+        char convertingFrom[128] = { 0 };
         size_t slen = sizeof(convertingFrom);
         if (grib_get_string(gh, "convertingFrom", convertingFrom, &slen) == GRIB_SUCCESS &&
-            STR_EQUAL(convertingFrom, "spectral_simple"))
-        {
-            *len += 1; // adjust size
+            STR_EQUAL(convertingFrom, "spectral_simple")) {
+            *len += 1;  // adjust size
             grib_set_long(gh, "numberOfDataPoints", n_vals);
         }
     }
@@ -325,7 +434,8 @@ int DataComplexPacking::pack_double(const double* val, size_t* len)
             values = (double*)val;
         }
         buflen = n_vals * bytes;
-        buf    = (unsigned char*)grib_context_malloc_clear(context_, buflen);
+        bufStore.assign(buflen, 0);
+        buf = bufStore.data();
         grib_ieee_encode_array(context_, values, n_vals, bytes, buf);
         if (d)
             grib_context_free(context_, values);
@@ -342,7 +452,6 @@ int DataComplexPacking::pack_double(const double* val, size_t* len)
             return ret;
 
         grib_buffer_replace(this, buf, buflen, 1, 1);
-        grib_context_free(context_, buf);
         return 0;
     }
 
@@ -361,7 +470,10 @@ int DataComplexPacking::pack_double(const double* val, size_t* len)
 
     buflen = hsize + lsize;
 
-    buf  = (unsigned char*)grib_context_malloc(context_, buflen);
+    // One more byte: the packed bits may end with a partial byte, which is written but not stored
+    // (lsize and the length of the data are rounded down)
+    bufStore.assign(buflen + 1, 0);
+    buf = bufStore.data();
     hres = buf;
     lres = buf + hsize;
 
@@ -370,18 +482,20 @@ int DataComplexPacking::pack_double(const double* val, size_t* len)
     lpos = 0;
     hpos = 0;
 
-    scals = (double*)grib_context_malloc(context_, maxv * sizeof(double));
-    if (!scals) return GRIB_OUT_OF_MEMORY;
+    scalsStore.assign(maxv, 0);
+    scals = scalsStore.data();
+    if (!scals)
+        return GRIB_INTERNAL_ERROR;  // no degrees
 
     scals[0] = 0;
     for (i = 1; i < maxv; i++)
         scals[i] = ((double)pow(i * (i + 1), laplacianOperator));
 
-    mmax   = 0;
-    maxv   = pen_j + 1;
-    i      = 0;
+    mmax = 0;
+    maxv = pen_j + 1;
+    i = 0;
     hcount = 0;
-    sub_k  = sub_j;
+    sub_k = sub_j;
 
     while (maxv > 0) {
         lup = mmax;
@@ -396,8 +510,8 @@ int DataComplexPacking::pack_double(const double* val, size_t* len)
         for (lcount = hcount; lcount < maxv; lcount++) {
             current_val = ((val[i++]) * scals[lup]);
             if (mixmax_unset == 0) {
-                max          = current_val;
-                min          = current_val;
+                max = current_val;
+                min = current_val;
                 mixmax_unset = 1;
             }
 
@@ -417,6 +531,26 @@ int DataComplexPacking::pack_double(const double* val, size_t* len)
         maxv--;
         hcount = 0;
         mmax++;
+    }
+
+    /*
+     * ECC-2393: The scaled values must be codable: the reference value is a 32-bit float
+     * (IBM in GRIB1, IEEE in GRIB2) and the range must fit with a binary scale factor <= 127.
+     * Return an error instead of failing an assertion in the float or scaling functions.
+     */
+    {
+        const double dd = optimize_scaling_factor ? 1.0 : codes_power<double>(+decimal_scale_factor, 10);
+        // Half the largest float: the nearest smaller value of a negative minimum is further from zero
+        const double refLimit = 0.5 * ((ieee_floats == 0) ? IbmTable::vmax : IeeeTable<double>::vmax);
+        const double rangeLimit = std::ldexp(codes_power<double>(bits_per_value, 2) - 1, 127);
+        if (!std::isfinite(min) || !std::isfinite(max) ||
+            fabs(dd * min) > refLimit || fabs(dd * max) > refLimit ||
+            (bits_per_value >= 1 && dd * (max - min) > rangeLimit)) {
+            grib_context_log(context_, GRIB_LOG_ERROR,
+                             "%s: Scaled values out of range (min=%g, max=%g, laplacianOperator=%g)",
+                             accessor_type().c_str(), dd * min, dd * max, laplacianOperator);
+            return GRIB_OUT_OF_RANGE;
+        }
     }
 
     if (optimize_scaling_factor) {
@@ -441,9 +575,9 @@ int DataComplexPacking::pack_double(const double* val, size_t* len)
         }
         binary_scale_factor = grib_get_binary_scale_fact(d * max, reference_value, bits_per_value, &ret);
         if (ret == GRIB_UNDERFLOW) {
-            d                   = 0;
+            d = 0;
             binary_scale_factor = 0;
-            reference_value     = 0;
+            reference_value = 0;
         }
         else {
             if (ret != GRIB_SUCCESS) {
@@ -456,27 +590,38 @@ int DataComplexPacking::pack_double(const double* val, size_t* len)
 
     i = 0;
 
-    mmax   = 0;
-    maxv   = pen_j + 1;
+    mmax = 0;
+    maxv = pen_j + 1;
     hcount = 0;
-    sub_k  = sub_j;
+    sub_k = sub_j;
 
     while (maxv > 0) {
         lup = mmax;
 
         if (sub_k >= 0) {
             for (hcount = 0; hcount < sub_k + 1; hcount++) {
+                double hval[2];
                 if (GRIBEX_sh_bug_present && hcount == sub_k) {
                     /* _test(val[i]*d*scals[lup],1); */
-                    grib_encode_unsigned_long(hres, encode_float((val[i++] * d) * scals[lup]), &hpos, 8 * bytes);
+                    hval[0] = (val[i++] * d) * scals[lup];
                     /* _test(val[i]*d*scals[lup],1); */
-                    grib_encode_unsigned_long(hres, encode_float((val[i++] * d) * scals[lup]), &hpos, 8 * bytes);
+                    hval[1] = (val[i++] * d) * scals[lup];
                 }
                 else {
                     /* _test(val[i]*d,0); */
-                    grib_encode_unsigned_long(hres, encode_float(val[i++]), &hpos, 8 * bytes);
+                    hval[0] = val[i++];
                     /* _test(val[i]*d,0); */
-                    grib_encode_unsigned_long(hres, encode_float(val[i++]), &hpos, 8 * bytes);
+                    hval[1] = val[i++];
+                }
+                for (const double hv : hval) {
+                    // The 32-bit encoders assert on overflow. Written this way so NaN is rejected too
+                    if (bytes == 4 && !(hv <= max_float && hv >= -max_float)) {
+                        grib_context_log(context_, GRIB_LOG_ERROR,
+                                         "%s: value out of range for the unpacked subset: %g (max=%g)",
+                                         accessor_type().c_str(), hv, max_float);
+                        return GRIB_ENCODING_ERROR;
+                    }
+                    grib_encode_unsigned_long(hres, encode_float(hv), &hpos, 8 * bytes);
                 }
                 lup++;
             }
@@ -529,8 +674,6 @@ int DataComplexPacking::pack_double(const double* val, size_t* len)
     if (((hpos / 8) != hsize) && ((lpos / 8) != lsize)) {
         grib_context_log(context_, GRIB_LOG_ERROR,
                          "%s: Mismatch in packing between high resolution and low resolution part", accessor_type().c_str());
-        grib_context_free(context_, buf);
-        grib_context_free(context_, scals);
         return GRIB_INTERNAL_ERROR;
     }
 
@@ -555,8 +698,6 @@ int DataComplexPacking::pack_double(const double* val, size_t* len)
         return ret;
 
     grib_buffer_replace(this, buf, buflen, 1, 1);
-    grib_context_free(context_, buf);
-    grib_context_free(context_, scals);
 
     return ret;
 }
@@ -565,36 +706,36 @@ template <typename T>
 int DataComplexPacking::unpack_real(T* val, size_t* len)
 {
     static_assert(std::is_floating_point<T>::value, "Requires floating point numbers");
-    grib_handle* gh         = get_enclosing_handle();
+    grib_handle* gh = get_enclosing_handle();
 
-    size_t i    = 0;
-    int ret     = GRIB_SUCCESS;
+    size_t i = 0;
+    int ret = GRIB_SUCCESS;
     long hcount = 0;
     long lcount = 0;
-    long hpos   = 0;
-    long lup    = 0;
-    long mmax   = 0;
+    long hpos = 0;
+    long lup = 0;
+    long mmax = 0;
     long n_vals = 0;
-    T* scals    = NULL;
+    T* scals = NULL;
     T *pscals = NULL, *pval = NULL;
 
-    T s                 = 0;
-    T d                 = 0;
+    T s = 0;
+    T d = 0;
     T laplacianOperator = 0;
-    unsigned char* buf  = NULL;
+    unsigned char* buf = NULL;
     unsigned char* hres = NULL;
     unsigned char* lres = NULL;
     unsigned long packed_offset;
     long lpos = 0;
 
-    long maxv                  = 0;
+    long maxv = 0;
     long GRIBEX_sh_bug_present = 0;
-    long ieee_floats           = 0;
+    long ieee_floats = 0;
 
-    long offsetdata           = 0;
-    long bits_per_value       = 0;
-    T reference_value         = 0;
-    long binary_scale_factor  = 0;
+    long offsetdata = 0;
+    long bits_per_value = 0;
+    T reference_value = 0;
+    long binary_scale_factor = 0;
     long decimal_scale_factor = 0;
 
     long sub_j = 0;
@@ -624,6 +765,15 @@ int DataComplexPacking::unpack_real(T* val, size_t* len)
         return ret;
     if ((ret = grib_get_long_internal(gh, bits_per_value_, &bits_per_value)) != GRIB_SUCCESS)
         return ret;
+
+    /*
+     * check we don't decode bpv > max(ulong) as it is
+     * not currently supported by the algorithm
+     */
+    if (bits_per_value > (sizeof(long) * 8)) {
+        return GRIB_INVALID_BPV;
+    }
+
     if ((ret = grib_get_double_internal(gh, reference_value_, &tmp)) != GRIB_SUCCESS)
         return ret;
     reference_value = tmp;
@@ -662,15 +812,15 @@ int DataComplexPacking::unpack_real(T* val, size_t* len)
     switch (ieee_floats) {
         case 0:
             decode_float = grib_long_to_ibm;
-            bytes        = 4;
+            bytes = 4;
             break;
         case 1:
             decode_float = grib_long_to_ieee;
-            bytes        = 4;
+            bytes = 4;
             break;
         case 2:
             decode_float = grib_long_to_ieee64;
-            bytes        = 8;
+            bytes = 8;
             break;
         default:
             return GRIB_NOT_IMPLEMENTED;
@@ -681,6 +831,25 @@ int DataComplexPacking::unpack_real(T* val, size_t* len)
         return GRIB_DECODING_ERROR;
     }
 
+    // J has 2 octets in GRIB1. In GRIB2 the 4-octet numberOfValues limits it to 16 bits too
+    if (sub_j < 0 || sub_j > pen_j || pen_j > 0xFFFF) {
+        grib_context_log(context_, GRIB_LOG_ERROR, "%s: Invalid pentagonal resolution parameters (J=%ld, JS=%ld)",
+                         accessor_type().c_str(), pen_j, sub_j);
+        return GRIB_DECODING_ERROR;
+    }
+
+    // We decode (J+1)*(J+2) values whatever value_count() returned above
+    // (e.g. numberOfValues in GRIB2, or 0 for an empty data section in GRIB1),
+    // so check the size of the array before storing anything in it.
+    // Note: Same as *len < (pen_j + 1) * (pen_j + 2) but that product can overflow
+    if (*len / (pen_j + 2) < (size_t)(pen_j + 1)) {
+        grib_context_log(context_, GRIB_LOG_ERROR, "%s::%s: Invalid values *len=%zu, J=%ld needs (J+1)*(J+2).",
+                         accessor_type().c_str(), __func__, *len, pen_j);
+        grib_context_log(context_, GRIB_LOG_ERROR, "Make sure your array is large enough.");
+        return GRIB_ARRAY_TOO_SMALL;
+    }
+    n_vals = (pen_j + 1) * (pen_j + 2);
+
     buf = gh->buffer->data;
 
     maxv = pen_j + 1;
@@ -689,20 +858,39 @@ int DataComplexPacking::unpack_real(T* val, size_t* len)
     hres = buf;
     lres = buf;
 
+    // The keys may describe more data than the message contains (e.g. after the truncation was set,
+    // before the values are): decode zeros for the missing bytes instead of reading past the message
+    std::vector<unsigned char> padded;
+    auto padTo = [&](size_t needed) {
+        const size_t available = gh->buffer->ulength > (size_t)byte_offset() ? gh->buffer->ulength - byte_offset() : 0;
+        if (available < needed) {
+            padded.assign(needed, 0);
+            if (available)
+                memcpy(padded.data(), buf, available);
+            buf = hres = lres = padded.data();
+        }
+    };
+
     if (pen_j == sub_j) {
-        n_vals = (pen_j + 1) * (pen_j + 2);
-        d      = codes_power<T>(-decimal_scale_factor, 10);
+        d = codes_power<T>(-decimal_scale_factor, 10);
+        padTo((size_t)n_vals * bytes);
 
         grib_ieee_decode_array<T>(context_, buf, n_vals, bytes, val);
         if (d) {
             for (i = 0; i < n_vals; i++)
                 val[i] *= d;
         }
+        *len = n_vals;
         return 0;
     }
 
     packed_offset = byte_offset() + bytes * (sub_k + 1) * (sub_k + 2);
-    lpos          = 8 * (packed_offset - offsetdata);
+    lpos = 8 * (packed_offset - offsetdata);
+    {
+        const size_t unpacked = (size_t)((sub_k + 1) * (sub_k + 2));
+        const size_t packed = (size_t)((pen_j + 1) * (pen_j + 2)) - unpacked;
+        padTo(std::max(unpacked * bytes, (size_t)((lpos + (long)packed * bits_per_value + 7) / 8)));
+    }
 
     s = codes_power<T>(binary_scale_factor, 2);
     d = codes_power<T>(-decimal_scale_factor, 10);
@@ -748,7 +936,7 @@ int DataComplexPacking::unpack_real(T* val, size_t* len)
         }
 
         pscals = scals + lup;
-        pval   = val + i;
+        pval = val + i;
 #if FAST_BIG_ENDIAN
         grib_decode_double_array_complex(lres,
                                          &lpos, bits_per_value,
@@ -773,15 +961,7 @@ int DataComplexPacking::unpack_real(T* val, size_t* len)
         mmax++;
     }
 
-    //ECCODES_ASSERT(*len >= i);
-    if (*len < i) {
-        grib_context_log(context_, GRIB_LOG_ERROR, "%s::%s: Invalid values *len=%zu and i=%zu.",
-                         accessor_type().c_str(), __func__, *len, i);
-        grib_context_log(context_, GRIB_LOG_ERROR, "Make sure your array is large enough.");
-        ret = GRIB_ARRAY_TOO_SMALL;
-    } else {
-        *len = i;
-    }
+    *len = i;
 
     grib_context_free(context_, scals);
 
@@ -790,7 +970,78 @@ int DataComplexPacking::unpack_real(T* val, size_t* len)
 
 int DataComplexPacking::unpack_double(double* val, size_t* len)
 {
+    if (use_new_spectral_complex())
+        return unpack_new(val, len);
     return unpack_real<double>(val, len);
+}
+
+int DataComplexPacking::unpack_double_element_set(const size_t* index_array, size_t len, double* val_array)
+{
+    long count = 0;
+    int err = value_count(&count);
+    if (err != GRIB_SUCCESS)
+        return err;
+    size_t size = count < 0 ? 0 : static_cast<size_t>(count);
+    for (size_t i = 0; i < len; i++) {
+        if (index_array[i] >= size) {
+            grib_context_log(context_, GRIB_LOG_ERROR, "%s: %s: Invalid index %zu (should be less than %zu)",
+                             accessor_type().c_str(), __func__, index_array[i], size);
+            return GRIB_INVALID_ARGUMENT;
+        }
+    }
+    if (len == 0)
+        return GRIB_SUCCESS;
+
+    // The coefficients cannot be decoded one by one cheaply (the unpacked ones come first, the
+    // packed ones have a factor per degree): unpack them all
+    double* values = (double*)grib_context_malloc(context_, size * sizeof(double));
+    if (!values)
+        return GRIB_OUT_OF_MEMORY;
+    err = unpack_double(values, &size);
+    if (err == GRIB_SUCCESS) {
+        for (size_t i = 0; i < len; i++) {
+            if (index_array[i] >= size) {
+                err = GRIB_INVALID_ARGUMENT;
+                break;
+            }
+            val_array[i] = values[index_array[i]];
+        }
+    }
+    grib_context_free(context_, values);
+    return err;
+}
+
+int DataComplexPacking::unpack_double_element(size_t i, double* val)
+{
+    return unpack_double_element_set(&i, 1, val);
+}
+
+int DataComplexPacking::unpack_double_subarray(double* val, size_t start, size_t len)
+{
+    long count = 0;
+    int err = value_count(&count);
+    if (err != GRIB_SUCCESS)
+        return err;
+    size_t size = count < 0 ? 0 : static_cast<size_t>(count);
+    if (start > size || len > size - start) {
+        grib_context_log(context_, GRIB_LOG_ERROR, "%s: %s: Invalid range: start %zu, length %zu (%zu values)",
+                         accessor_type().c_str(), __func__, start, len, size);
+        return GRIB_INVALID_ARGUMENT;
+    }
+    if (len == 0)
+        return GRIB_SUCCESS;
+    double* values = (double*)grib_context_malloc(context_, size * sizeof(double));
+    if (!values)
+        return GRIB_OUT_OF_MEMORY;
+    err = unpack_double(values, &size);
+    if (err == GRIB_SUCCESS) {
+        if (start > size || len > size - start)
+            err = GRIB_INVALID_ARGUMENT;
+        else
+            memcpy(val, values + start, len * sizeof(double));
+    }
+    grib_context_free(context_, values);
+    return err;
 }
 
 int DataComplexPacking::unpack_float(float* val, size_t* len)
@@ -800,7 +1051,10 @@ int DataComplexPacking::unpack_float(float* val, size_t* len)
 
     // return unpack<float>(a, val, len);
 
-    size_t size  = *len;
+    if (use_new_spectral_complex())
+        return unpack_new(val, len);  // the doubles converted, as below
+
+    size_t size = *len;
     double* val8 = (double*)grib_context_malloc(context_, size * (sizeof(double)));
     if (!val8) return GRIB_OUT_OF_MEMORY;
 
@@ -810,7 +1064,7 @@ int DataComplexPacking::unpack_float(float* val, size_t* len)
         return err;
     }
 
-    for (size_t i = 0; i < size; i++)
+    for (size_t i = 0; i < *len; i++)
         val[i] = val8[i];
     grib_context_free(context_, val8);
 

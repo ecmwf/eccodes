@@ -19,8 +19,8 @@ void SmartTableColumn::init(const long len, grib_arguments* params)
     Gen::init(len, params);
     int n = 0;
 
-    smartTable_ = params->get_name(get_enclosing_handle(), n++);
-    index_      = params->get_long(get_enclosing_handle(), n++);
+    smartTable_ = params->get_name(n++);
+    index_ = params->get_long(get_enclosing_handle(), n++);
 
     length_ = 0;
     flags_ |= GRIB_ACCESSOR_FLAG_READ_ONLY;
@@ -48,7 +48,7 @@ int SmartTableColumn::unpack_string_array(char** buffer, size_t* len)
     size_t size = 1;
     long* code;
     int err = GRIB_SUCCESS;
-    char tmp[1024] = {0,};
+    char tmp[1024] = { 0 };
 
     tableAccessor = (SmartTable*)grib_find_accessor(get_enclosing_handle(), smartTable_);
     if (!tableAccessor) {
@@ -57,16 +57,21 @@ int SmartTableColumn::unpack_string_array(char** buffer, size_t* len)
         return GRIB_NOT_FOUND;
     }
 
-    err = grib_get_size_acc(get_enclosing_handle(), (grib_accessor*)tableAccessor, &size);
+    err = grib_get_size_acc((grib_accessor*)tableAccessor, &size);
     if (err)
         return err;
     if (*len < size) {
         return GRIB_BUFFER_TOO_SMALL;
     }
+    if (size == 0) {
+        // No codes e.g., BUFR operator descriptors which expand to nothing
+        *len = 0;
+        return GRIB_SUCCESS;
+    }
 
     code = (long*)grib_context_malloc_clear(context_, sizeof(long) * size);
     if (!code) {
-        grib_context_log(context_, GRIB_LOG_FATAL, "%s: Memory allocation error: %zu bytes", name_, size);
+        grib_context_log(context_, GRIB_LOG_ERROR, "%s: Memory allocation error: %zu bytes", name_, sizeof(long) * size);
         return GRIB_OUT_OF_MEMORY;
     }
 
@@ -113,11 +118,15 @@ int SmartTableColumn::unpack_long(long* val, size_t* len)
         return GRIB_NOT_FOUND;
     }
 
-    err = grib_get_size_acc(get_enclosing_handle(), (grib_accessor*)tableAccessor, &size);
+    err = grib_get_size_acc((grib_accessor*)tableAccessor, &size);
     if (err)
         return err;
     if (*len < size) {
         return GRIB_BUFFER_TOO_SMALL;
+    }
+    if (size == 0) {
+        *len = 0;
+        return GRIB_SUCCESS;
     }
 
     code = (long*)grib_context_malloc_clear(context_, sizeof(long) * size);
@@ -146,8 +155,8 @@ int SmartTableColumn::unpack_long(long* val, size_t* len)
 int SmartTableColumn::value_count(long* count)
 {
     size_t size = 0;
-    int err     = 0;
-    *count      = 0;
+    int err = 0;
+    *count = 0;
 
     if (!smartTable_)
         return 0;

@@ -18,8 +18,8 @@ void ReferenceValueError::init(const long l, grib_arguments* c)
     Double::init(l, c);
     int n = 0;
 
-    referenceValue_ = c->get_name(get_enclosing_handle(), n++);
-    floatType_      = c->get_name(get_enclosing_handle(), n++);
+    referenceValue_ = c->get_name(n++);
+    floatType_ = c->get_name(n++);
 
     flags_ |= GRIB_ACCESSOR_FLAG_READ_ONLY;
     length_ = 0;
@@ -27,7 +27,7 @@ void ReferenceValueError::init(const long l, grib_arguments* c)
 
 int ReferenceValueError::unpack_double(double* val, size_t* len)
 {
-    int ret               = GRIB_SUCCESS;
+    int ret = GRIB_SUCCESS;
     double referenceValue = 0;
 
     if ((ret = grib_get_double_internal(get_enclosing_handle(),
@@ -35,11 +35,17 @@ int ReferenceValueError::unpack_double(double* val, size_t* len)
         return ret;
 
     if (!strcmp(floatType_, "ibm"))
-        *val = grib_ibmfloat_error(referenceValue);
+        ret = grib_ibmfloat_error(referenceValue, val);
     else if (!strcmp(floatType_, "ieee"))
-        *val = grib_ieeefloat_error(referenceValue);
+        ret = grib_ieeefloat_error(referenceValue, val);
     else
         ECCODES_ASSERT(1 == 0);
+
+    if (ret != GRIB_SUCCESS) {
+        grib_context_log(context_, GRIB_LOG_ERROR, "%s: %s=%g is out of range (%s float)",
+                         name_, referenceValue_, referenceValue, floatType_);
+        return ret;
+    }
 
     if (ret == GRIB_SUCCESS)
         *len = 1;

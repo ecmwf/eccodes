@@ -16,8 +16,8 @@ namespace eccodes::accessor
 void DataG2ComplexPacking::init(const long v, grib_arguments* args)
 {
     DataComplexPacking::init(v, args);
-    numberOfValues_ = args->get_name(get_enclosing_handle(), carg_++);
-    edition_        = 2;
+    numberOfValues_ = args->get_name(carg_++);
+    edition_ = 2;
 
     flags_ |= GRIB_ACCESSOR_FLAG_DATA;
 }
@@ -31,12 +31,26 @@ int DataG2ComplexPacking::value_count(long* numberOfValues)
 
 int DataG2ComplexPacking::pack_double(const double* val, size_t* len)
 {
+    return pack(val, len);
+}
+
+int DataG2ComplexPacking::pack_float(const float* val, size_t* len)
+{
+    // Floats are packed by the ecpack_spectral_complex library only: the legacy code packs doubles
+    if (!use_new_spectral_complex())
+        return pack_float_as_double(val, len);
+    return pack(val, len);
+}
+
+template <typename T>
+int DataG2ComplexPacking::pack(const T* val, size_t* len)
+{
     int ret = GRIB_SUCCESS;
 
     if (*len == 0)
         return GRIB_NO_VALUES;
 
-    ret = DataComplexPacking::pack_double(val, len);
+    ret = pack_values(val, len);
 
     if (ret == GRIB_SUCCESS)
         ret = grib_set_long_internal(get_enclosing_handle(), numberOfValues_, *len);

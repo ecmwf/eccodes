@@ -20,8 +20,8 @@ long Spd::byte_count()
 
 long Spd::compute_byte_count()
 {
-    long numberOfBits         = 0;
-    long numberOfElements     = 0;
+    long numberOfBits = 0;
+    long numberOfElements = 0;
 
     int ret = grib_get_long(get_enclosing_handle(), numberOfBits_, &numberOfBits);
     if (ret) {
@@ -44,16 +44,16 @@ long Spd::compute_byte_count()
 void Spd::init(const long len, grib_arguments* args)
 {
     Long::init(len, args);
-    int n             = 0;
-    numberOfBits_     = args->get_name(get_enclosing_handle(), n++);
-    numberOfElements_ = args->get_name(get_enclosing_handle(), n++);
-    length_           = compute_byte_count();
+    int n = 0;
+    numberOfBits_ = args->get_name(n++);
+    numberOfElements_ = args->get_name(n++);
+    length_ = compute_byte_count();
 }
 
 int Spd::unpack_long(long* val, size_t* len)
 {
-    long pos          = offset_ * 8;
-    long rlen         = 0;
+    long pos = offset_ * 8;
+    long rlen = 0;
     long numberOfBits = 0;
 
     int ret = value_count(&rlen);
@@ -70,8 +70,22 @@ int Spd::unpack_long(long* val, size_t* len)
     ret = grib_get_long(get_enclosing_handle(), numberOfBits_, &numberOfBits);
     if (ret)
         return ret;
-    if (numberOfBits > 64) {
+    if (numberOfBits < 0 || numberOfBits > 64) {
         grib_context_log(context_, GRIB_LOG_ERROR, "Invalid number of bits: %ld", numberOfBits);
+        return GRIB_DECODING_ERROR;
+    }
+    if (numberOfBits == 0) {
+        // Nothing is stored: do not read the sign bit of the last element
+        for (long i = 0; i < rlen; i++)
+            val[i] = 0;
+        *len = rlen;
+        return GRIB_SUCCESS;
+    }
+
+    // The keys may have changed since length_ was computed: never read beyond our own bytes
+    if (rlen > (length_ * 8) / numberOfBits) {
+        grib_context_log(context_, GRIB_LOG_ERROR, "%s: %ld values of %ld bits do not fit in %ld bytes",
+                         name_, rlen, numberOfBits, length_);
         return GRIB_DECODING_ERROR;
     }
 
@@ -87,13 +101,13 @@ int Spd::unpack_long(long* val, size_t* len)
 
 int Spd::pack_long(const long* val, size_t* len)
 {
-    int ret            = 0;
-    long off           = 0;
-    long numberOfBits  = 0;
-    size_t buflen      = 0;
+    int ret = 0;
+    long off = 0;
+    long numberOfBits = 0;
+    size_t buflen = 0;
     unsigned char* buf = NULL;
-    unsigned long i    = 0;
-    long rlen          = 0;
+    unsigned long i = 0;
+    long rlen = 0;
 
     ret = value_count(&rlen);
     if (ret)
@@ -109,7 +123,7 @@ int Spd::pack_long(const long* val, size_t* len)
         return ret;
 
     buflen = compute_byte_count();
-    buf    = (unsigned char*)grib_context_malloc_clear(context_, buflen);
+    buf = (unsigned char*)grib_context_malloc_clear(context_, buflen);
 
     for (i = 0; i < rlen - 1; i++) {
         grib_encode_unsigned_longb(buf, val[i], &off, numberOfBits);

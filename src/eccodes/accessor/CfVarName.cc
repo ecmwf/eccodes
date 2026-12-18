@@ -16,36 +16,39 @@ namespace eccodes::accessor
 void CfVarName::init(const long l, grib_arguments* arg)
 {
     Ascii::init(l, arg);
-    grib_handle* h = get_enclosing_handle();
-    defaultKey_    = arg->get_name(h, 0);
+    defaultKey_ = arg->get_name(0);
 }
 
 int CfVarName::unpack_string(char* val, size_t* len)
 {
-    grib_handle* h       = get_enclosing_handle();
-    char defaultKey[256] = {0,};
-    size_t size       = sizeof(defaultKey) / sizeof(*defaultKey);
+    grib_handle* h = get_enclosing_handle();
+    char defaultKey[256] = { 0 };
+    size_t size = sizeof(defaultKey) / sizeof(*defaultKey);
     char* pDefaultKey = defaultKey;
+    char result[300] = { 0 };
 
     int err = grib_get_string(h, defaultKey_, defaultKey, &size);
     if (err) return err;
-    ECCODES_ASSERT(size > 0);
-    ECCODES_ASSERT(strlen(defaultKey) > 0);
 
-    if (STR_EQUAL(defaultKey, "~") || isdigit(defaultKey[0])) {
-        // NetCDF variables cannot start with a digit
+    if (strlen(defaultKey) == 0 || STR_EQUAL(defaultKey, "~") || isdigit(defaultKey[0])) {
+        // NetCDF variables cannot be empty or start with a digit
         long paramId = 0;
-        err          = grib_get_long(h, "paramId", &paramId);
+        err = grib_get_long(h, "paramId", &paramId);
         if (err)
-            snprintf(val, 1024, "%s", "unknown");
+            snprintf(result, sizeof(result), "%s", "unknown");
         else
-            snprintf(val, 1024, "p%ld", paramId);
+            snprintf(result, sizeof(result), "p%ld", paramId);
     }
     else {
-        snprintf(val, 1024, "%s", pDefaultKey);
+        snprintf(result, sizeof(result), "%s", pDefaultKey);
     }
-    size = strlen(val);
-    *len = size + 1;
+    size = strlen(result) + 1;  // with the terminating NUL
+    if (*len < size) {
+        *len = size;
+        return GRIB_BUFFER_TOO_SMALL;
+    }
+    memcpy(val, result, size);
+    *len = size;
     return GRIB_SUCCESS;
 }
 

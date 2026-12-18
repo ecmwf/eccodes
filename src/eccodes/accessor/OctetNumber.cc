@@ -17,8 +17,8 @@ void OctetNumber::init(const long l, grib_arguments* c)
 {
     Long::init(l, c);
 
-    int n  = 0;
-    left_  = c->get_name(get_enclosing_handle(), n++);
+    int n = 0;
+    left_ = c->get_name(n++);
     right_ = c->get_long(get_enclosing_handle(), n++);
 
     length_ = 0;
@@ -40,7 +40,7 @@ int OctetNumber::unpack_long(long* val, size_t* len)
     return ret;
 }
 
-int OctetNumber::pack_long(const long* val, size_t* len)
+int OctetNumber::pack_long(const long* /*val*/, size_t* /*len*/)
 {
     return GRIB_SUCCESS;
 }

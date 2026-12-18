@@ -20,8 +20,8 @@ class DataSimplePacking : public Values
 {
 public:
     DataSimplePacking() :
-        Values() { }
-    const AccessorType& accessor_type() const override {{ return accessor_type_; }}
+        Values() {}
+    const AccessorType& accessor_type() const override { return accessor_type_; }
     int pack_double(const double* val, size_t* len) override;
     int unpack_double(double* val, size_t* len) override;
     int unpack_float(float* val, size_t* len) override;
@@ -32,6 +32,15 @@ public:
     int unpack_double_subarray(double* val, size_t start, size_t len) override;
 
 protected:
+    // true: use the ecpack_simple library (packages/ecpack_simple), false: the legacy code.
+    // The legacy code is the default; ECCODES_USE_ECPACK_SIMPLE=1 selects the library.
+    static bool use_new_simple_packing();
+
+    int check_data_bits(size_t first_bit, size_t nbits);
+    bool data_section_is_empty();
+    int unpack_float_from_double(float* val, size_t* len);
+    int unpack_double_element_set_from_array(const size_t* index_array, size_t len, double* val_array);
+
     int edition_ = 0;
     const char* units_factor_ = nullptr;
     const char* units_bias_ = nullptr;
@@ -44,11 +53,12 @@ protected:
     const char* optimize_scaling_factor_ = nullptr;
 
 private:
-    template <typename T> int unpack(T* val, size_t* len);
+    template <typename T>
+    int unpack(T* val, size_t* len);
     int _unpack_double(double* val, size_t* len, unsigned char* buf, long pos, size_t n_vals);
 
 public:
-    static constexpr AccessorType accessor_type_{"data_simple_packing"};
+    static constexpr AccessorType accessor_type_{ "data_simple_packing" };
 };
 
 }  // namespace eccodes::accessor

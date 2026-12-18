@@ -12,11 +12,13 @@
 
 #include "Expression.h"
 
-namespace eccodes::expression {
+namespace eccodes::expression
+{
 
-class LogicalAnd : public Expression {
+class LogicalAnd : public Expression
+{
 public:
-    LogicalAnd(grib_context*, Expression*, Expression*);
+    LogicalAnd(Expression*, Expression*);
 
     void destroy(grib_context*) override;
     void print(grib_context*, grib_handle*, FILE*) const override;
@@ -28,10 +30,10 @@ public:
     const char* class_name() const override { return "logical_and"; };
 
 private:
-    Expression* left_  = nullptr;
+    Expression* left_ = nullptr;
     Expression* right_ = nullptr;
 };
 
 }  // namespace eccodes::expression
 
-grib_expression* new_logical_and_expression(grib_context*, grib_expression*, grib_expression*);
+grib_expression* new_logical_and_expression(grib_expression*, grib_expression*);

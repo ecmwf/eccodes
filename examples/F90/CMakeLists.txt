@@ -14,6 +14,7 @@ list( APPEND test_bins
     bufr_expanded
     bufr_get_keys
     bufr_get_string_array
+    bufr_get_string_exact_length
     bufr_keys_iterator
     bufr_read_header
     bufr_read_scatterometer
@@ -28,6 +29,7 @@ list( APPEND test_bins
     codes_ecc-1392
     codes_f90_misc
     codes_load_file
+    codes_oss_scanner
     codes_scan_file
     codes_set_paths
     get_native_type
@@ -47,6 +49,7 @@ list( APPEND test_bins
     grib_get_pl
     grib_get_pv
     grib_get_set_uuid
+    grib_get_string_exact_length
     grib_index
     grib_keys_iterator
     grib_keys_iterator_skip
@@ -68,6 +71,8 @@ list( APPEND test_bins
     grib_set_keys
     grib_set_missing
     grib_set_pv
+    grib_set_real4_array
+    grib_single_precision_packing
     key_is_computed)
 
 foreach( tool ${test_bins} )
@@ -90,10 +95,14 @@ if( HAVE_BUILD_TOOLS )
           grib_set_pv
           grib_set_data
           grib_set_data_force
+          grib_set_real4_array
+          grib_single_precision_packing
           bufr_ecc-1284
           bufr_ecc-1019
           get_native_type
           key_is_computed
+          bufr_get_string_exact_length
+          grib_get_string_exact_length
           grib_ecc-671 )
     list( APPEND tests_extra
           grib_index
@@ -118,6 +127,7 @@ if( HAVE_BUILD_TOOLS )
           grib_nearest_single
           grib_nearest_four_single
           grib_precision
+          grib_single_precision_data
           grib_print_data
           grib_set_keys
           grib_set_bitmap
@@ -138,6 +148,7 @@ if( HAVE_BUILD_TOOLS )
           bufr_get_keys
           bufr_get_string_array
           bufr_keys_iterator
+          codes_oss_scanner
           bufr_read_header
           bufr_read_scatterometer
           bufr_read_synop
@@ -154,10 +165,14 @@ else()
           grib_set_pv
           grib_set_data
           grib_set_data_force
+          grib_set_real4_array
+          grib_single_precision_packing
           codes_set_paths
           codes_f90_misc
           get_native_type
           key_is_computed
+          bufr_get_string_exact_length
+          grib_get_string_exact_length
           grib_ecc-671 )
     list( APPEND tests_extra
           grib_index
@@ -173,6 +188,7 @@ else()
           grib_nearest_single
           grib_nearest_four_single
           grib_precision
+          grib_single_precision_data
           grib_print_data
           grib_set_missing
           grib_samples

@@ -19,18 +19,17 @@ namespace eccodes::accessor
 void DataPngPacking::init(const long v, grib_arguments* args)
 {
     Values::init(v, args);
-    grib_handle* h = get_enclosing_handle();
 
-    number_of_values_      = args->get_name(h, carg_++);
-    reference_value_       = args->get_name(h, carg_++);
-    binary_scale_factor_   = args->get_name(h, carg_++);
-    decimal_scale_factor_  = args->get_name(h, carg_++);
-    bits_per_value_        = args->get_name(h, carg_++);
-    ni_                    = args->get_name(h, carg_++);
-    nj_                    = args->get_name(h, carg_++);
-    list_defining_points_  = args->get_name(h, carg_++);
-    number_of_data_points_ = args->get_name(h, carg_++);
-    scanning_mode_         = args->get_name(h, carg_++);
+    number_of_values_ = args->get_name(carg_++);
+    reference_value_ = args->get_name(carg_++);
+    binary_scale_factor_ = args->get_name(carg_++);
+    decimal_scale_factor_ = args->get_name(carg_++);
+    bits_per_value_ = args->get_name(carg_++);
+    ni_ = args->get_name(carg_++);
+    nj_ = args->get_name(carg_++);
+    list_defining_points_ = args->get_name(carg_++);
+    number_of_data_points_ = args->get_name(carg_++);
+    scanning_mode_ = args->get_name(carg_++);
     flags_ |= GRIB_ACCESSOR_FLAG_DATA;
 }
 
@@ -54,7 +53,10 @@ typedef struct png_read_callback_data
 static void png_read_callback(png_structp png, png_bytep data, png_size_t length)
 {
     png_read_callback_data* p = (png_read_callback_data*)png_get_io_ptr(png);
-    ECCODES_ASSERT(p->offset + length <= p->length);
+    if (length > p->length - p->offset) {
+        /* The PNG stream is longer than the data section. See the comment in png_write_callback */
+        png_error(png, "Failed to read PNG data");
+    }
     memcpy(data, p->buffer + p->offset, length);
     p->offset += length;
 }
@@ -73,7 +75,7 @@ static void png_write_callback(png_structp png, png_bytep data, png_size_t lengt
     p->offset += length;
 }
 
-static void png_flush_callback(png_structp png)
+static void png_flush_callback(png_structp /*png*/)
 {
     /* Empty */
 }
@@ -81,17 +83,17 @@ static void png_flush_callback(png_structp png)
 int DataPngPacking::unpack_double(double* val, size_t* len)
 {
     int err = GRIB_SUCCESS;
-    int i, j;
-    size_t buflen      = byte_count();
-    double bscale      = 0;
-    double dscale      = 0;
+    size_t i, j;
+    size_t buflen = byte_count();
+    double bscale = 0;
+    double dscale = 0;
     unsigned char* buf = NULL;
-    size_t n_vals      = 0;
+    size_t n_vals = 0;
 
-    long binary_scale_factor  = 0;
+    long binary_scale_factor = 0;
     long decimal_scale_factor = 0;
-    double reference_value    = 0;
-    long bits_per_value       = 0;
+    double reference_value = 0;
+    long bits_per_value = 0;
     long bits8;
     long nn = 0;
 
@@ -106,7 +108,7 @@ int DataPngPacking::unpack_double(double* val, size_t* len)
 
     dirty_ = 0;
 
-    err    = value_count(&nn);
+    err = value_count(&nn);
     n_vals = nn;
     if (err) return err;
 
@@ -122,7 +124,7 @@ int DataPngPacking::unpack_double(double* val, size_t* len)
     bscale = codes_power<double>(binary_scale_factor, 2);
     dscale = codes_power<double>(-decimal_scale_factor, 10);
 
-    /* TODO(masn): This should be called upstream */
+    /* TODO(maee): This should be called upstream */
     if (*len < n_vals)
         return GRIB_ARRAY_TOO_SMALL;
 
@@ -138,7 +140,7 @@ int DataPngPacking::unpack_double(double* val, size_t* len)
     buf = get_enclosing_handle()->buffer->data;
     buf += byte_offset();
 
-    if (png_sig_cmp(buf, 0, 8) != 0)
+    if (buflen < 8 || png_sig_cmp(buf, 0, 8) != 0)
         return GRIB_INVALID_MESSAGE;
 
     png = png_create_read_struct(PNG_LIBPNG_VER_STRING, NULL,
@@ -174,7 +176,12 @@ int DataPngPacking::unpack_double(double* val, size_t* len)
     png_set_read_fn(png, &callback_data, png_read_callback);
     png_read_png(png, info, PNG_TRANSFORM_IDENTITY, NULL);
 
-    ECCODES_ASSERT(callback_data.offset == callback_data.length);
+    if (callback_data.offset != callback_data.length) {
+        grib_context_log(context_, GRIB_LOG_ERROR, "%s %s: PNG stream length (%zu) does not match the data section length (%zu)",
+                         accessor_type().c_str(), __func__, callback_data.offset, callback_data.length);
+        err = GRIB_DECODING_ERROR;
+        goto cleanup;
+    }
 
     rows = png_get_rows(png, info);
 
@@ -185,6 +192,16 @@ int DataPngPacking::unpack_double(double* val, size_t* len)
                  &compression,
                  &filter);
 
+    /* The image dimensions come from the PNG stream, i.e. from the message. The output array is sized for n_vals */
+    if ((size_t)width * height != n_vals) {
+        grib_context_log(context_, GRIB_LOG_ERROR,
+                         "%s %s: width=%lu height=%lu %s=%zu. width*height should equal %s!",
+                         accessor_type().c_str(), __func__, (unsigned long)width, (unsigned long)height,
+                         number_of_values_, n_vals, number_of_values_);
+        err = GRIB_DECODING_ERROR;
+        goto cleanup;
+    }
+
     if (colour == PNG_COLOR_TYPE_RGB)
         depth = 24;
     if (colour == PNG_COLOR_TYPE_RGB_ALPHA)
@@ -192,7 +209,12 @@ int DataPngPacking::unpack_double(double* val, size_t* len)
     bits8 = ((bits_per_value + 7) / 8) * 8;
 
     #ifdef PNG_ANYBITS
-    ECCODES_ASSERT(depth == bits8);
+    if (depth != bits8) {
+        grib_context_log(context_, GRIB_LOG_ERROR, "%s %s: PNG bit depth (%d) is not consistent with %s (%ld)",
+                         accessor_type().c_str(), __func__, depth, bits_per_value_, bits_per_value);
+        err = GRIB_DECODING_ERROR;
+        goto cleanup;
+    }
     #else
     ECCODES_ASSERT(bits_per_value % 8 == 0);
     #endif
@@ -203,7 +225,7 @@ int DataPngPacking::unpack_double(double* val, size_t* len)
 
     for (j = 0; j < height; j++) {
         png_byte* row = rows[j];
-        long pos      = 0;
+        long pos = 0;
         int k;
         for (k = 0; k < width; k++)
             val[i++] = (double)(((grib_decode_unsigned_long(row, &pos, bits8) * bscale) + reference_value) * dscale);
@@ -220,7 +242,7 @@ cleanup:
 static bool is_constant(const double* values, size_t n_vals)
 {
     bool isConstant = true;
-    double v        = 0;
+    double v = 0;
     size_t i;
     for (i = 0; i < n_vals; i++) {
         if (i == 0)
@@ -240,13 +262,13 @@ int DataPngPacking::pack_double(const double* val, size_t* len)
     int i, j;
     size_t buflen = 0;
 
-    unsigned char* buf     = NULL;
+    unsigned char* buf = NULL;
     unsigned char* encoded = NULL;
-    size_t n_vals          = 0;
+    size_t n_vals = 0;
 
-    long binary_scale_factor  = 0;
+    long binary_scale_factor = 0;
     long decimal_scale_factor = 0;
-    double reference_value    = 0;
+    double reference_value = 0;
     long bits8;
     long bits_per_value = 0;
     double max, min;
@@ -254,7 +276,7 @@ int DataPngPacking::pack_double(const double* val, size_t* len)
     double d;
 
     png_structp png = 0;
-    png_infop info  = 0;
+    png_infop info = 0;
     png_bytepp rows = 0;
     int colour = 0, depth = 0;
 
@@ -336,29 +358,29 @@ int DataPngPacking::pack_double(const double* val, size_t* len)
     if ((err = grib_get_long_internal(get_enclosing_handle(), number_of_data_points_, &number_of_data_points)) != GRIB_SUCCESS)
         return err;
 
-    width  = ni;
+    width = ni;
     height = nj;
 
     // jPointsAreConsecutive
     if ((scanning_mode & (1 << 5)) != 0) {
         long tmp = width;
-        width    = height;
-        height   = tmp;
+        width = height;
+        height = tmp;
     }
 
     /* The grid is not regular */
     if (list_defining_points != 0) {
-        width  = *len;
+        width = *len;
         height = 1;
     }
 
     /* There is a bitmap */
     if (*len != number_of_data_points) {
-        width  = *len;
+        width = *len;
         height = 1;
     }
 
-    if (width * height != *len) {
+    if ((size_t)width * height != *len) {
         grib_context_log(context_, GRIB_LOG_ERROR,
                          "%s %s: width=%ld height=%ld len=%ld. width*height should equal len!",
                          accessor_type().c_str(), __func__, (long)width, (long)height, (long)*len);
@@ -396,12 +418,12 @@ int DataPngPacking::pack_double(const double* val, size_t* len)
 
     binary_scale_factor = grib_get_binary_scale_fact(max, reference_value, bits_per_value, &err);
     if (err) return err;
-    divisor             = codes_power<double>(-binary_scale_factor, 2);
+    divisor = codes_power<double>(-binary_scale_factor, 2);
 
     #ifndef PNG_ANYBITS
     ECCODES_ASSERT(bits_per_value % 8 == 0);
     #endif
-    bits8   = (bits_per_value + 7) / 8 * 8;
+    bits8 = (bits_per_value + 7) / 8 * 8;
     encoded = (unsigned char*)grib_context_buffer_malloc_clear(context_, bits8 / 8 * n_vals);
     if (!encoded) {
         err = GRIB_OUT_OF_MEMORY;
@@ -409,9 +431,9 @@ int DataPngPacking::pack_double(const double* val, size_t* len)
     }
 
     buflen = 0;
-    p      = encoded;
+    p = encoded;
     for (i = 0; i < n_vals; i++) {
-        long blen                  = bits8;
+        long blen = bits8;
         unsigned long unsigned_val = (unsigned long)((((val[i] * d) - (reference_value)) * divisor) + 0.5);
         while (blen >= 8) {
             blen -= 8;
@@ -482,12 +504,12 @@ int DataPngPacking::pack_double(const double* val, size_t* len)
 
     colour = PNG_COLOR_TYPE_GRAY;
     if (bits8 == 24) {
-        depth  = 8;
+        depth = 8;
         colour = PNG_COLOR_TYPE_RGB;
     }
 
     if (bits8 == 32) {
-        depth  = 8;
+        depth = 8;
         colour = PNG_COLOR_TYPE_RGB_ALPHA;
     }
 
@@ -505,7 +527,7 @@ int DataPngPacking::pack_double(const double* val, size_t* len)
     }
 
     for (j = 0; j < height; j++)
-        rows[j] = &encoded[j * width * bytes];
+        rows[j] = &encoded[(size_t)j * width * bytes];
 
     png_set_rows(png, info, rows);
 
@@ -532,12 +554,12 @@ cleanup:
 int DataPngPacking::unpack_double_element(size_t idx, double* val)
 {
     /* The index idx relates to codedValues NOT values! */
-    grib_handle* hand      = get_enclosing_handle();
-    int err                = 0;
-    size_t size            = 0;
+    grib_handle* hand = get_enclosing_handle();
+    int err = 0;
+    size_t size = 0;
     double reference_value = 0;
-    long bits_per_value    = 0;
-    double* values         = NULL;
+    long bits_per_value = 0;
+    double* values = NULL;
 
     if ((err = grib_get_long_internal(hand, bits_per_value_, &bits_per_value)) != GRIB_SUCCESS)
         return err;
@@ -551,10 +573,10 @@ int DataPngPacking::unpack_double_element(size_t idx, double* val)
     }
     err = grib_get_size(hand, "codedValues", &size);
     if (err) return err;
-    if (idx > size) return GRIB_INVALID_ARGUMENT;
+    if (idx >= size) return GRIB_INVALID_ARGUMENT;
 
     values = (double*)grib_context_malloc_clear(context_, size * sizeof(double));
-    err    = grib_get_double_array(hand, "codedValues", values, &size);
+    err = grib_get_double_array(hand, "codedValues", values, &size);
     if (err) {
         grib_context_free(context_, values);
         return err;
@@ -568,11 +590,11 @@ int DataPngPacking::unpack_double_element_set(const size_t* index_array, size_t 
 {
     /* The index idx relates to codedValues NOT values! */
     grib_handle* hand = get_enclosing_handle();
-    int err           = 0;
+    int err = 0;
     size_t size = 0, i = 0;
     double reference_value = 0;
-    long bits_per_value    = 0;
-    double* values         = NULL;
+    long bits_per_value = 0;
+    double* values = NULL;
 
     if ((err = grib_get_long_internal(hand, bits_per_value_, &bits_per_value)) != GRIB_SUCCESS)
         return err;
@@ -592,11 +614,11 @@ int DataPngPacking::unpack_double_element_set(const size_t* index_array, size_t 
         return err;
 
     for (i = 0; i < len; i++) {
-        if (index_array[i] > size) return GRIB_INVALID_ARGUMENT;
+        if (index_array[i] >= size) return GRIB_INVALID_ARGUMENT;
     }
 
     values = (double*)grib_context_malloc_clear(context_, size * sizeof(double));
-    err    = grib_get_double_array(get_enclosing_handle(), "codedValues", values, &size);
+    err = grib_get_double_array(get_enclosing_handle(), "codedValues", values, &size);
     if (err) {
         grib_context_free(context_, values);
         return err;
@@ -616,22 +638,22 @@ static void print_error_feature_not_enabled(grib_context* c)
                      "PNG support not enabled. Please rebuild with -DENABLE_PNG=ON");
 }
 
-int DataPngPacking::unpack_double(double* val, size_t* len)
+int DataPngPacking::unpack_double(double* /*val*/, size_t* /*len*/)
 {
     print_error_feature_not_enabled(context_);
     return GRIB_FUNCTIONALITY_NOT_ENABLED;
 }
-int DataPngPacking::pack_double(const double* val, size_t* len)
+int DataPngPacking::pack_double(const double* /*val*/, size_t* /*len*/)
 {
     print_error_feature_not_enabled(context_);
     return GRIB_FUNCTIONALITY_NOT_ENABLED;
 }
-int DataPngPacking::unpack_double_element(size_t idx, double* val)
+int DataPngPacking::unpack_double_element(size_t /*idx*/, double* /*val*/)
 {
     print_error_feature_not_enabled(context_);
     return GRIB_FUNCTIONALITY_NOT_ENABLED;
 }
-int DataPngPacking::unpack_double_element_set(const size_t* index_array, size_t len, double* val_array)
+int DataPngPacking::unpack_double_element_set(const size_t* /*index_array*/, size_t /*len*/, double* /*val_array*/)
 {
     print_error_feature_not_enabled(context_);
     return GRIB_FUNCTIONALITY_NOT_ENABLED;

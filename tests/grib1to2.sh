@@ -134,6 +134,22 @@ sample_g1=$ECCODES_SAMPLES_PATH/GRIB1.tmpl
 ${tools_dir}/grib_set -G -s edition=2 $sample_g1 $temp2
 
 
+echo "Vertical coordinate outside the range of an IEEE float..."
+# -----------------------------------------------------------------
+# pv is an IBM float in GRIB1 (max. 7.2e75) but an IEEE float in GRIB2 (max. 3.4e38).
+# The conversion SHOULD FAIL with an error and not abort
+tempFilt=temp.$label.filt
+echo 'set NV=2; set pv={1.0e40, 0.5}; write;' > $tempFilt
+${tools_dir}/grib_filter -o $temp1 $tempFilt $ECCODES_SAMPLES_PATH/reduced_gg_ml_grib1.tmpl
+set +e
+${tools_dir}/grib_set -s edition=2 $temp1 $temp2 > $tempLog 2>&1
+status=$?
+set -e
+[ $status -ne 0 ]
+grep -q "Key \"pv\": Trying to encode value of .* but the maximum allowable value is .* (IEEE float)" $tempLog
+rm -f $tempFilt
+
+
 # Clean up
 rm -f $output
 rm -f $temp1 $temp2

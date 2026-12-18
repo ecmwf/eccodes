@@ -37,7 +37,7 @@ static int number_of_bits(size_t x, long* result)
 {
     const size_t* n = nbits;
     const int count = sizeof(nbits) / sizeof(nbits[0]);
-    *result         = 0;
+    *result = 0;
     while (x >= *n) {
         n++;
         (*result)++;
@@ -51,11 +51,11 @@ static int number_of_bits(size_t x, long* result)
 void SecondOrderBitsPerValue::init(const long l, grib_arguments* c)
 {
     Long::init(l, c);
-    int n               = 0;
-    values_             = c->get_name(get_enclosing_handle(), n++);
-    binaryScaleFactor_  = c->get_name(get_enclosing_handle(), n++);
-    decimalScaleFactor_ = c->get_name(get_enclosing_handle(), n++);
-    bitsPerValue_       = 0;
+    int n = 0;
+    values_ = c->get_name(n++);
+    binaryScaleFactor_ = c->get_name(n++);
+    decimalScaleFactor_ = c->get_name(n++);
+    bitsPerValue_ = 0;
 
     length_ = 0;
 }
@@ -63,14 +63,14 @@ void SecondOrderBitsPerValue::init(const long l, grib_arguments* c)
 int SecondOrderBitsPerValue::pack_long(const long* val, size_t* len)
 {
     bitsPerValue_ = (long)*val;
-    *len          = 1;
+    *len = 1;
 
     return GRIB_SUCCESS;
 }
 
-int SecondOrderBitsPerValue::unpack_long(long* val, size_t* len)
+int SecondOrderBitsPerValue::unpack_long(long* val, size_t* /*len*/)
 {
-    int ret     = GRIB_SUCCESS;
+    int ret = GRIB_SUCCESS;
     size_t size = 0;
     size_t i;
     double max, min, d, b;
@@ -115,12 +115,21 @@ int SecondOrderBitsPerValue::unpack_long(long* val, size_t* len)
 
     /* bitsPerValue_ =(long)ceil(log((double)((max-min)*d+1))/log(2.0))-binaryScaleFactor; */
     /* See GRIB-540 for why we use ceil */
-    ret = number_of_bits((size_t)ceil((fabs(max - min) * b * d)), &(bitsPerValue_));
-    if (ret != GRIB_SUCCESS)
-        return ret;
-    *val = bitsPerValue_;
-
+    const double range = ceil(fabs(max - min) * b * d);
     grib_context_free(context_, values);
+
+    /* The range must be representable in 63 bits (this also rejects NaN and infinity) */
+    if (!(range < (double)nbits[63]))
+        return GRIB_ENCODING_ERROR;
+
+    /* Do not compute directly into bitsPerValue_: it is our cache (see above) and must only */
+    /* be set on success, otherwise this key fails the first time and then returns a bogus value */
+    long bitsPerValue = 0;
+    if ((ret = number_of_bits((size_t)range, &bitsPerValue)) != GRIB_SUCCESS)
+        return ret;
+
+    bitsPerValue_ = bitsPerValue;
+    *val = bitsPerValue_;
 
     return ret;
 }

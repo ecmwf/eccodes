@@ -13,7 +13,13 @@
 eccodes::geo_iterator::Gaussian _grib_iterator_gaussian{};
 eccodes::geo_iterator::Iterator* grib_iterator_gaussian = &_grib_iterator_gaussian;
 
-namespace eccodes::geo_iterator {
+namespace eccodes::geo_iterator
+{
+
+#define ITER "Regular Gaussian grid Geoiterator"
+
+/* Largest N which can be encoded in GRIB1 (2 octets). In GRIB2 it is 4 octets */
+#define MAX_GAUSSIAN_N 65535
 
 static void binary_search_gaussian_latitudes(const double xx[], const unsigned long n, double x, long* j);
 
@@ -27,16 +33,16 @@ int Gaussian::init(grib_handle* h, grib_arguments* args)
     double laf; /* latitude of first point in degrees */
     double lal; /* latitude of last point in degrees */
     long trunc; /* number of parallels between a pole and the equator */
-    long lai              = 0;
+    long lai = 0;
     long jScansPositively = 0;
-    int size              = 0;
+    long size = 0; /* number of Gaussian latitudes */
     double start;
     long istart = 0;
 
-    const char* latofirst          = args->get_name(h, carg_++);
-    const char* latoflast          = args->get_name(h, carg_++);
-    const char* numtrunc           = args->get_name(h, carg_++);
-    const char* s_jScansPositively = args->get_name(h, carg_++);
+    const char* latofirst = args->get_name(carg_++);
+    const char* latoflast = args->get_name(carg_++);
+    const char* numtrunc = args->get_name(carg_++);
+    const char* s_jScansPositively = args->get_name(carg_++);
 
     if ((ret = grib_get_double_internal(h, latofirst, &laf)))
         return ret;
@@ -49,9 +55,17 @@ int Gaussian::init(grib_handle* h, grib_arguments* args)
 
     start = laf;
 
+    if (trunc <= 0 || trunc > MAX_GAUSSIAN_N) {
+        grib_context_log(h->context, GRIB_LOG_ERROR, "%s: Invalid grid: %s=%ld (should be between 1 and %d)",
+                         ITER, numtrunc, trunc, MAX_GAUSSIAN_N);
+        return GRIB_WRONG_GRID;
+    }
+
     size = trunc * 2;
 
     lats = (double*)grib_context_malloc(h->context, size * sizeof(double));
+    if (!lats)
+        return GRIB_OUT_OF_MEMORY;
 
     ret = grib_get_gaussian_latitudes(trunc, lats);
 
@@ -97,9 +111,10 @@ int Gaussian::init(grib_handle* h, grib_arguments* args)
 /* Note: the argument 'n' is NOT the size of the 'xx' array but its LAST index i.e. size of xx - 1 */
 static void binary_search_gaussian_latitudes(const double array[], const unsigned long n, double x, long* j)
 {
-    unsigned long low  = 0;
-    unsigned long high = n;
-    unsigned long mid;
+    /* The indexes must be signed: 'high' becomes -1 when x is greater than array[0] */
+    long low = 0;
+    long high = n;
+    long mid;
     const int descending = (array[n] < array[0]);
     ECCODES_ASSERT(descending); /* Gaussian latitudes should be in descending order */
     while (low <= high) {

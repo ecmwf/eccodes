@@ -16,21 +16,21 @@ namespace eccodes::accessor
 void G1NumberOfCodedValuesShSimple::init(const long l, grib_arguments* c)
 {
     Long::init(l, c);
-    int n             = 0;
-    bitsPerValue_     = c->get_name(get_enclosing_handle(), n++);
-    offsetBeforeData_ = c->get_name(get_enclosing_handle(), n++);
-    offsetAfterData_  = c->get_name(get_enclosing_handle(), n++);
-    unusedBits_       = c->get_name(get_enclosing_handle(), n++);
-    numberOfValues_   = c->get_name(get_enclosing_handle(), n++);
+    int n = 0;
+    bitsPerValue_ = c->get_name(n++);
+    offsetBeforeData_ = c->get_name(n++);
+    offsetAfterData_ = c->get_name(n++);
+    unusedBits_ = c->get_name(n++);
+    numberOfValues_ = c->get_name(n++);
     flags_ |= GRIB_ACCESSOR_FLAG_READ_ONLY;
     flags_ |= GRIB_ACCESSOR_FLAG_FUNCTION;
     length_ = 0;
 }
 
-int G1NumberOfCodedValuesShSimple::unpack_long(long* val, size_t* len)
+int G1NumberOfCodedValuesShSimple::unpack_long(long* val, size_t* /*len*/)
 {
-    int ret               = GRIB_SUCCESS;
-    long bpv              = 0;
+    int ret = GRIB_SUCCESS;
+    long bpv = 0;
     long offsetBeforeData = 0, offsetAfterData = 0, unusedBits = 0, numberOfValues;
 
     if ((ret = grib_get_long_internal(get_enclosing_handle(), bitsPerValue_, &bpv)) != GRIB_SUCCESS)
@@ -46,7 +46,8 @@ int G1NumberOfCodedValuesShSimple::unpack_long(long* val, size_t* len)
         return ret;
 
     if (bpv != 0) {
-        DEBUG_ASSERT(offsetAfterData > offsetBeforeData);
+        /* The data section can be empty (ECC-941) or too short in a corrupt message:
+           a negative count is reported as an error by the data accessor */
         *val = ((offsetAfterData - offsetBeforeData) * 8 - unusedBits) / bpv;
     }
     else {

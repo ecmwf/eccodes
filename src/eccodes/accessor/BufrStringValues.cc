@@ -17,10 +17,10 @@ namespace eccodes::accessor
 void BufrStringValues::init(const long len, grib_arguments* args)
 {
     Ascii::init(len, args);
-    int n             = 0;
-    dataAccessorName_ = args->get_name(get_enclosing_handle(), n++);
-    dataAccessor_     = NULL;
-    length_           = 0;
+    int n = 0;
+    dataAccessorName_ = args->get_name(n++);
+    dataAccessor_ = NULL;
+    length_ = 0;
     flags_ |= GRIB_ACCESSOR_FLAG_READ_ONLY;
 }
 
@@ -40,16 +40,19 @@ grib_accessor* BufrStringValues::get_accessor()
 int BufrStringValues::unpack_string_array(char** buffer, size_t* len)
 {
     grib_context* c = context_;
+    int err = 0;
     grib_vsarray* stringValues = NULL;
     size_t l = 0, tl;
     size_t i, j, n = 0;
     char** b = buffer;
 
-  accessor::BufrDataArray* data = dynamic_cast<accessor::BufrDataArray*>(get_accessor());
+    accessor::BufrDataArray* data = dynamic_cast<accessor::BufrDataArray*>(get_accessor());
     if (!data)
         return GRIB_NOT_FOUND;
 
-    stringValues = data->accessor_bufr_data_array_get_stringValues();
+    stringValues = data->accessor_bufr_data_array_get_stringValues(&err);
+    if (err)
+        return err;
 
     n = grib_vsarray_used_size(stringValues);
 
@@ -70,7 +73,7 @@ int BufrStringValues::unpack_string_array(char** buffer, size_t* len)
     return GRIB_SUCCESS;
 }
 
-int BufrStringValues::unpack_string(char* val, size_t* len)
+int BufrStringValues::unpack_string(char* /*val*/, size_t* /*len*/)
 {
     return GRIB_NOT_IMPLEMENTED;
 }

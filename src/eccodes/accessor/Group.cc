@@ -19,7 +19,7 @@ void Group::init(const long len, grib_arguments* arg)
     const grib_buffer* buffer = get_enclosing_handle()->buffer;
 
     size_t i = 0;
-    unsigned char* v;
+    const unsigned char* v;
     const char* s = arg ? arg->get_string(get_enclosing_handle(), 0) : nullptr;
 
     if (s && strlen(s) > 1) {
@@ -29,18 +29,19 @@ void Group::init(const long len, grib_arguments* arg)
 
     endCharacter_ = s ? s[0] : 0;
 
+    // The group cannot extend beyond the end of the message
+    const size_t maxLength = (size_t)offset_ < buffer->ulength ? buffer->ulength - offset_ : 0;
+
     v = buffer->data + offset_;
     i = 0;
     if (s) {
-        while (*v != endCharacter_ && i <= buffer->ulength) {
-            if (*v > 126)
-                *v = 32;
+        while (i < maxLength && *v != endCharacter_) {
             v++;
             i++;
         }
     }
     else {
-        while (*v > 32 && *v != 61 && *v < 127 && i <= buffer->ulength) {
+        while (i < maxLength && *v > 32 && *v != 61 && *v < 127) {
             v++;
             i++;
         }
@@ -73,8 +74,8 @@ long Group::get_native_type()
 
 int Group::unpack_string(char* val, size_t* len)
 {
-    long i         = 0;
-    size_t l       = length_ + 1;
+    long i = 0;
+    size_t l = length_ + 1;
     grib_handle* h = get_enclosing_handle();
 
     if (*len < l) {
@@ -85,20 +86,29 @@ int Group::unpack_string(char* val, size_t* len)
         return GRIB_ARRAY_TOO_SMALL;
     }
 
-    for (i = 0; i < length_; i++)
-        val[i] = h->buffer->data[offset_ + i];
+    /* Replace unprintable characters with space in the returned string only:
+     * the message buffer may belong to the user and must not be modified */
+    for (i = 0; i < length_; i++) {
+        const unsigned char c = h->buffer->data[offset_ + i];
+        val[i] = (c > 126) ? 32 : c;
+    }
     val[i] = 0;
-    *len   = i;
+    *len = i;
     return GRIB_SUCCESS;
 }
 
 int Group::unpack_long(long* v, size_t* len)
 {
-    char val[1024] = {0,};
-    size_t l   = sizeof(val);
-    size_t i   = 0;
+    if (*len < 1) {
+        grib_context_log(context_, GRIB_LOG_ERROR, "Wrong size for %s, it contains %d values", name_, 1);
+        *len = 0;
+        return GRIB_ARRAY_TOO_SMALL;
+    }
+    char val[GRIB_STRING_LENGTH] = { 0 };
+    size_t l = sizeof(val);
+    size_t i = 0;
     char* last = NULL;
-    int err    = unpack_string(val, &l);
+    int err = unpack_string(val, &l);
     if (err)
         return err;
 
@@ -108,12 +118,14 @@ int Group::unpack_long(long* v, size_t* len)
 
     if (val[i] == 0) {
         *v = 0;
+        *len = 1;
         return 0;
     }
     if (val[i + 1] == ' ' && i < l - 2)
         val[i + 1] = 0;
 
     *v = strtol(val, &last, 10);
+    *len = 1;
 
     grib_context_log(context_, GRIB_LOG_DEBUG, "Casting string %s to long", name_);
     return GRIB_SUCCESS;
@@ -121,11 +133,17 @@ int Group::unpack_long(long* v, size_t* len)
 
 int Group::unpack_double(double* v, size_t* len)
 {
-    char val[1024];
-    size_t l   = sizeof(val);
+    if (*len < 1) {
+        grib_context_log(context_, GRIB_LOG_ERROR, "Wrong size for %s, it contains %d values", name_, 1);
+        *len = 0;
+        return GRIB_ARRAY_TOO_SMALL;
+    }
+    char val[GRIB_STRING_LENGTH];
+    size_t l = sizeof(val);
     char* last = NULL;
     unpack_string(val, &l);
     *v = strtod(val, &last);
+    *len = 1;
 
     if (*last == 0) {
         grib_context_log(context_, GRIB_LOG_DEBUG, "Casting string %s to long", name_);
@@ -135,7 +153,7 @@ int Group::unpack_double(double* v, size_t* len)
     return GRIB_NOT_IMPLEMENTED;
 }
 
-int Group::compare(grib_accessor* b)
+int Group::compare(grib_accessor* /*b*/)
 {
     grib_context_log(context_, GRIB_LOG_ERROR, "%s:%s not implemented", __func__, name_);
     return GRIB_NOT_IMPLEMENTED;

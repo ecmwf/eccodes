@@ -151,6 +151,18 @@ set -e
 grep -q "unreadable message" $fLog
 
 
+# ----------------------------------------
+# Rank key when the Data Section is absent
+# ----------------------------------------
+# Set section4Length (3 octets at offset 39) beyond the end of the message
+f=$ECCODES_SAMPLES_PATH/BUFR4.tmpl
+head -c 39 $f > $fTmp
+printf '\377\377\377' >> $fTmp
+tail -c +43 $f >> $fTmp
+result=`${tools_dir}/bufr_get -f -p '#1#blockNumber' $fTmp 2>$fLog`
+[ "$result" = "not_found" ]
+
+
 # Clean up
 rm -f $fLog $fTmp $res_get $tempRef
 

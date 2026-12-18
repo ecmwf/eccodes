@@ -16,17 +16,16 @@ namespace eccodes::accessor
 void Time::init(const long l, grib_arguments* c)
 {
     Long::init(l, c);
-    grib_handle* hand = get_enclosing_handle();
-    int n             = 0;
+    int n = 0;
 
-    hour_   = c->get_name(hand, n++);
-    minute_ = c->get_name(hand, n++);
-    second_ = c->get_name(hand, n++);
+    hour_ = c->get_name(n++);
+    minute_ = c->get_name(n++);
+    second_ = c->get_name(n++);
 }
 
 int Time::unpack_long(long* val, size_t* len)
 {
-    int ret   = 0;
+    int ret = 0;
     long hour = 0, minute = 0, second = 0;
     grib_handle* hand = get_enclosing_handle();
 
@@ -65,15 +64,15 @@ int Time::unpack_long(long* val, size_t* len)
 
 int Time::pack_long(const long* val, size_t* len)
 {
-    int ret           = 0;
-    long v            = val[0];
+    int ret = 0;
+    long v = val[0];
     grib_handle* hand = get_enclosing_handle();
     long hour = 0, minute = 0, second = 0;
 
     if (*len != 1)
         return GRIB_WRONG_ARRAY_SIZE;
 
-    hour   = v / 100;
+    hour = v / 100;
     minute = v % 100;
     second = 0; /* We ignore the 'seconds' in our time calculation! */
 
@@ -96,7 +95,7 @@ int Time::pack_long(const long* val, size_t* len)
 
 int Time::unpack_string(char* val, size_t* len)
 {
-    long v       = 0;
+    long v = 0;
     size_t lsize = 1, lmin = 5;
 
     unpack_long(&v, &lsize);
@@ -109,9 +108,16 @@ int Time::unpack_string(char* val, size_t* len)
         return GRIB_BUFFER_TOO_SMALL;
     }
 
-    snprintf(val, 64, "%04ld", v);
+    char result[64] = { 0 };
+    snprintf(result, sizeof(result), "%04ld", v);
+    const size_t size = strlen(result) + 1;  // with the terminating NUL
+    if (*len < size) {
+        *len = size;
+        return GRIB_BUFFER_TOO_SMALL;
+    }
+    memcpy(val, result, size);
 
-    len[0] = lmin;
+    len[0] = size > lmin ? size : lmin;
     return GRIB_SUCCESS;
 }
 

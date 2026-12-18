@@ -58,7 +58,7 @@ int Ascii::unpack_string(char* val, size_t* len)
     for (i = 0; i < alen; i++)
         val[i] = hand->buffer->data[offset_ + i];
     val[i] = 0;
-    *len   = i;
+    *len = i;
     return GRIB_SUCCESS;
 }
 
@@ -81,7 +81,7 @@ int Ascii::pack_string(const char* val, size_t* len)
             hand->buffer->data[offset_ + i] = 0;
     }
 
-    // TODO(masn): Make this an error.
+    // TODO(maee): Make this an error.
     // But we have to allow this case unfortunately as returning an error breaks
     // clients e.g. grib1 local def 40 has marsDomain of 2 bytes but local def 21
     // has the same key with 1 byte! Legacy stuff that cannot be changed easily.
@@ -104,13 +104,13 @@ int Ascii::pack_string(const char* val, size_t* len)
     return GRIB_SUCCESS;
 }
 
-int Ascii::pack_long(const long* v, size_t* len)
+int Ascii::pack_long(const long* /*v*/, size_t* /*len*/)
 {
     grib_context_log(this->context_, GRIB_LOG_ERROR, "Should not pack %s as long (It's a string)", name_);
     return GRIB_NOT_IMPLEMENTED;
 }
 
-int Ascii::pack_double(const double* v, size_t* len)
+int Ascii::pack_double(const double* /*v*/, size_t* /*len*/)
 {
     grib_context_log(this->context_, GRIB_LOG_ERROR, "Should not pack %s as double (It's a string)", name_);
     return GRIB_NOT_IMPLEMENTED;
@@ -118,11 +118,23 @@ int Ascii::pack_double(const double* v, size_t* len)
 
 int Ascii::unpack_long(long* v, size_t* len)
 {
-    char val[1024] = {0,};
-    size_t l   = sizeof(val);
-    size_t i   = 0;
+    if (*len < 1) {
+        grib_context_log(context_, GRIB_LOG_ERROR, "Wrong size for %s, it contains %d values", name_, 1);
+        *len = 0;
+        return GRIB_ARRAY_TOO_SMALL;
+    }
+    char val[GRIB_STRING_LENGTH] = { 0 };
+    size_t l = sizeof(val);
+    size_t i = 0;
     char* last = NULL;
-    int err    = unpack_string(val, &l);
+
+    if (*len < 1) {
+        grib_context_log(context_, GRIB_LOG_ERROR, "Wrong size (%zu) for %s, it contains %d values", *len, name_, 1);
+        *len = 0;
+        return GRIB_ARRAY_TOO_SMALL;
+    }
+
+    int err = unpack_string(val, &l);
     if (err)
         return err;
 
@@ -132,12 +144,14 @@ int Ascii::unpack_long(long* v, size_t* len)
 
     if (val[i] == 0) {
         *v = 0;
+        *len = 1;
         return 0;
     }
     if (val[i + 1] == ' ' && i < l - 2)
         val[i + 1] = 0;
 
     *v = strtol(val, &last, 10);
+    *len = 1;
 
     grib_context_log(this->context_, GRIB_LOG_DEBUG, "Casting string %s to long", name_);
     return GRIB_SUCCESS;
@@ -145,14 +159,26 @@ int Ascii::unpack_long(long* v, size_t* len)
 
 int Ascii::unpack_double(double* v, size_t* len)
 {
-    char val[1024] = {0,};
-    size_t l   = sizeof(val);
+    if (*len < 1) {
+        grib_context_log(context_, GRIB_LOG_ERROR, "Wrong size for %s, it contains %d values", name_, 1);
+        *len = 0;
+        return GRIB_ARRAY_TOO_SMALL;
+    }
+    char val[GRIB_STRING_LENGTH] = { 0 };
+    size_t l = sizeof(val);
     char* last = NULL;
+
+    if (*len < 1) {
+        grib_context_log(context_, GRIB_LOG_ERROR, "Wrong size (%zu) for %s, it contains %d values", *len, name_, 1);
+        *len = 0;
+        return GRIB_ARRAY_TOO_SMALL;
+    }
 
     int err = unpack_string(val, &l);
     if (err) return err;
 
     *v = strtod(val, &last);
+    *len = 1;
 
     if (*last == 0) {
         grib_context_log(this->context_, GRIB_LOG_DEBUG, "Casting string %s to long", name_);
@@ -169,7 +195,7 @@ int Ascii::compare(grib_accessor* b)
     int retval = 0;
     char* aval = 0;
     char* bval = 0;
-    int err    = 0;
+    int err = 0;
 
     size_t alen = length_ + 1;
     size_t blen = b->length_ + 1;

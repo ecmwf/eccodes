@@ -16,7 +16,8 @@
     #include <cstdio>
     #include <memory>
 
-    #include "eckit/geo/Grid.h"
+    #include "eckit/geo/Figure.h"
+    #include "eckit/geo/Projection.h"
     #include "eckit/geo/Exceptions.h"
 
     #include "geo/GribToSpec.h"
@@ -31,9 +32,9 @@ void ProjString::init(const long len, grib_arguments* arg)
     Gen::init(len, arg);
     grib_handle* h = get_enclosing_handle();
 
-    grid_type_ = arg->get_name(h, 0);
-    endpoint_  = arg->get_long(h, 1);
-    length_    = 0;
+    grid_type_ = arg->get_name(0);
+    endpoint_ = arg->get_long(h, 1);
+    length_ = 0;
     flags_ |= GRIB_ACCESSOR_FLAG_READ_ONLY;
     flags_ |= GRIB_ACCESSOR_FLAG_EDITION_SPECIFIC;
 }
@@ -71,7 +72,7 @@ static int get_major_minor_axes(grib_handle* h, double* pMajor, double* pMinor)
 // Caller must have allocated enough space in the 'result' argument
 static int get_earth_shape(grib_handle* h, char* result)
 {
-    int err      = 0;
+    int err = 0;
     double major = 0, minor = 0;
     if ((err = get_major_minor_axes(h, &major, &minor)) != GRIB_SUCCESS)
         return err;
@@ -82,11 +83,11 @@ static int get_earth_shape(grib_handle* h, char* result)
     return err;
 }
 
-static int proj_space_view(grib_handle* h, char* result)
+static int proj_space_view(grib_handle* /*h*/, char* /*result*/)
 {
     return GRIB_NOT_IMPLEMENTED;
     //     int err        = 0;
-    //     char shape[128] = {0,};
+    //     char shape[128] = {0};
     //     double latOfSubSatellitePointInDegrees, lonOfSubSatellitePointInDegrees;
     //     if ((err = get_earth_shape(h, shape)) != GRIB_SUCCESS)
     //         return err;
@@ -102,7 +103,7 @@ static int proj_space_view(grib_handle* h, char* result)
 static int proj_albers(grib_handle* h, char* result)
 {
     int err = 0;
-    char shape[128] = {0,};
+    char shape[128] = { 0 };
     double LoVInDegrees = 0, LaDInDegrees = 0, Latin1InDegrees = 0, Latin2InDegrees = 0;
 
     if ((err = get_earth_shape(h, shape)) != GRIB_SUCCESS)
@@ -122,17 +123,34 @@ static int proj_albers(grib_handle* h, char* result)
 
 static int proj_transverse_mercator(grib_handle* h, char* result)
 {
-    return GRIB_NOT_IMPLEMENTED;
+    int err = 0;
+    char shape[128] = { 0 };
+    double lat0 = 0, lon0 = 0, k0 = 0;
+
+    if ((err = get_earth_shape(h, shape)) != GRIB_SUCCESS)
+        return err;
+    if ((err = grib_get_double_internal(h, "latitudeOfReferencePointInDegrees", &lat0)) != GRIB_SUCCESS)
+        return err;
+    if ((err = grib_get_double_internal(h, "longitudeOfReferencePointInDegrees", &lon0)) != GRIB_SUCCESS)
+        return err;
+    if ((err = grib_get_double_internal(h, "scaleFactorAtReferencePoint", &k0)) != GRIB_SUCCESS)
+        return err;
+    if (!(k0 > 0))
+        return GRIB_GEOCALCULUS_PROBLEM;
+
+    snprintf(result, 1024, "+proj=tmerc +lon_0=%lf +lat_0=%lf +k_0=%.10g %s", lon0, lat0, k0, shape);
+
+    return err;
 }
-static int proj_equatorial_azimuthal_equidistant(grib_handle* h, char* result)
+static int proj_equatorial_azimuthal_equidistant(grib_handle* /*h*/, char* /*result*/)
 {
     return GRIB_NOT_IMPLEMENTED;
 }
 
 static int proj_lambert_conformal(grib_handle* h, char* result)
 {
-    int err         = 0;
-    char shape[128] = {0,};
+    int err = 0;
+    char shape[128] = { 0 };
     double LoVInDegrees = 0, LaDInDegrees = 0, Latin1InDegrees = 0, Latin2InDegrees = 0;
 
     if ((err = get_earth_shape(h, shape)) != GRIB_SUCCESS)
@@ -152,8 +170,8 @@ static int proj_lambert_conformal(grib_handle* h, char* result)
 
 static int proj_lambert_azimuthal_equal_area(grib_handle* h, char* result)
 {
-    int err         = 0;
-    char shape[128] = {0,};
+    int err = 0;
+    char shape[128] = { 0 };
     double standardParallel = 0, centralLongitude = 0;
 
     if ((err = get_earth_shape(h, shape)) != GRIB_SUCCESS)
@@ -169,11 +187,11 @@ static int proj_lambert_azimuthal_equal_area(grib_handle* h, char* result)
 
 static int proj_polar_stereographic(grib_handle* h, char* result)
 {
-    int err                 = 0;
+    int err = 0;
     double centralLongitude = 0, centralLatitude = 0;
-    int has_northPole         = 0;
+    int has_northPole = 0;
     long projectionCentreFlag = 0;
-    char shape[128]           = {0,};
+    char shape[128] = { 0 };
 
     if ((err = get_earth_shape(h, shape)) != GRIB_SUCCESS)
         return err;
@@ -191,10 +209,10 @@ static int proj_polar_stereographic(grib_handle* h, char* result)
 
 // ECC-1552: This is for regular_ll, regular_gg, reduced_ll, reduced_gg
 //           These are not 'projected' grids!
-static int proj_unprojected(grib_handle* h, char* result)
+static int proj_unprojected(grib_handle* /*h*/, char* result)
 {
     int err = 0;
-    // char shape[128] = {0,};
+    // char shape[128] = {0};
     // if ((err = get_earth_shape(h, shape)) != GRIB_SUCCESS) return err;
     // snprintf(result, 1024, "+proj=longlat %s", shape);
     snprintf(result, 1024, "+proj=longlat +datum=WGS84 +no_defs +type=crs");
@@ -204,9 +222,9 @@ static int proj_unprojected(grib_handle* h, char* result)
 
 static int proj_mercator(grib_handle* h, char* result)
 {
-    int err             = 0;
+    int err = 0;
     double LaDInDegrees = 0;
-    char shape[128]     = {0,};
+    char shape[128] = { 0 };
 
     if ((err = grib_get_double_internal(h, "LaDInDegrees", &LaDInDegrees)) != GRIB_SUCCESS)
         return err;
@@ -238,10 +256,10 @@ static proj_mapping proj_mappings[] = {
 int ProjString::unpack_string(char* v, size_t* len)
 {
     int err = 0, found = 0;
-    size_t i           = 0;
-    char grid_type[64] = {0,};
+    size_t i = 0;
+    char grid_type[64] = { 0 };
     grib_handle* h = get_enclosing_handle();
-    size_t size    = sizeof(grid_type) / sizeof(*grid_type);
+    size_t size = sizeof(grid_type) / sizeof(*grid_type);
 
     ECCODES_ASSERT(endpoint_ == ENDPOINT_SOURCE || endpoint_ == ENDPOINT_TARGET);
 
@@ -251,19 +269,22 @@ int ProjString::unpack_string(char* v, size_t* len)
         grib_context_log(h->context, GRIB_LOG_DEBUG, "ProjString: using eckit/geo");
         try {
             geo::GribToSpec spec(h);
-            std::unique_ptr<const eckit::geo::Grid> grid(eckit::geo::GridFactory::build(spec));
+            std::unique_ptr<const eckit::geo::Projection> projection(
+                eckit::geo::ProjectionFactory::build(spec));
+            // source: (lon, lat) on the figure of the projection, as the target
+            const auto proj_str = endpoint_ == ENDPOINT_SOURCE ? "+proj=longlat " + projection->figure().proj_str()
+                                                               : projection->proj_str();
 
-            auto proj_str = grid->projection().proj_str();
-
-            auto buf_size = *len;
-            if (*len = std::snprintf(v, buf_size, "%s", proj_str.c_str()); *len >= buf_size) {
+            // length including the terminating null character (as below)
+            const auto buf_size = *len;
+            if (*len = proj_str.size() + 1; buf_size < *len) {
                 grib_context_log(h->context, GRIB_LOG_ERROR,
                                  "%s: Buffer too small for %s. It is at least %zu bytes long (len=%zu)",
                                  class_name_, name_, *len, buf_size);
-                *len = buf_size;
                 return GRIB_BUFFER_TOO_SMALL;
             }
 
+            std::snprintf(v, buf_size, "%s", proj_str.c_str());
             return CODES_SUCCESS;
         }
         catch (eckit::geo::Exception& e) {
@@ -277,14 +298,8 @@ int ProjString::unpack_string(char* v, size_t* len)
     }
 #endif
 
-    size_t l = 100;  // Safe bet
-    if (*len < l) {
-        grib_context_log(context_, GRIB_LOG_ERROR,
-                         "%s: Buffer too small for %s. It is at least %zu bytes long (len=%zu)",
-                         accessor_type().c_str(), name_, l, *len);
-        *len = l;
-        return GRIB_BUFFER_TOO_SMALL;
-    }
+    // The proj functions write up to 1024 bytes, whatever the size of the user's buffer
+    char tmp[1024] = { 0 };
 
     err = grib_get_string(h, grid_type_, grid_type, &size);
     if (err) return err;
@@ -295,11 +310,11 @@ int ProjString::unpack_string(char* v, size_t* len)
         if (strcmp(grid_type, pm.gridType) == 0) {
             found = 1;
             if (endpoint_ == ENDPOINT_SOURCE) {
-                snprintf(v, 64, "EPSG:4326");
+                snprintf(tmp, sizeof(tmp), "EPSG:4326");
             }
             else {
                 // Invoke the appropriate function to get the target proj string
-                if ((err = pm.func(h, v)) != GRIB_SUCCESS) return err;
+                if ((err = pm.func(h, tmp)) != GRIB_SUCCESS) return err;
             }
         }
     }
@@ -308,9 +323,19 @@ int ProjString::unpack_string(char* v, size_t* len)
         return GRIB_NOT_FOUND;
     }
 
-    size = strlen(v);
+    size = strlen(tmp);
     ECCODES_ASSERT(size > 0);
-    *len = size + 1;
+    const size_t l = size + 1;
+    if (*len < l) {
+        grib_context_log(context_, GRIB_LOG_ERROR,
+                         "%s: Buffer too small for %s. It is %zu bytes long (len=%zu)",
+                         accessor_type().c_str(), name_, l, *len);
+        *len = l;
+        return GRIB_BUFFER_TOO_SMALL;
+    }
+
+    strcpy(v, tmp);
+    *len = l;
     return err;
 }
 

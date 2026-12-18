@@ -16,24 +16,24 @@ namespace eccodes::accessor
 void G1NumberOfCodedValuesShComplex::init(const long l, grib_arguments* c)
 {
     Long::init(l, c);
-    int n             = 0;
-    bitsPerValue_     = c->get_name(get_enclosing_handle(), n++);
-    offsetBeforeData_ = c->get_name(get_enclosing_handle(), n++);
-    offsetAfterData_  = c->get_name(get_enclosing_handle(), n++);
-    unusedBits_       = c->get_name(get_enclosing_handle(), n++);
-    numberOfValues_   = c->get_name(get_enclosing_handle(), n++);
-    JS_               = c->get_name(get_enclosing_handle(), n++);
-    KS_               = c->get_name(get_enclosing_handle(), n++);
-    MS_               = c->get_name(get_enclosing_handle(), n++);
+    int n = 0;
+    bitsPerValue_ = c->get_name(n++);
+    offsetBeforeData_ = c->get_name(n++);
+    offsetAfterData_ = c->get_name(n++);
+    unusedBits_ = c->get_name(n++);
+    numberOfValues_ = c->get_name(n++);
+    JS_ = c->get_name(n++);
+    KS_ = c->get_name(n++);
+    MS_ = c->get_name(n++);
     flags_ |= GRIB_ACCESSOR_FLAG_READ_ONLY;
     flags_ |= GRIB_ACCESSOR_FLAG_FUNCTION;
     length_ = 0;
 }
 
-int G1NumberOfCodedValuesShComplex::unpack_long(long* val, size_t* len)
+int G1NumberOfCodedValuesShComplex::unpack_long(long* val, size_t* /*len*/)
 {
-    int ret               = GRIB_SUCCESS;
-    long bpv              = 0;
+    int ret = GRIB_SUCCESS;
+    long bpv = 0;
     long offsetBeforeData = 0, offsetAfterData = 0, unusedBits = 0, numberOfValues;
     long JS = 0, KS = 0, MS = 0, NS = 0;
 
@@ -64,7 +64,8 @@ int G1NumberOfCodedValuesShComplex::unpack_long(long* val, size_t* len)
     NS = (MS + 1) * (MS + 2);
 
     if (bpv != 0) {
-        DEBUG_ASSERT(offsetAfterData > offsetBeforeData);
+        /* The data section can be empty (ECC-941) or too short in a corrupt message:
+           a negative count is reported as an error by the data accessor */
         *val = ((offsetAfterData - offsetBeforeData) * 8 - unusedBits + NS * (bpv - 32)) / bpv;
     }
     else {

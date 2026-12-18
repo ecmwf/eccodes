@@ -10,7 +10,8 @@
 
 #include "Accessor.h"
 
-namespace eccodes::expression {
+namespace eccodes::expression
+{
 
 const char* Accessor::get_name() const
 {
@@ -29,17 +30,24 @@ int Accessor::evaluate_double(grib_handle* h, double* result) const
 
 const char* Accessor::evaluate_string(grib_handle* h, char* buf, size_t* size, int* err) const
 {
-    char mybuf[1024] = {0,};
+    char mybuf[GRIB_STRING_LENGTH_MAX];
     long start = start_;
     if (length_ > sizeof(mybuf)) {
         *err = GRIB_INVALID_ARGUMENT;
         return NULL;
+    }
+    if (length_ != 0) {
+        memset(mybuf, 0, sizeof(mybuf));
     }
 
     if (!buf) {
         *err = GRIB_INVALID_ARGUMENT;
         return NULL;
     }
+    if (*size > sizeof(mybuf)) {
+        *size = sizeof(mybuf);
+    }
+    const size_t capacity = *size;
     if ((*err = grib_get_string_internal(h, name_, mybuf, size)) != GRIB_SUCCESS)
         return NULL;
 
@@ -53,21 +61,21 @@ const char* Accessor::evaluate_string(grib_handle* h, char* buf, size_t* size, i
     }
     else {
         memcpy(buf, mybuf, *size);
-        if (*size == 1024)
+        if (*size == capacity)
             *size = *size - 1; /* ECC-336 */
         buf[*size] = 0;
     }
     return buf;
 }
 
-void Accessor::print(grib_context* c, grib_handle* hand, FILE* out) const
+void Accessor::print(grib_context* /*c*/, grib_handle* hand, FILE* out) const
 {
     int err = 0;
     fprintf(out, "access('%s", name_);
     if (hand) {
         const int ntype = native_type(hand);
         if (ntype == GRIB_TYPE_STRING) {
-            char buf[256] = {0,};
+            char buf[256] = { 0 };
             size_t len = sizeof(buf);
             err = grib_get_string(hand, name_, buf, &len);
             if (!err) fprintf(out, "=%s", buf);
@@ -102,9 +110,9 @@ void Accessor::add_dependency(grib_accessor* observer)
 
 Accessor::Accessor(grib_context* c, const char* name, long start, size_t length)
 {
-    name_    = grib_context_strdup_persistent(c, name);
-    start_   = start;
-    length_  = length;
+    name_ = grib_context_strdup_persistent(c, name);
+    start_ = start;
+    length_ = length;
 }
 
 int Accessor::native_type(grib_handle* h) const
@@ -120,6 +128,7 @@ int Accessor::native_type(grib_handle* h) const
 
 }  // namespace eccodes::expression
 
-grib_expression* new_accessor_expression(grib_context* c, const char* name, long start, size_t length) {
+grib_expression* new_accessor_expression(grib_context* c, const char* name, long start, size_t length)
+{
     return new eccodes::expression::Accessor(c, name, start, length);
 }

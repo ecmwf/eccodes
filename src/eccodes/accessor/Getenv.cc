@@ -18,21 +18,21 @@ void Getenv::init(const long l, grib_arguments* args)
     Ascii::init(l, args);
     static char undefined[] = "undefined";
 
-    envvar_          = args->get_string(get_enclosing_handle(), 0);
+    envvar_ = args->get_string(get_enclosing_handle(), 0);
     default_value_ = args->get_string(get_enclosing_handle(), 1);
     if (!default_value_)
         default_value_ = undefined;
     value_ = 0;
 }
 
-int Getenv::pack_string(const char* val, size_t* len)
+int Getenv::pack_string(const char* /*val*/, size_t* /*len*/)
 {
     return GRIB_NOT_IMPLEMENTED;
 }
 
 int Getenv::unpack_string(char* val, size_t* len)
 {
-    char* v  = 0;
+    char* v = 0;
     size_t l = 0;
 
     if (!value_) {
@@ -43,10 +43,12 @@ int Getenv::unpack_string(char* val, size_t* len)
     }
 
     l = strlen(value_);
-    if (*len < l)
+    if (*len < l + 1) {  // with the terminating NUL
+        *len = l + 1;
         return GRIB_BUFFER_TOO_SMALL;
-    snprintf(val, 1024, "%s", value_);
-    *len = strlen(value_);
+    }
+    memcpy(val, value_, l + 1);
+    *len = l;
 
     return GRIB_SUCCESS;
 }

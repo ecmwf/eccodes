@@ -1,0 +1,12 @@
+# Product discipline 20 - Health and socioeconomic impacts, parameter category 6: agricultural sector
+0 0 Frost risk category for apple (Code table 4.256)
+1 1 Exceedance of critical daily minimum temperature for apple (K)
+2 2 Frost risk category for grapevine (Code table 4.256)
+3 3 Exceedance of critical daily minimum temperature for grapevine (K)
+4 4 Frost risk category for apricot (Code table 4.256)
+5 5 Exceedance of critical daily minimum temperature for apricot (K)
+6 6 Frost risk category for winter cereals (Code table 4.256)
+7 7 Exceedance of critical daily minimum temperature for winter cereals (K)
+# 8-191 Reserved
+# 192-254 Reserved for local use
+255 255 Missing

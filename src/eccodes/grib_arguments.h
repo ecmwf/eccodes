@@ -13,7 +13,8 @@
 #include "grib_api_internal.h"
 #include "expression/Expression.h"
 
-namespace eccodes {
+namespace eccodes
+{
 
 class Arguments
 {
@@ -22,21 +23,21 @@ public:
     ~Arguments();
 
     void print(grib_handle* f) const;
-    const char* get_name(grib_handle* h, int n) const;
+    const char* get_name(int n) const;
     const char* get_string(grib_handle* h, int n) const;
     long get_long(grib_handle* h, int n) const;
     double get_double(grib_handle* h, int n) const;
-    grib_expression* get_expression(grib_handle* h, int n) const;
+    grib_expression* get_expression(int n) const;
     int get_count() const;
 
     // TODO(maee): make this private
     // private:
-    Arguments* next_        = nullptr;
+    Arguments* next_ = nullptr;
     Expression* expression_ = nullptr;
-    grib_context* context_  = nullptr;
+    grib_context* context_ = nullptr;
 };
 
 }  // namespace eccodes
 
 eccodes::Arguments* grib_arguments_new(grib_context* c, grib_expression* g, eccodes::Arguments* n);
-void grib_arguments_free(grib_context* c, grib_arguments* g);
+void grib_arguments_free(grib_arguments* g);

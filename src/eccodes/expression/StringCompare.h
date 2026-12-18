@@ -12,11 +12,13 @@
 
 #include "Expression.h"
 
-namespace eccodes::expression {
+namespace eccodes::expression
+{
 
-class StringCompare : public Expression {
+class StringCompare : public Expression
+{
 public:
-    StringCompare(grib_context*, Expression*, Expression*, int);
+    StringCompare(Expression*, Expression*, int);
 
     void destroy(grib_context*) override;
     void print(grib_context*, grib_handle*, FILE*) const override;
@@ -28,11 +30,11 @@ public:
     const char* class_name() const override { return "string_compare"; };
 
 private:
-    Expression* left_  = nullptr;
+    Expression* left_ = nullptr;
     Expression* right_ = nullptr;
     int eq_ = 0;
 };
 
 }  // namespace eccodes::expression
 
-grib_expression* new_string_compare_expression(grib_context*, grib_expression*, grib_expression*, int);
+grib_expression* new_string_compare_expression(grib_expression*, grib_expression*, int);

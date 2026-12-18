@@ -17,31 +17,30 @@ namespace eccodes::accessor
 void DataG1SecondOrderConstantWidthPacking::init(const long v, grib_arguments* args)
 {
     DataSimplePacking::init(v, args);
-    grib_handle* hand = get_enclosing_handle();
 
-    half_byte_                       = args->get_name(hand, carg_++);
-    packingType_                     = args->get_name(hand, carg_++);
-    ieee_packing_                    = args->get_name(hand, carg_++);
-    precision_                       = args->get_name(hand, carg_++);
-    widthOfFirstOrderValues_         = args->get_name(hand, carg_++);
-    N1_                              = args->get_name(hand, carg_++);
-    N2_                              = args->get_name(hand, carg_++);
-    numberOfGroups_                  = args->get_name(hand, carg_++);
-    numberOfSecondOrderPackedValues_ = args->get_name(hand, carg_++);
-    extraValues_                     = args->get_name(hand, carg_++);
-    Ni_                              = args->get_name(hand, carg_++);
-    Nj_                              = args->get_name(hand, carg_++);
-    pl_                              = args->get_name(hand, carg_++);
-    jPointsAreConsecutive_           = args->get_name(hand, carg_++);
-    bitmap_                          = args->get_name(hand, carg_++);
-    groupWidth_                      = args->get_name(hand, carg_++);
-    edition_                         = 1;
+    half_byte_ = args->get_name(carg_++);
+    packingType_ = args->get_name(carg_++);
+    ieee_packing_ = args->get_name(carg_++);
+    precision_ = args->get_name(carg_++);
+    widthOfFirstOrderValues_ = args->get_name(carg_++);
+    N1_ = args->get_name(carg_++);
+    N2_ = args->get_name(carg_++);
+    numberOfGroups_ = args->get_name(carg_++);
+    numberOfSecondOrderPackedValues_ = args->get_name(carg_++);
+    extraValues_ = args->get_name(carg_++);
+    Ni_ = args->get_name(carg_++);
+    Nj_ = args->get_name(carg_++);
+    pl_ = args->get_name(carg_++);
+    jPointsAreConsecutive_ = args->get_name(carg_++);
+    bitmap_ = args->get_name(carg_++);
+    groupWidth_ = args->get_name(carg_++);
+    edition_ = 1;
     flags_ |= GRIB_ACCESSOR_FLAG_DATA;
 }
 
 int DataG1SecondOrderConstantWidthPacking::value_count(long* numberOfSecondOrderPackedValues)
 {
-    int err                          = 0;
+    int err = 0;
     *numberOfSecondOrderPackedValues = 0;
 
     err = grib_get_long_internal(get_enclosing_handle(), numberOfSecondOrderPackedValues_, numberOfSecondOrderPackedValues);
@@ -51,18 +50,18 @@ int DataG1SecondOrderConstantWidthPacking::value_count(long* numberOfSecondOrder
 
 int DataG1SecondOrderConstantWidthPacking::unpack_float(float* val, size_t* len)
 {
-    return GRIB_NOT_IMPLEMENTED;
+    return unpack_float_as_double(val, len);  // the decoder gives doubles
 }
 
 int DataG1SecondOrderConstantWidthPacking::unpack_double(double* values, size_t* len)
 {
     int ret = 0;
     long numberOfGroups, numberOfSecondOrderPackedValues;
-    long groupWidth              = 0;
-    long* firstOrderValues       = 0;
-    long* X                      = 0;
-    long numberPerRow            = 0;
-    long pos                     = 0;
+    long groupWidth = 0;
+    long* firstOrderValues = 0;
+    long* X = 0;
+    long numberPerRow = 0;
+    long pos = 0;
     long widthOfFirstOrderValues = 0;
     long jPointsAreConsecutive;
     unsigned char* buf = this->get_enclosing_handle()->buffer->data;
@@ -73,6 +72,7 @@ int DataG1SecondOrderConstantWidthPacking::unpack_double(double* values, size_t*
     double s, d;
     long* secondaryBitmap;
     grib_handle* hand = get_enclosing_handle();
+    const long maxWidth = sizeof(long) * 8;
 
     buf += byte_offset();
     if ((ret = grib_get_long_internal(hand, numberOfGroups_, &numberOfGroups)) != GRIB_SUCCESS)
@@ -111,6 +111,28 @@ int DataG1SecondOrderConstantWidthPacking::unpack_double(double* values, size_t*
 
     if ((ret = grib_get_long_internal(hand, groupWidth_, &groupWidth)) != GRIB_SUCCESS)
         return ret;
+
+    // The widths come from the message: check we don't decode more bits than
+    // fit in a long as it is not supported by the algorithm
+    if (widthOfFirstOrderValues > maxWidth || groupWidth > maxWidth) {
+        grib_context_log(context_, GRIB_LOG_ERROR, "%s: Invalid width of first order values or group width (max=%ld)",
+                         accessor_type().c_str(), maxWidth);
+        return GRIB_INVALID_BPV;
+    }
+    // The secondary bitmap and the first order values (each padded to a whole octet) and
+    // the second order values must all be inside the data section
+    const long dataSize = byte_count();
+    const size_t neededSize = ((size_t)numberOfSecondOrderPackedValues + 7) / 8 +
+                              ((size_t)widthOfFirstOrderValues * numberOfGroups + 7) / 8 +
+                              ((size_t)groupWidth * numberOfSecondOrderPackedValues + 7) / 8;
+    if (dataSize < 0 || neededSize > (size_t)dataSize) {
+        grib_context_log(context_, GRIB_LOG_ERROR,
+                         "%s: Data section size mismatch: %zu bytes needed, %ld available "
+                         "(numberOfSecondOrderPackedValues=%ld, numberOfGroups=%ld, widthOfFirstOrderValues=%ld, groupWidth=%ld)",
+                         accessor_type().c_str(), neededSize, dataSize,
+                         numberOfSecondOrderPackedValues, numberOfGroups, widthOfFirstOrderValues, groupWidth);
+        return GRIB_DECODING_ERROR;
+    }
 
     secondaryBitmap = (long*)grib_context_malloc_clear(context_, sizeof(long) * numberOfSecondOrderPackedValues);
     if (!secondaryBitmap)
@@ -176,7 +198,7 @@ int DataG1SecondOrderConstantWidthPacking::unpack_double(double* values, size_t*
     return ret;
 }
 
-int DataG1SecondOrderConstantWidthPacking::pack_double(const double* cval, size_t* len)
+int DataG1SecondOrderConstantWidthPacking::pack_double(const double* /*cval*/, size_t* /*len*/)
 {
     grib_context_log(context_, GRIB_LOG_ERROR, "%s: %s: Not implemented", accessor_type().c_str(), __func__);
     return GRIB_NOT_IMPLEMENTED;
@@ -185,20 +207,20 @@ int DataG1SecondOrderConstantWidthPacking::pack_double(const double* cval, size_
 int DataG1SecondOrderConstantWidthPacking::unpack_double_element(size_t idx, double* val)
 {
     grib_handle* hand = get_enclosing_handle();
-    size_t size       = 0;
-    double* values    = NULL;
-    int err           = 0;
+    size_t size = 0;
+    double* values = NULL;
+    int err = 0;
 
-    /* TODO(masn): This should be 'codedValues' not 'values'
+    /* TODO(maee): This should be 'codedValues' not 'values'
        but GRIB1 version of this packing does not have that key!! */
     err = grib_get_size(hand, "values", &size);
     if (err)
         return err;
-    if (idx > size)
+    if (idx >= size)
         return GRIB_INVALID_ARGUMENT;
 
     values = (double*)grib_context_malloc_clear(context_, size * sizeof(double));
-    err    = grib_get_double_array(hand, "values", values, &size);
+    err = grib_get_double_array(hand, "values", values, &size);
     if (err) {
         grib_context_free(context_, values);
         return err;
@@ -213,19 +235,19 @@ int DataG1SecondOrderConstantWidthPacking::unpack_double_element_set(const size_
     grib_handle* hand = get_enclosing_handle();
     size_t size = 0, i = 0;
     double* values = NULL;
-    int err        = 0;
+    int err = 0;
 
-    /* TODO(masn): This should be 'codedValues' not 'values'
+    /* TODO(maee): This should be 'codedValues' not 'values'
        but GRIB1 version of this packing does not have that key!! */
     err = grib_get_size(hand, "values", &size);
     if (err) return err;
 
     for (i = 0; i < len; i++) {
-        if (index_array[i] > size) return GRIB_INVALID_ARGUMENT;
+        if (index_array[i] >= size) return GRIB_INVALID_ARGUMENT;
     }
 
     values = (double*)grib_context_malloc_clear(context_, size * sizeof(double));
-    err    = grib_get_double_array(hand, "values", values, &size);
+    err = grib_get_double_array(hand, "values", values, &size);
     if (err) {
         grib_context_free(context_, values);
         return err;

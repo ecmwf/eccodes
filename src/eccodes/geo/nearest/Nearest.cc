@@ -13,6 +13,8 @@
 #include "accessor/Nearest.h"
 #include "ExceptionHandler.h"
 
+#include <cmath>
+
 struct PointStore
 {
     double m_lat;
@@ -58,11 +60,12 @@ static int compare_points(const void* a, const void* b)
     return 0;
 }
 
-namespace eccodes::geo_nearest {
-
-int Nearest::init(grib_handle* h, grib_arguments* args)
+namespace eccodes::geo_nearest
 {
-    //h_ = h;
+
+int Nearest::init(grib_handle* /*h*/, grib_arguments* /*args*/)
+{
+    // h_ = h;
     return GRIB_SUCCESS;
 }
 
@@ -74,7 +77,7 @@ int Nearest::destroy()
 
 int Nearest::grib_nearest_find_generic(
     grib_handle* h,
-    double inlat, double inlon, unsigned long flags,
+    double inlat, double inlon,
 
     const char* values_keyname,
     double** out_lats,
@@ -84,7 +87,7 @@ int Nearest::grib_nearest_find_generic(
     double** out_distances,
 
     double* outlats, double* outlons,
-    double* values, double* distances, int* indexes, size_t* len)
+    double* values, double* distances, int* indexes)
 {
     int ret = 0;
     size_t i = 0, nvalues = 0, nneighbours = 0;
@@ -104,11 +107,15 @@ int Nearest::grib_nearest_find_generic(
     if ((ret = grib_nearest_get_radius(h, &radiusInKm)) != GRIB_SUCCESS)
         return ret;
 
-    neighbours = (PointStore*)grib_context_malloc(h->context, nvalues * sizeof(PointStore));
-    for (i = 0; i < nvalues; ++i) {
-        neighbours[i].m_dist  = 1e10; /* set all distances to large number to begin with */
-        neighbours[i].m_lat   = 0;
-        neighbours[i].m_lon   = 0;
+    /* The first 4 entries are always copied out below, so allocate at least 4 even if the grid has fewer points */
+    const size_t nstore = nvalues < 4 ? 4 : nvalues;
+    neighbours = (PointStore*)grib_context_malloc(h->context, nstore * sizeof(PointStore));
+    if (!neighbours)
+        return GRIB_OUT_OF_MEMORY;
+    for (i = 0; i < nstore; ++i) {
+        neighbours[i].m_dist = 1e10; /* set all distances to large number to begin with */
+        neighbours[i].m_lat = 0;
+        neighbours[i].m_lon = 0;
         neighbours[i].m_value = 0;
         neighbours[i].m_index = 0;
     }
@@ -116,7 +123,7 @@ int Nearest::grib_nearest_find_generic(
     /* GRIB_NEAREST_SAME_GRID not yet implemented */
     {
         double the_value = 0;
-        double min_dist  = 1e10;
+        double min_dist = 1e10;
         size_t the_index = 0;
         int ilat = 0, ilon = 0;
         size_t idx_upper = 0, idx_lower = 0;
@@ -129,31 +136,47 @@ int Nearest::grib_nearest_find_generic(
         if (*out_lats)
             grib_context_free(h->context, *out_lats);
         *out_lats = (double*)grib_context_malloc(h->context, nvalues * sizeof(double));
-        if (!*out_lats)
+        if (!*out_lats) {
+            free(neighbours);
             return GRIB_OUT_OF_MEMORY;
+        }
 
         if (*out_lons)
             grib_context_free(h->context, *out_lons);
         *out_lons = (double*)grib_context_malloc(h->context, nvalues * sizeof(double));
-        if (!*out_lons)
+        if (!*out_lons) {
+            free(neighbours);
             return GRIB_OUT_OF_MEMORY;
+        }
 
         iter = grib_iterator_new(h, 0, &ret);
         if (ret) {
             free(neighbours);
             return ret;
         }
-        /* First pass: collect all latitudes and longitudes */
+        /* First pass: collect all latitudes and longitudes.
+         * A grid point outside the domain of the projection (e.g. not visible in a space view) has NaN
+         * coordinates: it cannot be a neighbour, and NaNs cannot be sorted or compared */
         while (grib_iterator_next(iter, &lat, &lon, &the_value)) {
             ++the_index;
+            if (!std::isfinite(lat) || !std::isfinite(lon))
+                continue;
             ECCODES_ASSERT(ilat < *out_lats_count);
             ECCODES_ASSERT(ilon < *out_lons_count);
             (*out_lats)[ilat++] = lat;
             (*out_lons)[ilon++] = lon;
         }
+        if (ilat == 0) {
+            grib_context_log(h->context, GRIB_LOG_ERROR, "Nearest: No grid point with valid coordinates");
+            grib_iterator_delete(iter);
+            free(neighbours);
+            return GRIB_GEOCALCULUS_PROBLEM;
+        }
+        *out_lats_count = ilat;
+        *out_lons_count = ilon;
 
         /* See between which 2 latitudes our point lies */
-        qsort(*out_lats, nvalues, sizeof(double), &compare_doubles_ascending);
+        qsort(*out_lats, *out_lats_count, sizeof(double), &compare_doubles_ascending);
         grib_binary_search(*out_lats, *out_lats_count - 1, inlat, &idx_upper, &idx_lower);
         lat2 = (*out_lats)[idx_upper];
         lat1 = (*out_lats)[idx_lower];
@@ -162,9 +185,12 @@ int Nearest::grib_nearest_find_generic(
         /* Second pass: Iterate again and collect candidate neighbours */
         grib_iterator_reset(iter);
         the_index = 0;
-        i         = 0;
+        i = 0;
         while (grib_iterator_next(iter, &lat, &lon, &the_value)) {
-            if (lat > lat2 + LAT_DELTA || lat < lat1 - LAT_DELTA) {
+            if (!std::isfinite(lat) || !std::isfinite(lon)) {
+                /* Ignore grid points outside the domain of the projection (see above) */
+            }
+            else if (lat > lat2 + LAT_DELTA || lat < lat1 - LAT_DELTA) {
                 /* Ignore latitudes too far from our point */
             }
             else {
@@ -173,10 +199,10 @@ int Nearest::grib_nearest_find_generic(
                     min_dist = dist;
                 /*printf("Candidate: lat=%.5f lon=%.5f dist=%f Idx=%ld Val=%f\n",lat,lon,dist,the_index,the_value);*/
                 /* store this candidate point */
-                neighbours[i].m_dist  = dist;
+                neighbours[i].m_dist = dist;
                 neighbours[i].m_index = (int)the_index;
-                neighbours[i].m_lat   = lat;
-                neighbours[i].m_lon   = lon;
+                neighbours[i].m_lat = lat;
+                neighbours[i].m_lon = lon;
                 neighbours[i].m_value = the_value;
                 i++;
             }
@@ -209,9 +235,9 @@ int Nearest::grib_nearest_find_generic(
 
     for (i = 0; i < 4; ++i) {
         distances[i] = neighbours[i].m_dist;
-        outlats[i]   = neighbours[i].m_lat;
-        outlons[i]   = neighbours[i].m_lon;
-        indexes[i]   = neighbours[i].m_index;
+        outlats[i] = neighbours[i].m_lat;
+        outlons[i] = neighbours[i].m_lon;
+        indexes[i] = neighbours[i].m_index;
         if (values) {
             values[i] = neighbours[i].m_value;
         }
@@ -226,8 +252,8 @@ eccodes::geo_nearest::Nearest* gribNearestNew(const grib_handle* ch, int* error)
 {
     *error = GRIB_NOT_IMPLEMENTED;
 
-    grib_handle* h             = (grib_handle*)ch;
-    grib_accessor* a           = grib_find_accessor(h, "NEAREST");
+    grib_handle* h = (grib_handle*)ch;
+    grib_accessor* a = grib_find_accessor(h, "NEAREST");
     accessor::Nearest* n = (accessor::Nearest*)a;
 
     if (!a)
@@ -288,11 +314,11 @@ int grib_nearest_get_radius(grib_handle* h, double* radiusInKm)
 /* Note: the argument 'n' is NOT the size of the 'xx' array but its LAST index i.e. size of xx - 1 */
 void grib_binary_search(const double xx[], const size_t n, double x, size_t* ju, size_t* jl)
 {
-    size_t jm     = 0;
+    size_t jm = 0;
     int ascending = 0;
-    *jl           = 0;
-    *ju           = n;
-    ascending     = (xx[n] >= xx[0]);
+    *jl = 0;
+    *ju = n;
+    ascending = (xx[n] >= xx[0]);
     while (*ju - *jl > 1) {
         jm = (*ju + *jl) >> 1;
         if ((x >= xx[jm]) == ascending)
@@ -316,23 +342,23 @@ static int grib_nearest_find_multiple_(
     double* values, double* distances, int* indexes)
 {
     grib_nearest* nearest = 0;
-    double* pdistances    = distances;
-    double* poutlats      = outlats;
-    double* poutlons      = outlons;
-    double* pvalues       = values;
-    int* pindexes         = indexes;
+    double* pdistances = distances;
+    double* poutlats = outlats;
+    double* poutlons = outlons;
+    double* pvalues = values;
+    int* pindexes = indexes;
     int idx = 0, ii = 0;
     double max, min;
-    double qdistances[4] = {0,};
-    double qoutlats[4] = {0,};
-    double qoutlons[4] = {0,};
-    double qvalues[4] = {0,};
+    double qdistances[4] = { 0 };
+    double qoutlats[4] = { 0 };
+    double qoutlons[4] = { 0 };
+    double qvalues[4] = { 0 };
     double* rvalues = NULL;
-    int qindexes[4] = {0,};
-    int ret    = 0;
-    long i     = 0;
+    int qindexes[4] = { 0 };
+    int ret = 0;
+    long i = 0;
     size_t len = 4;
-    const unsigned long flags  = GRIB_NEAREST_SAME_GRID | GRIB_NEAREST_SAME_DATA;
+    const unsigned long flags = GRIB_NEAREST_SAME_GRID | GRIB_NEAREST_SAME_DATA;
 
     if (values)
         rvalues = qvalues;
@@ -430,7 +456,7 @@ static int grib_nearest_find_(
     double* outlats, double* outlons,
     double* values, double* distances, int* indexes, size_t* len)
 {
-    grib_handle* h        = (grib_handle*)ch;
+    grib_handle* h = (grib_handle*)ch;
     if (!nearest)
         return GRIB_INVALID_ARGUMENT;
     ECCODES_ASSERT(flags <= (GRIB_NEAREST_SAME_GRID | GRIB_NEAREST_SAME_DATA | GRIB_NEAREST_SAME_POINT));
@@ -455,7 +481,7 @@ int grib_nearest_find(
     double* values, double* distances, int* indexes, size_t* len)
 {
     auto result = eccodes::handleExceptions(
-          grib_nearest_find_, nearest, ch, inlat, inlon, flags, outlats, outlons, values, distances, indexes, len);
+        grib_nearest_find_, nearest, ch, inlat, inlon, flags, outlats, outlons, values, distances, indexes, len);
     return eccodes::getErrorCode(result);
 }
 
@@ -485,7 +511,7 @@ int grib_nearest_delete(grib_nearest* i)
 static grib_nearest* grib_nearest_new_(const grib_handle* ch, int* error)
 {
     grib_nearest* i = (grib_nearest*)grib_context_malloc_clear(ch->context, sizeof(grib_nearest));
-    i->nearest      = eccodes::geo_nearest::gribNearestNew(ch, error);
+    i->nearest = eccodes::geo_nearest::gribNearestNew(ch, error);
     if (!i->nearest) {
         grib_context_free(ch->context, i);
         return NULL;

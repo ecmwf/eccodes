@@ -17,14 +17,14 @@
 
 #include "eccodes.h"
 
-int main(int argc, char* argv[])
+int main(void)
 {
     codes_handle* h = NULL;
 
     size_t i = 0, size = 0;
     size_t len = 0;
     int err = 0, cnt = 0;
-    char** strArray    = NULL; /* array of strings */
+    char** strArray = NULL; /* array of strings */
     const char* infile = "../../data/bufr/pgps_110.bufr";
 
     FILE* in = fopen(infile, "rb");
@@ -52,6 +52,7 @@ int main(int argc, char* argv[])
             fprintf(stderr, "Error: Could not allocate memory\n");
             return 1;
         }
+        size = len; /* number of elements in the array */
         CODES_CHECK(codes_get_string_array(h, "stationOrSiteName", strArray, &size), 0);
         for (i = 0; i < size; ++i) {
             printf("%s\n", strArray[i]);

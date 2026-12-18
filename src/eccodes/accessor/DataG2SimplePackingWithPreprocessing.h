@@ -19,10 +19,14 @@ class DataG2SimplePackingWithPreprocessing : public DataG2SimplePacking
 {
 public:
     DataG2SimplePackingWithPreprocessing() :
-        DataG2SimplePacking() { }
-    const AccessorType& accessor_type() const override {{ return accessor_type_; }}
+        DataG2SimplePacking() {}
+    const AccessorType& accessor_type() const override { return accessor_type_; }
     int pack_double(const double* val, size_t* len) override;
+    // As the converted doubles (with the preprocessing of pack_double), not the faster float packing
+    // of DataG2SimplePacking
+    int pack_float(const float* val, size_t* len) override { return pack_float_as_double(val, len); }
     int unpack_double(double* val, size_t* len) override;
+    int unpack_float(float* val, size_t* len) override;
     int value_count(long*) override;
     void init(const long, grib_arguments*) override;
 
@@ -31,7 +35,7 @@ private:
     const char* pre_processing_parameter_ = nullptr;
 
 public:
-    static constexpr AccessorType accessor_type_{"data_g2simple_packing_with_preprocessing"};
+    static constexpr AccessorType accessor_type_{ "data_g2simple_packing_with_preprocessing" };
 };
 
 }  // namespace eccodes::accessor

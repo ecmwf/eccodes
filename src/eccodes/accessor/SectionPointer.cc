@@ -19,8 +19,8 @@ void SectionPointer::init(const long len, grib_arguments* arg)
     grib_handle* hand = get_enclosing_handle();
 
     int n = 0;
-    sectionOffset_ = arg->get_name(hand, n++);
-    sectionLength_ = arg->get_name(hand, n++);
+    sectionOffset_ = arg->get_name(n++);
+    sectionLength_ = arg->get_name(n++);
     sectionNumber_ = arg->get_long(hand, n++);
 
     ECCODES_ASSERT(sectionNumber_ < MAX_NUM_SECTIONS);
@@ -61,7 +61,14 @@ int SectionPointer::unpack_string(char* v, size_t* len)
     //   }
     //   *len=length;
 
-    snprintf(v, 64, "%ld_%ld", byte_offset(), byte_count());
+    char result[64] = { 0 };
+    snprintf(result, sizeof(result), "%ld_%ld", byte_offset(), byte_count());
+    const size_t size = strlen(result) + 1;  // with the terminating NUL
+    if (*len < size) {
+        *len = size;
+        return GRIB_BUFFER_TOO_SMALL;
+    }
+    memcpy(v, result, size);
     return GRIB_SUCCESS;
 }
 

@@ -14,6 +14,9 @@
 #include "ExceptionHandler.h"
 #include "sync/Mutex.h"
 
+// Each dumper in the table below is one global object, shared by all threads.
+// grib_dumper_factory sets it up for one handle and one output file, so this (recursive)
+// mutex must be held from the call to the factory until that dump has finished.
 static eccodes::sync::Mutex mutex;
 
 struct table_entry
@@ -22,6 +25,7 @@ struct table_entry
     eccodes::Dumper** dumper;
 };
 
+// clang-format off
 static struct table_entry table[] = {
     {"bufr_decode_C",&grib_dumper_bufr_decode_c,},
     {"bufr_decode_filter",&grib_dumper_bufr_decode_filter,},
@@ -39,6 +43,7 @@ static struct table_entry table[] = {
     // {"serialize",&grib_dumper_serialize,},
     {"wmo",&grib_dumper_wmo,},
 };
+// clang-format on
 
 eccodes::Dumper* grib_dumper_factory(const char* op, const grib_handle* h, FILE* out, unsigned long option_flags, void* arg)
 {
@@ -48,11 +53,11 @@ eccodes::Dumper* grib_dumper_factory(const char* op, const grib_handle* h, FILE*
             eccodes::Dumper* d = *(table[i].dumper);
             {
                 eccodes::sync::LockGuard<eccodes::sync::Mutex> lock(mutex);
-                d->depth_          = 0;
-                d->context_        = h->context;
-                d->option_flags_   = option_flags;
-                d->arg_            = arg;
-                d->out_            = out;
+                d->depth_ = 0;
+                d->context_ = h->context;
+                d->option_flags_ = option_flags;
+                d->arg_ = arg;
+                d->out_ = out;
                 d->init();
             }
             grib_context_log(
@@ -66,6 +71,7 @@ eccodes::Dumper* grib_dumper_factory(const char* op, const grib_handle* h, FILE*
 
 static void grib_dump_content_(const grib_handle* h, FILE* f, const char* mode, unsigned long flags, void* data)
 {
+    eccodes::sync::LockGuard<eccodes::sync::Mutex> lock(mutex);
     eccodes::Dumper* dumper = grib_dumper_factory(mode ? mode : "default", h, f, flags, data);
     if (!dumper) {
         fprintf(stderr, "Here are some possible values for the dumper mode:\n");
@@ -124,7 +130,8 @@ int grib_print(grib_handle* h, const char* name, eccodes::Dumper* d)
 
 void grib_dump_keys(grib_handle* h, FILE* f, const char* mode, unsigned long flags, void* data, const char** keys, size_t num_keys)
 {
-    grib_accessor* acc  = NULL;
+    eccodes::sync::LockGuard<eccodes::sync::Mutex> lock(mutex);
+    grib_accessor* acc = NULL;
     eccodes::Dumper* dumper = grib_dumper_factory(mode ? mode : "default", h, f, flags, data);
     if (!dumper)
         return;
@@ -143,6 +150,7 @@ void grib_dump_keys(grib_handle* h, FILE* f, const char* mode, unsigned long fla
 /* Note: if the dumper passed in is non-NULL, it will be freed up */
 eccodes::Dumper* grib_dump_content_with_dumper(grib_handle* h, eccodes::Dumper* dumper, FILE* f, const char* mode, unsigned long flags, void* data)
 {
+    eccodes::sync::LockGuard<eccodes::sync::Mutex> lock(mutex);
     long count = 1;
     if (dumper != NULL) {
         count = dumper->count();
@@ -163,6 +171,7 @@ eccodes::Dumper* grib_dump_content_with_dumper(grib_handle* h, eccodes::Dumper* 
 
 void codes_dump_bufr_flat(grib_accessors_list* al, grib_handle* h, FILE* f, const char* mode, unsigned long flags, void* data)
 {
+    eccodes::sync::LockGuard<eccodes::sync::Mutex> lock(mutex);
     eccodes::Dumper* dumper = NULL;
     ECCODES_ASSERT(h->product_kind == PRODUCT_BUFR);
 

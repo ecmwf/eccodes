@@ -31,11 +31,11 @@ When::When(grib_context* context, grib_expression* expression, grib_action* bloc
     char name[1024];
     const size_t nameLen = sizeof(name);
 
-    class_name_  = "action_class_when";
-    op_          = grib_context_strdup_persistent(context, "when");
-    context_     = context;
-    expression_  = expression;
-    block_true_  = block_true;
+    class_name_ = "action_class_when";
+    op_ = grib_context_strdup_persistent(context, "when");
+    context_ = context;
+    expression_ = expression;
+    block_true_ = block_true;
     block_false_ = block_false;
 
     snprintf(name, nameLen, "_when%p", (void*)expression);
@@ -81,7 +81,7 @@ When::~When()
     grib_context_free_persistent(context_, op_);
 }
 
-int When::create_accessor(grib_section* p, grib_loader* h)
+int When::create_accessor(grib_section* p, grib_loader* /*h*/)
 {
     grib_accessor* as = grib_accessor_factory(p, this, 0, 0);
     if (!as)
@@ -129,10 +129,10 @@ void When::dump(FILE* f, int lvl)
     #define SET_LOOP(v)
 #endif
 
-int When::notify_change(grib_accessor* observer, grib_accessor* observed)
+int When::notify_change(grib_accessor* /*observer*/, grib_accessor* observed)
 {
     grib_action* b = NULL;
-    int ret        = GRIB_SUCCESS;
+    int ret = GRIB_SUCCESS;
     long lres;
 
     /* ECC-974: observed->parent will change as a result of the execute

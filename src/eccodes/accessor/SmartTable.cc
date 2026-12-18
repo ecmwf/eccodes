@@ -28,12 +28,14 @@ void grib_smart_table_delete(grib_context* c)
             }
         }
         grib_context_free_persistent(c, t->entries);
-        grib_context_free_persistent(c, t->filename[0]);
+        if (t->filename[0])
+            grib_context_free_persistent(c, t->filename[0]);
         if (t->filename[1])
             grib_context_free_persistent(c, t->filename[1]);
         if (t->filename[2])
             grib_context_free_persistent(c, t->filename[2]);
-        grib_context_free_persistent(c, t->recomposed_name[0]);
+        if (t->recomposed_name[0])
+            grib_context_free_persistent(c, t->recomposed_name[0]);
         if (t->recomposed_name[1])
             grib_context_free_persistent(c, t->recomposed_name[1]);
         if (t->recomposed_name[2])
@@ -48,94 +50,105 @@ namespace eccodes::accessor
 
 static eccodes::sync::Mutex mutex;
 
-static int grib_load_smart_table(grib_context* c, const char* filename, const char* recomposed_name, size_t size, grib_smart_table* t);
+// slot: index into the filename and recomposed_name of the table. 0=master, 1=local, 2=extra
+static int grib_load_smart_table(grib_context* c, const char* filename, const char* recomposed_name, grib_smart_table* t, int slot);
 
-void SmartTable::init(const long len, grib_arguments* params)
+// Cater for parameters being NULL: a file which does not exist only matches a slot which was not loaded
+static bool same_file(const char* a, const char* b)
+{
+    if (a == NULL || b == NULL)
+        return a == b;
+    return strcmp(a, b) == 0;
+}
+
+void SmartTable::init(const long /*len*/, grib_arguments* params)
 {
     int n = 0;
     grib_handle* hand = get_enclosing_handle();
 
-    values_      = params->get_name(hand, n++);
-    tablename_   = params->get_string(hand, n++);
-    masterDir_   = params->get_name(hand, n++);
-    localDir_    = params->get_name(hand, n++);
+    values_ = params->get_name(n++);
+    tablename_ = params->get_string(hand, n++);
+    masterDir_ = params->get_name(n++);
+    localDir_ = params->get_name(n++);
     widthOfCode_ = params->get_long(hand, n++);
-    extraDir_    = params->get_name(hand, n++);
-    extraTable_  = params->get_string(hand, n++);
+    extraDir_ = params->get_name(n++);
+    extraTable_ = params->get_string(hand, n++);
 
     Unsigned::length_ = 0;
     flags_ |= GRIB_ACCESSOR_FLAG_READ_ONLY;
-    dirty_          = 1;
+    dirty_ = 1;
     tableCodesSize_ = 0;
-    tableCodes_     = 0;
-    table_          = NULL;
+    tableCodes_ = 0;
+    table_ = NULL;
 }
 
 grib_smart_table* SmartTable::load_table()
 {
-    size_t size            = 0;
-    grib_handle* h         = this->parent_->h;
-    grib_context* c        = h->context;
-    grib_smart_table* t    = NULL;
+    size_t size = 0;
+    grib_handle* h = this->parent_->h;
+    grib_context* c = h->context;
+    grib_smart_table* t = NULL;
     grib_smart_table* next = NULL;
-    char* filename         = 0;
+    char* filename = 0;
 
-    char recomposed[1024]      = {0,};
-    char localRecomposed[1024] = {0,};
-    char* localFilename        = 0;
-    char extraRecomposed[1024] = {0,};
-    char* extraFilename        = 0;
-    char masterDir[1024] = {0,};
-    char localDir[1024]  = {0,};
-    char extraDir[1024]  = {0,};
-    size_t len = 1024;
+    char recomposed[1024] = { 0 };
+    char localRecomposed[1024] = { 0 };
+    char* localFilename = 0;
+    char extraRecomposed[1024] = { 0 };
+    char* extraFilename = 0;
+    char masterDir[GRIB_STRING_LENGTH] = { 0 };
+    char localDir[GRIB_STRING_LENGTH] = { 0 };
+    char extraDir[GRIB_STRING_LENGTH] = { 0 };
+    size_t len = GRIB_STRING_LENGTH;
 
     if (masterDir_ != NULL) {
         grib_get_string(h, masterDir_, masterDir, &len);
     }
 
-    len = 1024;
+    len = GRIB_STRING_LENGTH;
     if (localDir_ != NULL) {
         grib_get_string(h, localDir_, localDir, &len);
     }
 
-    len = 1024;
+    len = GRIB_STRING_LENGTH;
     if (extraDir_ != NULL && extraTable_ != NULL) {
         grib_get_string(h, extraDir_, extraDir, &len);
     }
 
     if (*masterDir != 0) {
-        char name[2048] = {0,};
+        char name[2048] = { 0 };
         snprintf(name, sizeof(name), "%s/%s", masterDir, tablename_);
-        grib_recompose_name(h, NULL, name, recomposed, 0);
+        grib_recompose_name(h, NULL, name, recomposed, sizeof(recomposed), 0);
         filename = grib_context_full_defs_path(c, recomposed);
     }
     else {
-        grib_recompose_name(h, NULL, tablename_, recomposed, 0);
+        grib_recompose_name(h, NULL, tablename_, recomposed, sizeof(recomposed), 0);
         filename = grib_context_full_defs_path(c, recomposed);
     }
 
     if (*localDir != 0) {
-        char localName[2048] = {0,};
+        char localName[2048] = { 0 };
         snprintf(localName, sizeof(localName), "%s/%s", localDir, tablename_);
-        grib_recompose_name(h, NULL, localName, localRecomposed, 0);
+        grib_recompose_name(h, NULL, localName, localRecomposed, sizeof(localRecomposed), 0);
         localFilename = grib_context_full_defs_path(c, localRecomposed);
     }
 
     if (*extraDir != 0) {
-        char extraTable[2048] = {0,};
+        char extraTable[2048] = { 0 };
         snprintf(extraTable, sizeof(extraTable), "%s/%s", extraDir, extraTable_);
-        grib_recompose_name(h, NULL, extraTable, extraRecomposed, 0);
+        grib_recompose_name(h, NULL, extraTable, extraRecomposed, sizeof(extraRecomposed), 0);
         extraFilename = grib_context_full_defs_path(c, extraRecomposed);
+    }
+
+    if (filename == NULL && localFilename == NULL && extraFilename == NULL) {
+        return NULL;
     }
 
     next = c->smart_table;
     while (next) {
-        if ((filename && next->filename[0] && strcmp(filename, next->filename[0]) == 0) &&
-            ((localFilename == 0 && next->filename[1] == NULL) ||
-             ((localFilename != 0 && next->filename[1] != NULL) && strcmp(localFilename, next->filename[1]) == 0)) &&
-            ((extraFilename == 0 && next->filename[2] == NULL) ||
-             ((extraFilename != 0 && next->filename[2] != NULL) && strcmp(extraFilename, next->filename[2]) == 0)))
+        if (same_file(filename, next->filename[0]) &&
+            same_file(localFilename, next->filename[1]) &&
+            same_file(extraFilename, next->filename[2]))
             return next;
         next = next->next;
     }
@@ -150,26 +163,34 @@ grib_smart_table* SmartTable::load_table()
     t->numberOfEntries = size;
 
     if (filename != 0)
-        grib_load_smart_table(c, filename, recomposed, size, t);
+        grib_load_smart_table(c, filename, recomposed, t, 0);
 
     if (localFilename != 0)
-        grib_load_smart_table(c, localFilename, localRecomposed, size, t);
+        grib_load_smart_table(c, localFilename, localRecomposed, t, 1);
 
     if (extraFilename != 0)
-        grib_load_smart_table(c, extraFilename, extraRecomposed, size, t);
+        grib_load_smart_table(c, extraFilename, extraRecomposed, t, 2);
 
-    if (t->filename[0] == NULL && t->filename[1] == NULL) {
+    if (t->filename[0] == NULL && t->filename[1] == NULL && t->filename[2] == NULL) {
+        grib_context_free_persistent(c, t->entries);
         grib_context_free_persistent(c, t);
         return NULL;
+    }
+
+    // Add to the cache, whichever of the files were found
+    {
+        eccodes::sync::LockGuard<eccodes::sync::Mutex> lock(mutex);
+        t->next = c->smart_table;
+        c->smart_table = t;
     }
 
     return t;
 }
 
 static int grib_load_smart_table(grib_context* c, const char* filename,
-                                 const char* recomposed_name, size_t size, grib_smart_table* t)
+                                 const char* recomposed_name, grib_smart_table* t, int slot)
 {
-    char line[1024] = {0,};
+    char line[1024] = { 0 };
     FILE* f = NULL;
     // int lineNumber;
     int numberOfColumns, code;
@@ -182,24 +203,9 @@ static int grib_load_smart_table(grib_context* c, const char* filename,
 
     ECCODES_ASSERT(t != NULL);
 
-    if (t->filename[0] == NULL) {
-        t->filename[0]        = grib_context_strdup_persistent(c, filename);
-        t->recomposed_name[0] = grib_context_strdup_persistent(c, recomposed_name);
-        t->next               = c->smart_table;
-        t->numberOfEntries    = size;
-        {
-            eccodes::sync::LockGuard<eccodes::sync::Mutex> lock(mutex);
-            c->smart_table = t;
-        }
-    }
-    else if (t->filename[1] == NULL) {
-        t->filename[1]        = grib_context_strdup_persistent(c, filename);
-        t->recomposed_name[1] = grib_context_strdup_persistent(c, recomposed_name);
-    }
-    else {
-        t->filename[2]        = grib_context_strdup_persistent(c, filename);
-        t->recomposed_name[2] = grib_context_strdup_persistent(c, recomposed_name);
-    }
+    // Each file has its own slot, so the cache lookup in load_table can match it by role
+    t->filename[slot] = grib_context_strdup_persistent(c, filename);
+    t->recomposed_name[slot] = grib_context_strdup_persistent(c, recomposed_name);
 
     // lineNumber = 0;
     while (fgets(line, sizeof(line) - 1, f)) {
@@ -274,7 +280,11 @@ int SmartTable::unpack_string(char* buffer, size_t* len)
         table_ = load_table();
     table = table_;
 
-    if (table && (value >= 0) && (value < table->numberOfEntries) && table->entries[value].abbreviation) {
+    if (size == 0) {
+        // The table has no codes (e.g. BUFR descriptors which expand to nothing), so 'value' is not set
+        tmp[0] = '\0';
+    }
+    else if (table && (value >= 0) && (value < table->numberOfEntries) && table->entries[value].abbreviation) {
         strcpy(tmp, table->entries[value].abbreviation);
     }
     else {
@@ -289,7 +299,7 @@ int SmartTable::unpack_string(char* buffer, size_t* len)
     }
 
     strcpy(buffer, tmp);
-    *len   = l;
+    *len = l;
     dirty_ = 0;
 
     return GRIB_SUCCESS;
@@ -298,8 +308,8 @@ int SmartTable::unpack_string(char* buffer, size_t* len)
 int SmartTable::get_table_codes()
 {
     size_t size = 0;
-    long* v     = 0;
-    int err     = 0;
+    long* v = 0;
+    int err = 0;
     int count, j;
     size_t i;
 
@@ -349,7 +359,7 @@ int SmartTable::get_table_codes()
 int SmartTable::value_count(long* count)
 {
     int err = 0;
-    *count  = 0;
+    *count = 0;
 
     if (!values_)
         return 0;
@@ -388,12 +398,14 @@ int SmartTable::unpack_long(long* val, size_t* len)
     int err = 0;
     size_t i;
 
-    if (!values_)
+    if (!values_) {
+        *len = 0;
         return 0;
+    }
 
     err = get_table_codes();
     if (err)
-        return 0;
+        return err;
 
     if (*len < tableCodesSize_) {
         grib_context_log(context_, GRIB_LOG_ERROR,
@@ -404,6 +416,7 @@ int SmartTable::unpack_long(long* val, size_t* len)
 
     for (i = 0; i < tableCodesSize_; i++)
         val[i] = tableCodes_[i];
+    *len = tableCodesSize_;
 
     return err;
 }

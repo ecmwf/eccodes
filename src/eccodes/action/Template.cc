@@ -19,13 +19,18 @@ grib_action* grib_action_create_template(grib_context* context, int nofail, cons
 namespace eccodes::action
 {
 
+// The definition file of a template is chosen by the message, so a template can select
+// itself again (e.g. ECMWF local definition 192 inside 192). Each level is created
+// recursively, so limit the depth of nesting
+#define MAX_SECTION_NESTING_DEPTH 64
+
 Template::Template(grib_context* context, int nofail, const char* name, const char* arg1, int lineno)
 {
     class_name_ = "action_class_template";
-    name_       = grib_context_strdup_persistent(context, name);
-    op_         = grib_context_strdup_persistent(context, "section");
-    context_    = context;
-    nofail_     = nofail;
+    name_ = grib_context_strdup_persistent(context, name);
+    op_ = grib_context_strdup_persistent(context, "section");
+    context_ = context;
+    nofail_ = nofail;
 
     if (arg1)
         arg_ = grib_context_strdup_persistent(context, arg1);
@@ -37,7 +42,7 @@ Template::Template(grib_context* context, int nofail, const char* name, const ch
         // number of statement
         char debug_info[1024];
         const size_t infoLen = sizeof(debug_info);
-        snprintf(debug_info, infoLen, "File=%s line=%d", file_being_parsed(), lineno+1);
+        snprintf(debug_info, infoLen, "File=%s line=%d", file_being_parsed(), lineno + 1);
         this->debug_info_ = grib_context_strdup_persistent(context, debug_info);
     }
 }
@@ -74,23 +79,40 @@ static grib_action* get_empty_template(grib_context* c, int* err)
 
 int Template::create_accessor(grib_section* p, grib_loader* h)
 {
-    int ret           = GRIB_SUCCESS;
-    grib_action* la   = NULL;
+    int ret = GRIB_SUCCESS;
+    grib_action* la = NULL;
     grib_action* next = NULL;
     grib_accessor* as = NULL;
-    grib_section* gs  = NULL;
+    grib_section* gs = NULL;
 
-    char fname[1024] = {0, };
+    char fname[1024] = { 0 };
     char* fpath = 0;
+
+    int depth = 0;
+    for (const grib_section* s = p; s && s->owner; s = s->owner->parent_) {
+        if (++depth > MAX_SECTION_NESTING_DEPTH) {
+            grib_context_log(p->h->context, GRIB_LOG_ERROR,
+                             "Template %s: Sections are nested too deeply (max=%d)",
+                             name_, MAX_SECTION_NESTING_DEPTH);
+            return GRIB_DECODING_ERROR;
+        }
+    }
 
     as = grib_accessor_factory(p, this, 0, NULL);
 
     if (!as)
         return GRIB_INTERNAL_ERROR;
-    if (arg_) {
-        ret = grib_recompose_name(p->h, as, arg_, fname, 1);
 
-        if ((fpath = grib_context_full_defs_path(p->h->context, fname)) == NULL) {
+    /* The section must own the accessor before any error return: grib_recompose_name
+     * registers it as an observer, and only its destruction removes those dependencies */
+    grib_push_accessor(as, p->block);
+
+    if (arg_) {
+        ret = grib_recompose_name(p->h, as, arg_, fname, sizeof(fname), 1);
+
+        /* On failure fname only holds the part before the failing key (e.g. "grib2/local/"),
+         * which can be an existing directory. Treat it as a template which was not found */
+        if (ret != GRIB_SUCCESS || (fpath = grib_context_full_defs_path(p->h->context, fname)) == NULL) {
             if (!nofail_) {
                 grib_context_log(p->h->context, GRIB_LOG_ERROR,
                                  "Unable to find template %s from %s ", name_, fname);
@@ -104,10 +126,8 @@ int Template::create_accessor(grib_section* p, grib_loader* h)
             la = grib_parse_file(p->h->context, fpath);
     }
     as->flags_ |= GRIB_ACCESSOR_FLAG_HIDDEN;
-    gs         = as->sub_section_;
+    gs = as->sub_section_;
     gs->branch = la; /* Will be used to prevent unnecessary reparse */
-
-    grib_push_accessor(as, p->block);
 
     if (la) {
         next = la;
@@ -128,15 +148,15 @@ int Template::create_accessor(grib_section* p, grib_loader* h)
     return GRIB_SUCCESS;
 }
 
-grib_action* Template::reparse(grib_accessor* acc, int* doit)
+grib_action* Template::reparse(grib_accessor* acc, int* /*doit*/)
 {
     char* fpath = 0;
 
     if (arg_) {
         char fname[1024];
-        grib_recompose_name(acc->get_enclosing_handle(), NULL, arg_, fname, 1);
+        const int err = grib_recompose_name(acc->get_enclosing_handle(), NULL, arg_, fname, sizeof(fname), 1);
 
-        if ((fpath = grib_context_full_defs_path(acc->context_, fname)) == NULL) {
+        if (err != GRIB_SUCCESS || (fpath = grib_context_full_defs_path(acc->context_, fname)) == NULL) {
             if (!nofail_) {
                 grib_context_log(acc->context_, GRIB_LOG_ERROR,
                                  "Unable to find template %s from %s ", name_, fname);

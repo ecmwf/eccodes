@@ -44,13 +44,13 @@ long SignedBits::compute_byte_count()
 void SignedBits::init(const long len, grib_arguments* args)
 {
     Long::init(len, args);
-    int n             = 0;
-    numberOfBits_     = args->get_name(get_enclosing_handle(), n++);
-    numberOfElements_ = args->get_name(get_enclosing_handle(), n++);
-    length_           = compute_byte_count();
+    int n = 0;
+    numberOfBits_ = args->get_name(n++);
+    numberOfElements_ = args->get_name(n++);
+    length_ = compute_byte_count();
 }
 
-int SignedBits::unpack_long(long* val, size_t* len)
+int SignedBits::unpack_long(long* /*val*/, size_t* /*len*/)
 {
     return GRIB_NOT_IMPLEMENTED;
 #if 0
@@ -90,7 +90,7 @@ int SignedBits::unpack_long(long* val, size_t* len)
 #endif
 }
 
-int SignedBits::pack_long(const long* val, size_t* len)
+int SignedBits::pack_long(const long* /*val*/, size_t* /*len*/)
 {
     return GRIB_NOT_IMPLEMENTED;
 #if 0

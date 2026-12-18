@@ -12,7 +12,8 @@
 
 #include "Gen.h"
 
-namespace eccodes::geo_iterator {
+namespace eccodes::geo_iterator
+{
 
 class LambertAzimuthalEqualArea : public Gen
 {
@@ -38,7 +39,7 @@ private:
                     double, double, double, double,
                     double, double,
                     double, double,
-                    long, long, long);
+                    long, long);
 };
 
 }  // namespace eccodes::geo_iterator

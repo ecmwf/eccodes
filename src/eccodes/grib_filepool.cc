@@ -45,6 +45,7 @@ void grib_file_pool_clean()
 {
     grib_file *file, *next;
 
+    eccodes::sync::LockGuard<eccodes::sync::Mutex> lock(mutex);
     if (!file_pool.first)
         return;
 
@@ -150,7 +151,12 @@ grib_file* grib_file_open(const char* filename, const char* mode, int* err)
 {
     grib_file *file = 0, *prev = 0;
     int same_mode = 0;
-    int is_new    = 0;
+    int is_new = 0;
+
+    // GitHub issue #643: The pool (including the 'current' fast path) is shared between threads.
+    // Hold the mutex for the whole lookup/open so the selected entry is consistent and cannot be
+    // replaced or deleted by another thread while we inspect its mode and handle.
+    eccodes::sync::LockGuard<eccodes::sync::Mutex> lock(mutex);
 
     if (!file_pool.context)
         file_pool.context = grib_context_get_default();
@@ -159,7 +165,6 @@ grib_file* grib_file_open(const char* filename, const char* mode, int* err)
         file = file_pool.current;
     }
     else {
-        eccodes::sync::LockGuard<eccodes::sync::Mutex> lock(mutex);
         file = file_pool.first;
         while (file) {
             if (!grib_inline_strcmp(filename, file->name))
@@ -169,7 +174,9 @@ grib_file* grib_file_open(const char* filename, const char* mode, int* err)
         }
         if (!file) {
             is_new = 1;
-            file   = grib_file_new(file_pool.context, filename, err);
+            file = grib_file_new(file_pool.context, filename, err);
+            if (!file)
+                return NULL;
             if (prev)
                 prev->next = file;
             file_pool.current = file;
@@ -186,9 +193,14 @@ grib_file* grib_file_open(const char* filename, const char* mode, int* err)
         return file;
     }
 
-    eccodes::sync::LockGuard<eccodes::sync::Mutex> lock(mutex);
     if (!same_mode && file->handle) {
+        /* Different mode requested: close the stream so it is reopened below. */
+        /* The closed stream and its I/O buffer must not be left in the pool */
         fclose(file->handle);
+        file->handle = NULL;
+        free(file->buffer);
+        file->buffer = NULL;
+        file_pool.number_of_opened_files--;
     }
 
     if (!file->handle) {
@@ -217,7 +229,9 @@ grib_file* grib_file_open(const char* filename, const char* mode, int* err)
                 grib_context_log(file->context, GRIB_LOG_FATAL, "Unable to allocate io_buffer\n");
             }
 #endif
-            setvbuf(file->handle, file->buffer, _IOFBF, file_pool.context->io_buffer_size);
+            if (setvbuf(file->handle, file->buffer, _IOFBF, file_pool.context->io_buffer_size) != 0) {
+                grib_context_log(file->context, GRIB_LOG_WARNING, "Unable to set io_buffer for %s", file->name);
+            }
         }
 
         file_pool.number_of_opened_files++;
@@ -228,13 +242,12 @@ grib_file* grib_file_open(const char* filename, const char* mode, int* err)
 
 grib_file* grib_file_pool_create_clone(grib_context* c, short clone_id, grib_file* pool_file)
 {
-    if(pool_file)
-    {
-        grib_file* newfile          = (grib_file*)grib_context_malloc_clear(c, sizeof(grib_file));
-        newfile->id                 = clone_id;
-        newfile->name               = strdup(pool_file->name);
-        newfile->handle             = pool_file->handle;
-        newfile->pool_file          = pool_file;
+    if (pool_file) {
+        grib_file* newfile = (grib_file*)grib_context_malloc_clear(c, sizeof(grib_file));
+        newfile->id = clone_id;
+        newfile->name = strdup(pool_file->name);
+        newfile->handle = pool_file->handle;
+        newfile->pool_file = pool_file;
         newfile->pool_file_refcount = 0;
         {
             eccodes::sync::LockGuard<eccodes::sync::Mutex> lock(mutex);
@@ -249,11 +262,9 @@ grib_file* grib_file_pool_create_clone(grib_context* c, short clone_id, grib_fil
 void grib_file_pool_delete_clone(grib_file* cloned_file)
 {
     grib_file* pool_file = cloned_file->pool_file;
-    if(pool_file)
-    {
+    if (pool_file) {
         eccodes::sync::LockGuard<eccodes::sync::Mutex> lock(mutex);
-        if(pool_file->pool_file_refcount > 0)
-        {
+        if (pool_file->pool_file_refcount > 0) {
             --pool_file->pool_file_refcount;
 
             if (pool_file->pool_file_refcount == 0)
@@ -270,12 +281,12 @@ void grib_file_pool_delete_file(grib_file* file)
 
     eccodes::sync::LockGuard<eccodes::sync::Mutex> lock(mutex);
     if (file == file_pool.first) {
-        file_pool.first   = file->next;
+        file_pool.first = file->next;
         file_pool.current = file->next;
         file_pool.size--;
     }
     else {
-        prev              = file_pool.first;
+        prev = file_pool.first;
         file_pool.current = file_pool.first;
         while (prev) {
             if (prev->next == file)
@@ -302,6 +313,8 @@ void grib_file_close(const char* filename, int force, int* err)
     grib_file* file = NULL;
     const grib_context* context = grib_context_get_default();
 
+    eccodes::sync::LockGuard<eccodes::sync::Mutex> lock(mutex);
+
     /* Performance: keep the files open to avoid opening and closing files when writing the output. */
     /* So only call fclose() when too many files are open. */
     /* Also see ECC-411 */
@@ -311,9 +324,8 @@ void grib_file_close(const char* filename, int force, int* err)
 
     if (do_close) {
         /*printf("+++++++++++++ closing file %s (n=%d)\n",filename, file_pool.number_of_opened_files);*/
-        eccodes::sync::LockGuard<eccodes::sync::Mutex> lock(mutex);
         file = grib_get_file(filename, err);
-        if (file->handle) {
+        if (file && file->handle) {
             if (fclose(file->handle) != 0) {
                 *err = GRIB_IO_PROBLEM;
             }
@@ -330,10 +342,11 @@ void grib_file_close(const char* filename, int force, int* err)
 void grib_file_close_all(int* err)
 {
     grib_file* file = NULL;
+
+    eccodes::sync::LockGuard<eccodes::sync::Mutex> lock(mutex);
     if (!file_pool.first)
         return;
 
-    eccodes::sync::LockGuard<eccodes::sync::Mutex> lock(mutex);
     file = file_pool.first;
     while (file) {
         if (file->handle) {
@@ -350,6 +363,7 @@ grib_file* grib_get_file(const char* filename, int* err)
 {
     grib_file* file = NULL;
 
+    eccodes::sync::LockGuard<eccodes::sync::Mutex> lock(mutex);
     if (!file_pool.current) {
         *err = GRIB_IO_PROBLEM;
         return NULL;
@@ -398,19 +412,19 @@ static grib_file* grib_file_new(grib_context* c, const char* name, int* err)
     }
 
     file->name = strdup(name);
-    file->id   = next_id;
+    file->id = next_id;
     {
         eccodes::sync::LockGuard<eccodes::sync::Mutex> lock(mutex);
         next_id++;
     }
-    file->mode               = 0;
-    file->handle             = 0;
-    file->refcount           = 0;
-    file->context            = c;
-    file->next               = 0;
-    file->pool_file          = 0;
+    file->mode = 0;
+    file->handle = 0;
+    file->refcount = 0;
+    file->context = c;
+    file->next = 0;
+    file->pool_file = 0;
     file->pool_file_refcount = 0;
-    file->buffer             = 0;
+    file->buffer = 0;
     return file;
 }
 
@@ -422,15 +436,18 @@ void grib_file_delete(grib_file* file)
     /* GRIB-803: cannot call fclose yet! Causes crash */
     /* TODO: Set handle to NULL in filepool too */
 
-    //if (file->handle) {
-    //    if (fclose(file->handle) != 0) {
-    //        perror(file->name);
-    //    }
-    //}
+    // if (file->handle) {
+    //     if (fclose(file->handle) != 0) {
+    //         perror(file->name);
+    //     }
+    // }
 
-    free(file->name); file->name = 0;
-    free(file->mode); file->mode = 0;
-    free(file->buffer); file->buffer = 0;
+    free(file->name);
+    file->name = 0;
+    free(file->mode);
+    file->mode = 0;
+    free(file->buffer);
+    file->buffer = 0;
     grib_context_free(file->context, file);
     /* file = NULL; */
 }
@@ -438,11 +455,12 @@ void grib_file_delete(grib_file* file)
 void grib_file_pool_print(const char* title, FILE* out)
 {
     int i = 0;
+    eccodes::sync::LockGuard<eccodes::sync::Mutex> lock(mutex);
     grib_file* file = file_pool.first;
-    printf("%s: size=%zu, num_opened_files=%d\n", title, file_pool.size, file_pool.number_of_opened_files);
+    fprintf(out, "%s: size=%zu, num_opened_files=%d\n", title, file_pool.size, file_pool.number_of_opened_files);
     while (file) {
-        printf("%s:\tfile_pool entry %d = %s\n", title, i++, file->name);
+        fprintf(out, "%s:\tfile_pool entry %d = %s\n", title, i++, file->name);
         file = file->next;
     }
-    printf("\n");
+    fprintf(out, "\n");
 }

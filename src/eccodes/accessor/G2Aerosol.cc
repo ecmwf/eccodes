@@ -19,12 +19,12 @@ void G2Aerosol::init(const long l, grib_arguments* c)
     grib_handle* hand = get_enclosing_handle();
     int n = 0;
 
-    productDefinitionTemplateNumber_ = c->get_name(hand, n++);
-    stepType_                        = c->get_name(hand, n++);
-    optical_                         = c->get_long(hand, n++);
+    productDefinitionTemplateNumber_ = c->get_name(n++);
+    stepType_ = c->get_name(n++);
+    optical_ = c->get_long(hand, n++);
 }
 
-int G2Aerosol::unpack_long(long* val, size_t* len)
+int G2Aerosol::unpack_long(long* val, size_t* /*len*/)
 {
     long productDefinitionTemplateNumber = 0;
     grib_get_long(get_enclosing_handle(), productDefinitionTemplateNumber_, &productDefinitionTemplateNumber);
@@ -37,15 +37,15 @@ int G2Aerosol::unpack_long(long* val, size_t* len)
     return GRIB_SUCCESS;
 }
 
-int G2Aerosol::pack_long(const long* val, size_t* len)
+int G2Aerosol::pack_long(const long* /*val*/, size_t* /*len*/)
 {
-    grib_handle* hand                       = get_enclosing_handle();
-    long productDefinitionTemplateNumber    = -1;
+    grib_handle* hand = get_enclosing_handle();
+    long productDefinitionTemplateNumber = -1;
     long productDefinitionTemplateNumberNew = -1;
     // long type=-1;
     // long stream=-1;
-    long eps          = -1;
-    char stepType[15] = {0,};
+    long eps = -1;
+    char stepType[15] = { 0 };
     size_t slen = 15;
     // int aerosol = *val;
     int isInstant = 0;

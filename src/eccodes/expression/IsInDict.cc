@@ -10,13 +10,14 @@
 
 #include "IsInDict.h"
 
-namespace eccodes::expression {
+namespace eccodes::expression
+{
 
 grib_trie* IsInDict::load_dictionary(grib_context* c, int* err) const
 {
-    char* filename  = NULL;
-    char line[1024] = {0,};
-    char key[1024] = {0,};
+    char* filename = NULL;
+    char line[1024] = { 0 };
+    char key[1024] = { 0 };
     char* list = 0;
     grib_trie* dictionary = NULL;
     FILE* f = NULL;
@@ -57,7 +58,7 @@ grib_trie* IsInDict::load_dictionary(grib_context* c, int* err) const
             i++;
         }
         key[i] = 0;
-        list   = (char*)grib_context_malloc_clear(c, strlen(line) + 1);
+        list = (char*)grib_context_malloc_clear(c, strlen(line) + 1);
         memcpy(list, line, strlen(line));
         grib_trie_insert(dictionary, key, list);
     }
@@ -77,8 +78,8 @@ const char* IsInDict::get_name() const
 int IsInDict::evaluate_long(grib_handle* h, long* result) const
 {
     int err = 0;
-    char mybuf[1024] = {0,};
-    size_t size = 1024;
+    char mybuf[GRIB_STRING_LENGTH] = { 0 };
+    size_t size = GRIB_STRING_LENGTH;
 
     grib_trie* dict = load_dictionary(h->context, &err);
 
@@ -93,13 +94,13 @@ int IsInDict::evaluate_long(grib_handle* h, long* result) const
     return err;
 }
 
-int IsInDict::evaluate_double(grib_handle* h, double* result) const
+int IsInDict::evaluate_double(grib_handle* /*h*/, double* /*result*/) const
 {
     return GRIB_NOT_IMPLEMENTED;
 
     // grib_expression_is_in_dict* e = (grib_expression_is_in_dict*)g;
     // int err                       = 0;
-    // char mybuf[1024]              = {0,};
+    // char mybuf[1024]              = {0};
     // size_t size = 1024;
     // grib_trie* list = load_dictionary(h->context, g, &err);
     // if ((err = grib_get_string_internal(h, key_, mybuf, &size)) != GRIB_SUCCESS)
@@ -111,13 +112,13 @@ int IsInDict::evaluate_double(grib_handle* h, double* result) const
     // return err;
 }
 
-const char* IsInDict::evaluate_string(grib_handle* h, char* buf, size_t* size, int* err) const
+const char* IsInDict::evaluate_string(grib_handle* /*h*/, char* /*buf*/, size_t* /*size*/, int* err) const
 {
     *err = GRIB_NOT_IMPLEMENTED;
     return NULL;
 
     // grib_expression_is_in_dict* e = (grib_expression_is_in_dict*)g;
-    // char mybuf[1024]              = {0,};
+    // char mybuf[1024]              = {0};
     // size_t sizebuf = 1024;
     // long result;
     // grib_trie* list = load_dictionary(h->context, g, err);
@@ -132,7 +133,7 @@ const char* IsInDict::evaluate_string(grib_handle* h, char* buf, size_t* size, i
     // return buf;
 }
 
-void IsInDict::print(grib_context* c, grib_handle* f, FILE* out) const
+void IsInDict::print(grib_context* /*c*/, grib_handle* f, FILE* out) const
 {
     fprintf(out, "access('%s", key_);
     if (f) {
@@ -145,11 +146,11 @@ void IsInDict::print(grib_context* c, grib_handle* f, FILE* out) const
 
 IsInDict::IsInDict(grib_context* c, const char* name, const char* list)
 {
-    key_        = grib_context_strdup_persistent(c, name);
+    key_ = grib_context_strdup_persistent(c, name);
     dictionary_ = grib_context_strdup_persistent(c, list);
 }
 
-int IsInDict::native_type(grib_handle* h) const
+int IsInDict::native_type(grib_handle* /*h*/) const
 {
     return GRIB_TYPE_LONG;
 }
@@ -170,6 +171,7 @@ void IsInDict::add_dependency(grib_accessor* observer)
 
 }  // namespace eccodes::expression
 
-grib_expression* new_is_in_dict_expression(grib_context* c, const char* name, const char* list) {
+grib_expression* new_is_in_dict_expression(grib_context* c, const char* name, const char* list)
+{
     return new eccodes::expression::IsInDict(c, name, list);
 }

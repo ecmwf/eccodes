@@ -13,7 +13,8 @@
 eccodes::geo_nearest::LambertAzimuthalEqualArea _grib_nearest_lambert_azimuthal_equal_area{};
 eccodes::geo_nearest::Nearest* grib_nearest_lambert_azimuthal_equal_area = &_grib_nearest_lambert_azimuthal_equal_area;
 
-namespace eccodes::geo_nearest {
+namespace eccodes::geo_nearest
+{
 
 int LambertAzimuthalEqualArea::init(grib_handle* h, grib_arguments* args)
 {
@@ -21,21 +22,21 @@ int LambertAzimuthalEqualArea::init(grib_handle* h, grib_arguments* args)
     if ((ret = Gen::init(h, args) != GRIB_SUCCESS))
         return ret;
 
-    Ni_ = args->get_name(h, cargs_++);
-    Nj_ = args->get_name(h, cargs_++);
-    i_  = (size_t*)grib_context_malloc(h->context, 2 * sizeof(size_t));
-    j_  = (size_t*)grib_context_malloc(h->context, 2 * sizeof(size_t));
+    Ni_ = args->get_name(cargs_++);
+    Nj_ = args->get_name(cargs_++);
+    i_ = (size_t*)grib_context_malloc(h->context, 2 * sizeof(size_t));
+    j_ = (size_t*)grib_context_malloc(h->context, 2 * sizeof(size_t));
 
     return ret;
 }
 
 int LambertAzimuthalEqualArea::find(grib_handle* h,
-                                    double inlat, double inlon, unsigned long flags,
+                                    double inlat, double inlon, unsigned long /*flags*/,
                                     double* outlats, double* outlons,
-                                    double* values, double* distances, int* indexes, size_t* len)
+                                    double* values, double* distances, int* indexes, size_t* /*len*/)
 {
     return grib_nearest_find_generic(
-        h, inlat, inlon, flags, /* inputs */
+        h, inlat, inlon, /* inputs */
 
         values_key_, /* outputs to set the 'self' object */
         &(lats_),
@@ -45,7 +46,7 @@ int LambertAzimuthalEqualArea::find(grib_handle* h,
         &(distances_),
 
         outlats, outlons, /* outputs of the find function */
-        values, distances, indexes, len);
+        values, distances, indexes);
 }
 
 }  // namespace eccodes::geo_nearest

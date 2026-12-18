@@ -66,6 +66,30 @@ cat > $fRules <<EOF
 EOF
 ${tools_dir}/codes_bufr_filter $fRules $f
 
+# Setting unexpandedDescriptors after 'unpack=1': the keys of the first decoding must be gone
+# ---------------------------------------------------------------------------------------------
+f=amda_144.bufr
+cat > $fRules <<EOF
+ set unpack=1;
+ set unexpandedDescriptors={12001};
+ set airTemperature=300;
+ print "[airTemperature]";
+EOF
+result=`${tools_dir}/codes_bufr_filter $fRules $f`
+[ "$result" = "300" ]
+
+cat > $fRules <<EOF
+ set unpack=1;
+ set unexpandedDescriptors={12001};
+ print "[windSpeed]";
+EOF
+set +e
+${tools_dir}/codes_bufr_filter $fRules $f 2>$temp
+status=$?
+set -e
+[ $status -ne 0 ]
+grep -q "Key/value not found" $temp
+
 # Other expanded stuff
 # ---------------------
 f="$ECCODES_SAMPLES_PATH/BUFR4.tmpl"

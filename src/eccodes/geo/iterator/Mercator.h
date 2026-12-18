@@ -12,7 +12,8 @@
 
 #include "Gen.h"
 
-namespace eccodes::geo_iterator {
+namespace eccodes::geo_iterator
+{
 
 class Mercator : public Gen
 {
@@ -27,7 +28,6 @@ public:
 private:
     int init_mercator(grib_handle*,
                       size_t, long, long,
-                      double, double,
                       double, double,
                       double, double,
                       double, double,

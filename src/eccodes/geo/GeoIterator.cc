@@ -20,7 +20,7 @@ namespace eccodes::geo_iterator
 
 static bool unrotate(grib_handle* h)
 {
-	// iteratorDisableUnrotate: iterate in the rotated frame for eg. nearest neighbour search on rotated grids (ECC-600)
+    // iteratorDisableUnrotate: iterate in the rotated frame for eg. nearest neighbour search on rotated grids (ECC-600)
     long disable = 0;
     return grib_get_long(h, "iteratorDisableUnrotate", &disable) != GRIB_SUCCESS || disable == 0;
 }
@@ -31,9 +31,9 @@ GeoIterator::GeoIterator(grib_handle* h, unsigned long flags) :
     grid_(eckit::geo::GridFactory::build(*spec_)),
     iter_(grid_->begin())
 {
-    h_          = h;
+    h_ = h;
     class_name_ = "geo_iterator";
-    flags_      = flags;
+    flags_ = flags;
     ECCODES_ASSERT(h_ != nullptr);
 }
 
@@ -54,6 +54,12 @@ int GeoIterator::init(grib_handle* h, grib_arguments*)
     long numberOfPoints = 0;
     if (int err = grib_get_long_internal(h_, "numberOfPoints", &numberOfPoints); err) {
         return err;
+    }
+
+    if (static_cast<size_t>(numberOfPoints) != grid_->size()) {
+        grib_context_log(h_->context, GRIB_LOG_ERROR, "Geoiterator: Wrong number of points: numberOfPoints != grid size (%ld!=%zu)",
+                         numberOfPoints, grid_->size());
+        return GRIB_WRONG_GRID;
     }
 
     if ((flags_ & GRIB_GEOITERATOR_NO_VALUES) == 0) {
@@ -88,14 +94,14 @@ int GeoIterator::next(double* lat, double* lon, double* val) const
 {
     try {
         if (iter_) {
-            if (iter_->index() >= nv_) return 0;
+            if (iter_.index() >= nv_) return 0;
             const auto p = *iter_;
             const auto& q(std::get<eckit::geo::PointLonLat>(p));
 
             *lat = q.lat();
             *lon = q.lon();
             if (val != nullptr && data_ != nullptr) {
-                if (const size_t i = iter_->index(); i < nv_) {
+                if (const size_t i = iter_.index(); i < nv_) {
                     *val = data_[i];
                 }
             }
@@ -117,14 +123,14 @@ int GeoIterator::next(double* lat, double* lon, double* val) const
 int GeoIterator::previous(double* lat, double* lon, double* val) const
 {
     try {
-        if (iter_->index() > 0 && --iter_) {
+        if (iter_.index() > 0 && --iter_) {
             const auto p = *iter_;
             const auto& q(std::get<eckit::geo::PointLonLat>(p));
 
             *lat = q.lat();
             *lon = q.lon();
             if (val != nullptr && data_ != nullptr) {
-                if (const size_t i = iter_->index(); i < nv_) {
+                if (const size_t i = iter_.index(); i < nv_) {
                     *val = data_[i];
                 }
             }

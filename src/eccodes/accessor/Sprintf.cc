@@ -25,15 +25,15 @@ int Sprintf::unpack_string(char* val, size_t* len)
     char result[1024];
     char tempBuffer[2048];
     char sres[1024];
-    long ires            = 0;
-    double dres          = 0;
-    size_t replen        = 1024;
-    int ret              = GRIB_SUCCESS;
-    int carg             = 0;
-    int is_missing       = 0;
-    const char* uname    = NULL;
+    long ires = 0;
+    double dres = 0;
+    size_t replen = 1024;
+    int ret = GRIB_SUCCESS;
+    int carg = 0;
+    int is_missing = 0;
+    const char* uname = NULL;
     const char* tempname = NULL;
-    size_t uname_len     = 0;
+    size_t uname_len = 0;
 
     uname = args_->get_string(get_enclosing_handle(), carg++);
     snprintf(result, sizeof(result), "%s", "");
@@ -45,15 +45,15 @@ int Sprintf::unpack_string(char* val, size_t* len)
             i++;
             if (uname[i] == '.') {
                 char *theEnd = NULL, *start;
-                start        = (char*)&(uname[++i]);
-                precision    = strtol(start, &theEnd, 10);
+                start = (char*)&(uname[++i]);
+                precision = strtol(start, &theEnd, 10);
                 ECCODES_ASSERT(*theEnd != 0);
                 while (uname[i] != *theEnd)
                     i++;
             }
             switch (uname[i]) {
                 case 'd':
-                    tempname = args_->get_name(get_enclosing_handle(), carg++);
+                    tempname = args_->get_name(carg++);
 
                     if ((ret = grib_get_long_internal(get_enclosing_handle(), tempname, &ires)) != GRIB_SUCCESS)
                         return ret;
@@ -79,7 +79,7 @@ int Sprintf::unpack_string(char* val, size_t* len)
                     break;
 
                 case 'g':
-                    tempname = args_->get_name(get_enclosing_handle(), carg++);
+                    tempname = args_->get_name(carg++);
                     if ((ret = grib_get_double_internal(get_enclosing_handle(), tempname, &dres)) != GRIB_SUCCESS)
                         return ret;
                     snprintf(tempBuffer, sizeof(tempBuffer), "%s%g", result, dres);
@@ -88,7 +88,7 @@ int Sprintf::unpack_string(char* val, size_t* len)
                     break;
 
                 case 's':
-                    tempname = args_->get_name(get_enclosing_handle(), carg++);
+                    tempname = args_->get_name(carg++);
                     if ((ret = grib_get_string_internal(get_enclosing_handle(), tempname, sres, &replen)) != GRIB_SUCCESS)
                         return ret;
                     snprintf(tempBuffer, sizeof(tempBuffer), "%s%s", result, sres);

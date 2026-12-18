@@ -10,20 +10,22 @@
 
 #include "grib_scaling.h"
 #include "grib_api_internal.h"
+#include <float.h>
 #include <math.h>
 
 // Unfortunately, metkit uses grib_power() (illegal usage of private API)
 // As soon as it is fixed, the wrapper below can be deleted
-double grib_power(long s, long n) {
+double grib_power(long s, long n)
+{
     return codes_power<double>(s, n);
 }
 
 long grib_get_binary_scale_fact(double max, double min, long bpval, int* error)
 {
-    double range         = max - min;
-    double zs            = 1;
-    long scale           = 0;
-    const long last      = 127; /* Depends on edition, should be parameter */
+    double range = max - min;
+    double zs = 1;
+    long scale = 0;
+    const long last = 127; /* Depends on edition, should be parameter */
     unsigned long maxint = 0;
     const size_t ulong_size = sizeof(maxint) * 8;
 
@@ -55,7 +57,13 @@ long grib_get_binary_scale_fact(double max, double min, long bpval, int* error)
         return 0;
 
     /* range -= 1e-10; */
+    /* Scaling up must not overflow zs to infinity: an infinite zs can never be halved back
+       (inf / 2 == inf), and the range is too small for any binary scale factor >= -last */
     while ((range * zs) <= dmaxint) {
+        if (zs > DBL_MAX / 2) {
+            *error = GRIB_UNDERFLOW;
+            return -last;
+        }
         scale--;
         zs *= 2;
     }
@@ -65,7 +73,12 @@ long grib_get_binary_scale_fact(double max, double min, long bpval, int* error)
         zs /= 2;
     }
 
+    /* Rounding can allow one more doubling: it must not overflow zs either (see above) */
     while ((unsigned long)(range * zs + 0.5) <= maxint) {
+        if (zs > DBL_MAX / 2) {
+            *error = GRIB_UNDERFLOW;
+            return -last;
+        }
         scale--;
         zs *= 2;
     }
@@ -79,7 +92,10 @@ long grib_get_binary_scale_fact(double max, double min, long bpval, int* error)
         *error = GRIB_UNDERFLOW;
         scale = -last;
     }
-    ECCODES_ASSERT(scale <= last);
+    if (scale > last) {
+        *error = GRIB_OUT_OF_RANGE; /* the range is too large for any binary scale factor <= last */
+        return last;
+    }
     return scale;
 }
 

@@ -16,24 +16,32 @@ namespace eccodes::accessor
 void Sum::init(const long l, grib_arguments* c)
 {
     Double::init(l, c);
-    int n   = 0;
-    values_ = c->get_name(get_enclosing_handle(), n++);
+    int n = 0;
+    values_ = c->get_name(n++);
     length_ = 0;
     flags_ |= GRIB_ACCESSOR_FLAG_READ_ONLY;
 }
 
 int Sum::unpack_long(long* val, size_t* len)
 {
-    int ret      = 0;
-    size_t size  = 0;
+    int ret = 0;
+    size_t size = 0;
     long* values = 0;
     long i;
-    long count = 0;
 
-    ret = value_count(&count);
-    if (ret)
+    if (*len < 1) {
+        grib_context_log(context_, GRIB_LOG_ERROR, "Wrong size for %s, it contains %d values", name_, 1);
+        *len = 0;
+        return GRIB_ARRAY_TOO_SMALL;
+    }
+    *len = 1;
+
+    ret = grib_get_size(get_enclosing_handle(), values_, &size);
+    if (ret) {
+        grib_context_log(context_, GRIB_LOG_ERROR,
+                         "%s is unable to get size of %s", name_, values_);
         return ret;
-    size = count;
+    }
 
     if (size == 0) {
         *val = 0;
@@ -56,16 +64,24 @@ int Sum::unpack_long(long* val, size_t* len)
 
 int Sum::unpack_double(double* val, size_t* len)
 {
-    int ret        = 0;
-    size_t size    = 0;
+    int ret = 0;
+    size_t size = 0;
     double* values = 0;
     long i;
-    long count = 0;
 
-    ret = value_count(&count);
-    if (ret)
+    if (*len < 1) {
+        grib_context_log(context_, GRIB_LOG_ERROR, "Wrong size for %s, it contains %d values", name_, 1);
+        *len = 0;
+        return GRIB_ARRAY_TOO_SMALL;
+    }
+    *len = 1;
+
+    ret = grib_get_size(get_enclosing_handle(), values_, &size);
+    if (ret) {
+        grib_context_log(context_, GRIB_LOG_ERROR,
+                         "%s is unable to get size of %s", name_, values_);
         return ret;
-    size = count;
+    }
 
     if (size == 0) {
         *val = 0;
@@ -91,17 +107,9 @@ int Sum::unpack_double(double* val, size_t* len)
 
 int Sum::value_count(long* count)
 {
-    size_t n = 0;
-    int ret  = GRIB_SUCCESS;
-
-    ret    = grib_get_size(get_enclosing_handle(), values_, &n);
-    *count = n;
-
-    if (ret)
-        grib_context_log(context_, GRIB_LOG_ERROR,
-                         "%s is unable to get size of %s", name_, values_);
-
-    return ret;
+    // The sum is a single value, however many elements are summed
+    *count = 1;
+    return GRIB_SUCCESS;
 }
 
 }  // namespace eccodes::accessor

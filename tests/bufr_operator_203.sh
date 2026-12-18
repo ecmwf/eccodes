@@ -116,6 +116,20 @@ set -e
 fgrep -q "does not fit in 14 bits" $tempText
 
 
+# Number of bits too large
+cat > $tempFilt <<EOF
+  set inputOverriddenReferenceValues = { -5000 };
+  set unexpandedDescriptors = { 203065, 7030, 203255, 307080, 203000, 7030 };
+  set pack = 1;
+EOF
+set +e
+${tools_dir}/codes_bufr_filter -o $tempBufr $tempFilt $sample_bufr4 > $tempText 2>&1
+status=$?
+set -e
+[ $status -ne 0 ]
+fgrep -q "Number of bits 65 is not supported" $tempText
+
+
 #
 # ECC-2136: Support operator 203 for compressed data
 # ---------------------------------------------------
@@ -133,6 +147,23 @@ ${tools_dir}/codes_bufr_filter -o $tempBufr $tempFilt $sample_bufr4
 val=`${tools_dir}/bufr_get -s unpack=1 -p heightOfStationGroundAboveMeanSeaLevel $tempBufr`
 [ "$val" = "-415" ]
 
+
+#
+# An operator (not a Table B element) between 203YYY and 203255 has no data element
+# ----------------------------------------------------------------------------------
+for compressed in 0 1; do
+    cat > $tempFilt <<EOF
+  set compressedData = $compressed;
+  set inputOverriddenReferenceValues = { 1 };
+  set unexpandedDescriptors = { 203008, 205001, 203255, 5001 };
+  set latitude = 10;
+  set pack = 1;
+  write;
+EOF
+    ${tools_dir}/codes_bufr_filter -o $tempBufr $tempFilt $sample_bufr4
+    val=`${tools_dir}/bufr_get -s unpack=1 -p latitude $tempBufr`
+    [ "$val" = "10" ]
+done
 
 
 # Clean up

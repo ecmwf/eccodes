@@ -20,19 +20,19 @@ namespace eccodes::action
 
 Print::Print(grib_context* context, const char* name, char* outname)
 {
-    char buf[1024] = {0,};
+    char buf[1024] = { 0 };
 
     class_name_ = "action_class_print";
-    op_         = grib_context_strdup_persistent(context, "section");
-    context_    = context;
-    name2_      = grib_context_strdup_persistent(context, name);
+    op_ = grib_context_strdup_persistent(context, "section");
+    context_ = context;
+    name2_ = grib_context_strdup_persistent(context, name);
 
     if (outname) {
         FILE* out = nullptr;
         int ioerr = 0;
-        outname_  = grib_context_strdup_persistent(context, outname);
-        out       = fopen(outname, "w");
-        ioerr     = errno;
+        outname_ = grib_context_strdup_persistent(context, outname);
+        out = fopen(outname, "w");
+        ioerr = errno;
         if (!out) {
             grib_context_log(context_, (GRIB_LOG_ERROR) | (GRIB_LOG_PERROR),
                              "IO ERROR: %s: %s", strerror(ioerr), outname);
@@ -55,12 +55,12 @@ Print::~Print()
 
 int Print::execute(grib_handle* h)
 {
-    int err   = 0;
+    int err = 0;
     FILE* out = nullptr;
     int ioerr = 0;
 
     if (outname_) {
-        out   = fopen(outname_, "a");
+        out = fopen(outname_, "a");
         ioerr = errno;
         if (!out) {
             grib_context_log(context_, (GRIB_LOG_ERROR) | (GRIB_LOG_PERROR),
@@ -72,15 +72,17 @@ int Print::execute(grib_handle* h)
         out = stdout;
     }
 
-    err = grib_recompose_print(h, nullptr, name2_, 0, out);
+    err = grib_recompose_print(h, name2_, 0, out);
 
-    if (outname_)
-        fclose(out);
+    if (outname_ && fclose(out) != 0 && err == GRIB_SUCCESS) {
+        grib_context_log(context_, (GRIB_LOG_ERROR) | (GRIB_LOG_PERROR), "IO ERROR: %s", outname_);
+        err = GRIB_IO_PROBLEM;
+    }
 
     return err;
 }
 
-int Print::create_accessor(grib_section* p, grib_loader* h)
+int Print::create_accessor(grib_section* p, grib_loader* /*h*/)
 {
     // ECC-1929: A print statement within the definitions does not
     // actually create an accessor. So we just run it

@@ -47,12 +47,12 @@ static const long ones[] = {
 int Signed::unpack_long(long* val, size_t* len)
 {
     unsigned long rlen = 0;
-    int err            = 0;
-    long count         = 0;
-    unsigned long i    = 0;
-    grib_handle* hand  = get_enclosing_handle();
-    long pos           = offset_;
-    long missing       = 0;
+    int err = 0;
+    long count = 0;
+    unsigned long i = 0;
+    grib_handle* hand = get_enclosing_handle();
+    long pos = offset_;
+    long missing = 0;
 
     err = value_count(&count);
     if (err)
@@ -84,14 +84,14 @@ int Signed::unpack_long(long* val, size_t* len)
 
 int Signed::pack_long(const long* val, size_t* len)
 {
-    int ret            = 0;
-    long off           = 0;
+    int ret = 0;
+    long off = 0;
     unsigned long rlen = 0;
-    long count         = 0;
-    size_t buflen      = 0;
+    long count = 0;
+    size_t buflen = 0;
     unsigned char* buf = NULL;
-    unsigned long i    = 0;
-    long missing       = 0;
+    unsigned long i = 0;
+    long missing = 0;
 
     int err = value_count(&count);
     if (err)
@@ -117,7 +117,7 @@ int Signed::pack_long(const long* val, size_t* len)
         }
         else {
             // ECC-1605: Check overflow/underflow
-            const int nbits   = nbytes_ * 8;
+            const int nbits = nbytes_ * 8;
             const long minval = NumericLimits<long>::min(nbits);
             const long maxval = NumericLimits<long>::max(nbits);
             // printf("  key=%s: v=%ld  (minval=%ld  maxval=%ld)\n", name_ , v, minval, maxval);
@@ -130,7 +130,7 @@ int Signed::pack_long(const long* val, size_t* len)
         }
 
         off = offset_;
-        ret = grib_encode_signed_long(get_enclosing_handle()->buffer->data, v, off, length_);
+        ret = grib_encode_signed_long(get_enclosing_handle()->buffer->data, v, off, nbytes_);
         if (ret == GRIB_SUCCESS)
             len[0] = 1;
         if (*len > 1)
@@ -141,15 +141,15 @@ int Signed::pack_long(const long* val, size_t* len)
 
     /* TODO: We assume that there are no missing values if there are more that 1 value */
 
-    buflen = *len * length_;
+    buflen = *len * nbytes_;
 
     buf = (unsigned char*)grib_context_malloc(context_, buflen);
 
     for (i = 0; i < *len; i++) {
-        grib_encode_signed_long(buf, val[i], off, length_);
-        off += length_;
+        grib_encode_signed_long(buf, val[i], off, nbytes_);
+        off += nbytes_;
     }
-    ret = grib_set_long_internal(get_enclosing_handle(), arg_->get_name(parent_->h, 0), *len);
+    ret = grib_set_long_internal(get_enclosing_handle(), arg_->get_name(0), *len);
 
     if (ret == GRIB_SUCCESS)
         grib_buffer_replace(this, buf, buflen, 1, 1);
@@ -172,7 +172,15 @@ int Signed::value_count(long* len)
         *len = 1;
         return 0;
     }
-    return grib_get_long_internal(get_enclosing_handle(), arg_->get_name(parent_->h, 0), len);
+    int err = grib_get_long_internal(get_enclosing_handle(), arg_->get_name(0), len);
+    if (err == GRIB_SUCCESS && *len < 0) {
+        // The number of elements is read from the message and its key can be signed e.g., Nj in GRIB1
+        grib_context_log(context_, GRIB_LOG_ERROR, "%s: Invalid number of elements %ld (%s)",
+                         name_, *len, arg_->get_name(0));
+        *len = 0;
+        return GRIB_DECODING_ERROR;
+    }
+    return err;
 }
 
 long Signed::byte_offset()
@@ -193,9 +201,9 @@ long Signed::next_offset()
 
 int Signed::is_missing()
 {
-    unsigned char ff     = 0xff;
+    unsigned char ff = 0xff;
     unsigned long offset = offset_;
-    const grib_handle* hand    = get_enclosing_handle();
+    const grib_handle* hand = get_enclosing_handle();
 
     if (length_ == 0) {
         ECCODES_ASSERT(vvalue_ != NULL);

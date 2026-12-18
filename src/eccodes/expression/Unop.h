@@ -12,11 +12,13 @@
 
 #include "Expression.h"
 
-namespace eccodes::expression {
+namespace eccodes::expression
+{
 
-class Unop : public Expression {
+class Unop : public Expression
+{
 public:
-    Unop(grib_context*, UnopLongProc, UnopDoubleProc, Expression*);
+    Unop(UnopLongProc, UnopDoubleProc, Expression*);
 
     void destroy(grib_context*) override;
     void print(grib_context*, grib_handle*, FILE*) const override;
@@ -29,11 +31,11 @@ public:
     const char* class_name() const override { return "unop"; };
 
 private:
-    Expression* exp_            = nullptr;
-    UnopLongProc long_func_     = nullptr;
+    Expression* exp_ = nullptr;
+    UnopLongProc long_func_ = nullptr;
     UnopDoubleProc double_func_ = nullptr;
 };
 
 }  // namespace eccodes::expression
 
-grib_expression* new_unop_expression(grib_context*, grib_unop_long_proc, grib_unop_double_proc, grib_expression*);
+grib_expression* new_unop_expression(grib_unop_long_proc, grib_unop_double_proc, grib_expression*);

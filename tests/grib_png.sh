@@ -80,6 +80,44 @@ ${tools_dir}/grib_set -r -s packingType=grid_png $infile $temp
 grib_check_key_equals $temp packingType grid_png
 grib_check_key_equals $temp accuracy 0
 
+# Invalid PNG stream: bitsPerValue not consistent with the PNG bit depth
+# -----------------------------------------------------------------------
+infile=${data_dir}/reduced_gaussian_model_level.grib2
+${tools_dir}/grib_set -r -s packingType=grid_png $infile $temp
+${tools_dir}/grib_set -s bitsPerValue=8 $temp $temp1
+set +e
+${tools_dir}/grib_get -p max $temp1 > $tempErr 2>&1
+status=$?
+set -e
+[ $status -ne 0 ]
+grep -q "PNG bit depth" $tempErr
+grep -q "Decoding invalid" $tempErr
+
+
+# Image size different from numberOfValues
+# -----------------------------------------
+infile=${data_dir}/regular_gaussian_model_level.grib2
+${tools_dir}/grib_set -r -s packingType=grid_png $infile $temp
+nvals=`${tools_dir}/grib_get -p numberOfValues $temp`
+for n in 1 $((nvals + 1)); do
+  ${tools_dir}/grib_set -s numberOfValues=$n $temp $temp1
+  set +e
+  ${tools_dir}/grib_get -p max $temp1 > $tempErr 2>&1
+  status=$?
+  set -e
+  [ $status -ne 0 ]
+  grep -q "width\*height should equal numberOfValues" $tempErr
+done
+
+
+# Ni*Nj only equal to the number of values in 32-bit arithmetic
+# -------------------------------------------------------------
+# 92232 * 93134 = 2^33 + 496
+infile=${data_dir}/regular_latlon_surface.grib2
+${tools_dir}/grib_set -s Ni=92232,Nj=93134 $infile $temp1
+${tools_dir}/grib_set -r -s packingType=grid_png $temp1 $temp > $tempErr 2>&1
+grep -q "width\*height should equal len" $tempErr
+
 
 # Clean up
 rm -f $temp $temp1 $temp2 $tempErr

@@ -1815,7 +1815,7 @@
     character(len=*), dimension(:), allocatable, intent(inout) :: value
     integer(kind=kindOfInt), optional, intent(out)             :: status
 
-    character                 :: cvalue(size(value)*len(value(0)))
+    character, dimension(:), allocatable               :: cvalue
     integer(kind=kindOfInt)                            :: iret
     integer(kind=kindOfInt)                            :: nb_values
     integer(kind=kindOfInt)                            :: slen
@@ -1827,12 +1827,16 @@
       else
         call grib_check(iret, 'get', key)
       end if
+      return
     end if
 
     nb_values = size(value)
-    slen = len(value(0))
+    slen = len(value)
+    allocate (cvalue(nb_values*slen))
+    cvalue = ' ' ! on error, and beyond the number of values
     iret = grib_f_get_string_array(msgid, key, cvalue, nb_values, slen)
     value = transfer(cvalue, value)
+    deallocate (cvalue)
 
     if (iret /= 0) then
       call grib_f_write_on_fail(msgid)
@@ -1951,7 +1955,12 @@
       allocate (value(nb_values))
     end if
     size_value = size(value)
-    iret = grib_f_get_int_array(msgid, key, value, nb_values)
+    if (nb_values < 0 .or. nb_values > size_value) then
+      ! An already allocated array is not resized: it must be able to hold all the values
+      iret = CODES_ARRAY_TOO_SMALL
+    else
+      iret = grib_f_get_int_array(msgid, key, value, nb_values)
+    end if
     if (iret == 0 .and. nb_values == 1 .and. size_value /= 1) then
       do i = 2, size_value
         value(i) = value(1)
@@ -2003,7 +2012,12 @@
       allocate (value(nb_values))
     end if
     size_value = size(value)
-    iret = grib_f_get_long_array(msgid, key, value, nb_values)
+    if (nb_values < 0 .or. nb_values > size_value) then
+      ! An already allocated array is not resized: it must be able to hold all the values
+      iret = CODES_ARRAY_TOO_SMALL
+    else
+      iret = grib_f_get_long_array(msgid, key, value, nb_values)
+    end if
     if (iret == 0 .and. nb_values == 1 .and. size_value /= 1) then
       do i = 2, size_value
         value(i) = value(1)
@@ -2076,7 +2090,12 @@
       allocate (value(nb_values))
     end if
     size_value = size(value)
-    iret = grib_f_get_real4_array(msgid, key, value, nb_values)
+    if (nb_values < 0 .or. nb_values > size_value) then
+      ! An already allocated array is not resized: it must be able to hold all the values
+      iret = CODES_ARRAY_TOO_SMALL
+    else
+      iret = grib_f_get_real4_array(msgid, key, value, nb_values)
+    end if
     if (iret == 0 .and. nb_values == 1 .and. size_value /= 1) then
       do i = 2, size_value
         value(i) = value(1)
@@ -2128,7 +2147,12 @@
       allocate (value(nb_values))
     end if
     size_value = size(value)
-    iret = grib_f_get_real8_array(msgid, key, value, nb_values)
+    if (nb_values < 0 .or. nb_values > size_value) then
+      ! An already allocated array is not resized: it must be able to hold all the values
+      iret = CODES_ARRAY_TOO_SMALL
+    else
+      iret = grib_f_get_real8_array(msgid, key, value, nb_values)
+    end if
     if (iret == 0 .and. nb_values == 1 .and. size_value /= 1) then
       do i = 2, size_value
         value(i) = value(1)

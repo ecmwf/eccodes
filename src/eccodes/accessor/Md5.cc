@@ -17,26 +17,26 @@ namespace eccodes::accessor
 void Md5::init(const long len, grib_arguments* arg)
 {
     Gen::init(len, arg);
-    char* b                   = 0;
-    int n                     = 0;
+    char* b = 0;
+    int n = 0;
     grib_string_list* current = 0;
-    grib_context* context     = context_;
+    grib_context* context = context_;
 
-    offset_key_    = arg->get_name(get_enclosing_handle(), n++);
-    length_key_    = arg->get_expression(get_enclosing_handle(), n++);
+    offset_key_ = arg->get_name(n++);
+    length_key_ = arg->get_expression(n++);
     blocklist_ = NULL;
-    while ((b = (char*)arg->get_name(get_enclosing_handle(), n++)) != NULL) {
+    while ((b = (char*)arg->get_name(n++)) != NULL) {
         if (!blocklist_) {
-            blocklist_        = (grib_string_list*)grib_context_malloc_clear(context, sizeof(grib_string_list));
+            blocklist_ = (grib_string_list*)grib_context_malloc_clear(context, sizeof(grib_string_list));
             blocklist_->value = grib_context_strdup(context, b);
-            current           = blocklist_;
+            current = blocklist_;
         }
         else {
             ECCODES_ASSERT(current);
             if (current) {
-                current->next        = (grib_string_list*)grib_context_malloc_clear(context, sizeof(grib_string_list));
+                current->next = (grib_string_list*)grib_context_malloc_clear(context, sizeof(grib_string_list));
                 current->next->value = grib_context_strdup(context, b);
-                current              = current->next;
+                current = current->next;
             }
         }
     }
@@ -57,8 +57,8 @@ int Md5::compare(grib_accessor* b)
 
     size_t alen = 0;
     size_t blen = 0;
-    int err     = 0;
-    long count  = 0;
+    int err = 0;
+    long count = 0;
 
     err = value_count(&count);
     if (err)
@@ -79,19 +79,18 @@ int Md5::compare(grib_accessor* b)
 int Md5::unpack_string(char* v, size_t* len)
 {
     unsigned mess_len;
-    unsigned char* mess;
-    unsigned char* p;
+    unsigned char* mess = NULL;
     long offset = 0, length = 0;
     grib_string_list* blocklist = NULL;
-    int ret                     = GRIB_SUCCESS;
-    long i                      = 0;
+    int ret = GRIB_SUCCESS;
+    long i = 0;
     struct grib_md5_state md5c;
 
-    if (*len < 32) {
+    if (*len < 33) {  // 32 hexadecimal digits and the terminating NUL
         grib_context_log(context_, GRIB_LOG_ERROR,
                          "%s: Buffer too small for %s. It is %d bytes long (len=%zu)",
-                         accessor_type().c_str(), name_, 32, *len);
-        *len = 32;
+                         accessor_type().c_str(), name_, 33, *len);
+        *len = 33;
         return GRIB_BUFFER_TOO_SMALL;
     }
 
@@ -99,10 +98,24 @@ int Md5::unpack_string(char* v, size_t* len)
         return ret;
     if ((ret = length_key_->evaluate_long(get_enclosing_handle(), &length)) != GRIB_SUCCESS)
         return ret;
-    mess = (unsigned char*)grib_context_malloc(context_, length);
-    memcpy(mess, get_enclosing_handle()->buffer->data + offset, length);
+
+    // The offset and length are decoded from the message: check the range lies within it
+    const grib_buffer* buffer = get_enclosing_handle()->buffer;
+    if (offset < 0 || length < 0 ||
+        (size_t)offset > buffer->ulength || (size_t)length > buffer->ulength - (size_t)offset) {
+        grib_context_log(context_, GRIB_LOG_ERROR,
+                         "%s: Invalid range for %s: offset=%ld length=%ld (message length=%zu)",
+                         accessor_type().c_str(), name_, offset, length, buffer->ulength);
+        return GRIB_DECODING_ERROR;
+    }
+
+    if (length > 0) {
+        mess = (unsigned char*)grib_context_malloc(context_, length);
+        if (!mess)
+            return GRIB_OUT_OF_MEMORY;
+        memcpy(mess, buffer->data + offset, length);
+    }
     mess_len = length;
-    const unsigned char* pEnd = mess + length - 1;
 
     blocklist = context_->blocklist;
     /* passed blocklist overrides context blocklist.
@@ -117,10 +130,11 @@ int Md5::unpack_string(char* v, size_t* len)
             return GRIB_NOT_FOUND;
         }
 
-        p = mess + b->offset_ - offset;
+        // Only the part of the key which is inside the range can be blanked out
         for (i = 0; i < b->length_; i++) {
-            if (p > pEnd) break;
-            *(p++) = 0;
+            const long pos = b->offset_ - offset + i;
+            if (pos >= length) break;
+            if (pos >= 0) mess[pos] = 0;
         }
 
         blocklist = blocklist->next;
@@ -139,9 +153,9 @@ void Md5::destroy(grib_context* c)
 {
     if (blocklist_) {
         grib_string_list* next = blocklist_;
-        grib_string_list* cur  = NULL;
+        grib_string_list* cur = NULL;
         while (next) {
-            cur  = next;
+            cur = next;
             next = next->next;
             grib_context_free(c, cur->value);
             grib_context_free(c, cur);

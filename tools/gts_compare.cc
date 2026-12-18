@@ -69,19 +69,19 @@ grib_string_list* blocklist = 0;
 
 static int compare_handles(grib_handle* h1, grib_handle* h2, grib_runtime_options* options);
 
-int error               = 0;
-int count               = 0;
-int force               = 0;
+static int error = 0;
+int count = 0;
+int force = 0;
 double maxAbsoluteError = 1e-19;
-int onlyListed          = 1;
-int morein1             = 0;
-int morein2             = 0;
+int onlyListed = 1;
+int morein1 = 0;
+int morein2 = 0;
 int listFromCommandLine = 0;
-int verbose             = 0;
+int verbose = 0;
 double tolerance_factor = 1;
 
 grib_handle* global_handle = NULL;
-int counter                = 0;
+int counter = 0;
 
 static int blocklisted(const char* name)
 {
@@ -101,7 +101,7 @@ int main(int argc, char* argv[])
     return grib_tool(argc, argv);
 }
 
-int grib_tool_before_getopt(grib_runtime_options* options)
+int grib_tool_before_getopt(grib_runtime_options* /*options*/)
 {
     return 0;
 }
@@ -135,19 +135,19 @@ int grib_tool_init(grib_runtime_options* options)
 
     if (grib_options_on("b:")) {
         grib_string_list* next = 0;
-        int i                  = 0;
-        blocklist              = (grib_string_list*)grib_context_malloc_clear(context, sizeof(grib_string_list));
-        blocklist->value       = grib_context_strdup(context, options->set_values[0].name);
-        next                   = blocklist;
+        int i = 0;
+        blocklist = (grib_string_list*)grib_context_malloc_clear(context, sizeof(grib_string_list));
+        blocklist->value = grib_context_strdup(context, options->set_values[0].name);
+        next = blocklist;
         for (i = 1; i < options->set_values_count; i++) {
-            next->next        = (grib_string_list*)grib_context_malloc_clear(context, sizeof(grib_string_list));
+            next->next = (grib_string_list*)grib_context_malloc_clear(context, sizeof(grib_string_list));
             next->next->value = grib_context_strdup(context, options->set_values[i].name);
-            next              = next->next;
+            next = next->next;
         }
         context->blocklist = blocklist;
     }
 
-    options->random             = 0;
+    options->random = 0;
     options->infile_extra->file = fopen(options->infile_extra->name, "r");
 
     if (!options->infile_extra->file) {
@@ -165,12 +165,12 @@ int grib_tool_init(grib_runtime_options* options)
         if (infile) {
             if (path_is_directory(infile->name)) {
                 /* Take the filename of the 1st file and append to dir */
-                char bufr[2048] = {0,};
+                char bufr[2048] = { 0 };
                 /* options->infile_extra->name is the 1st file */
                 snprintf(bufr, 2048, "%s%c%s",
-                        infile->name,
-                        get_dir_separator_char(),
-                        extract_filename(options->infile_extra->name));
+                         infile->name,
+                         get_dir_separator_char(),
+                         extract_filename(options->infile_extra->name));
                 infile->name = strdup(bufr);
             }
         }
@@ -178,22 +178,22 @@ int grib_tool_init(grib_runtime_options* options)
     return 0;
 }
 
-int grib_tool_new_filename_action(grib_runtime_options* options, const char* file)
+int grib_tool_new_filename_action(grib_runtime_options* /*options*/, const char* /*file*/)
 {
     return 0;
 }
-int grib_tool_new_file_action(grib_runtime_options* options, grib_tools_file* file)
+int grib_tool_new_file_action(grib_runtime_options* /*options*/, grib_tools_file* /*file*/)
 {
     return 0;
 }
 
-static void printInfo(grib_handle* h)
+static void printInfo()
 {
     printf("== %d == DIFFERENCE == ", count);
 }
 
 static grib_handle* gts_handle_new_from_file_x(
-    grib_context* c, FILE* f, int mode, int headers_only, int* err)
+    grib_context* c, FILE* f, int* err)
 {
     return codes_handle_new_from_file(c, f, PRODUCT_GTS, err);
 }
@@ -203,7 +203,7 @@ int grib_tool_new_handle_action(grib_runtime_options* options, grib_handle* h)
     int err = 0;
     count++;
 
-    global_handle = gts_handle_new_from_file_x(h->context, options->infile_extra->file, options->mode, 0, &err);
+    global_handle = gts_handle_new_from_file_x(h->context, options->infile_extra->file, &err);
 
     if (!global_handle || err != GRIB_SUCCESS) {
         morein2++;
@@ -242,8 +242,8 @@ int grib_tool_skip_handle(grib_runtime_options* options, grib_handle* h)
 
 int grib_tool_finalise_action(grib_runtime_options* options)
 {
-    grib_error* e   = error_summary;
-    int err         = 0;
+    grib_error* e = error_summary;
+    int err = 0;
     grib_context* c = grib_context_get_default();
 
     while ((global_handle = gts_new_from_file(c, options->infile_extra->file, &err))) {
@@ -285,18 +285,18 @@ int grib_tool_finalise_action(grib_runtime_options* options)
 
 static void save_error(grib_context* c, const char* key)
 {
-    grib_error* e    = 0;
+    grib_error* e = 0;
     grib_error* next = 0;
-    int saved        = 0;
+    int saved = 0;
 
     if (!error_summary) {
-        error_summary        = (grib_error*)grib_context_malloc_clear(c, sizeof(grib_error));
+        error_summary = (grib_error*)grib_context_malloc_clear(c, sizeof(grib_error));
         error_summary->count = 1;
-        error_summary->key   = grib_context_strdup(c, key);
+        error_summary->key = grib_context_strdup(c, key);
         return;
     }
 
-    e    = error_summary;
+    e = error_summary;
     next = e;
 
     while (next) {
@@ -305,14 +305,14 @@ static void save_error(grib_context* c, const char* key)
             saved = 1;
             break;
         }
-        e    = next;
+        e = next;
         next = next->next;
     }
 
     if (!saved) {
-        e->next        = (grib_error*)grib_context_malloc_clear(c, sizeof(grib_error));
+        e->next = (grib_error*)grib_context_malloc_clear(c, sizeof(grib_error));
         e->next->count = 1;
-        e->next->key   = grib_context_strdup(c, key);
+        e->next->key = grib_context_strdup(c, key);
     }
 }
 
@@ -334,7 +334,7 @@ static int compare_values(const grib_runtime_options* options, grib_handle* h1, 
         printf("  comparing %s", name);
 
     if (type1 == GRIB_TYPE_UNDEFINED && (err = grib_get_native_type(h1, name, &type1)) != GRIB_SUCCESS) {
-        printInfo(h1);
+        printInfo();
         printf("Error: cannot get type of [%s] in 1st field: %s\n", name, grib_get_error_message(err));
         save_error(c, name);
         return err;
@@ -342,12 +342,12 @@ static int compare_values(const grib_runtime_options* options, grib_handle* h1, 
 
     if (type2 == GRIB_TYPE_UNDEFINED && (err = grib_get_native_type(h2, name, &type2)) != GRIB_SUCCESS) {
         if (err == GRIB_NOT_FOUND) {
-            printInfo(h1);
+            printInfo();
             printf("[%s] not found in 2nd field\n", name);
             save_error(c, name);
             return err;
         }
-        printInfo(h1);
+        printInfo();
         printf("Error: cannot get type of [%s] in 2nd field: %s\n", name, grib_get_error_message(err));
         save_error(c, name);
         return err;
@@ -360,7 +360,7 @@ static int compare_values(const grib_runtime_options* options, grib_handle* h1, 
         return err;
 
     if ((err = grib_get_size(h1, name, &len1)) != GRIB_SUCCESS) {
-        printInfo(h1);
+        printInfo();
         printf("Error: cannot get size of [%s] in 1st field: %s\n", name, grib_get_error_message(err));
         save_error(c, name);
         return err;
@@ -368,21 +368,21 @@ static int compare_values(const grib_runtime_options* options, grib_handle* h1, 
 
     if ((err = grib_get_size(h2, name, &len2)) != GRIB_SUCCESS) {
         if (err == GRIB_NOT_FOUND) {
-            printInfo(h1);
+            printInfo();
             printf("[%s] not found in 2nd field\n", name);
             save_error(c, name);
             return err;
         }
 
-        printInfo(h1);
+        printInfo();
         printf("Error: cannot get size of [%s] in 2nd field: %s\n", name, grib_get_error_message(err));
         save_error(c, name);
         return err;
     }
     ECCODES_ASSERT(options->mode == MODE_GTS);
-        /* TODO: Ignore missing values for keys in GTS. Not yet implemented */
-        //isMissing1 = ((grib_is_missing(h1, name, &err1) == 1) && (err1 == 0)) ? 1 : 0;
-        //isMissing2 = ((grib_is_missing(h2, name, &err2) == 1) && (err2 == 0)) ? 1 : 0;
+    /* TODO: Ignore missing values for keys in GTS. Not yet implemented */
+    // isMissing1 = ((grib_is_missing(h1, name, &err1) == 1) && (err1 == 0)) ? 1 : 0;
+    // isMissing2 = ((grib_is_missing(h2, name, &err2) == 1) && (err2 == 0)) ? 1 : 0;
 
     switch (type1) {
         case GRIB_TYPE_STRING:
@@ -393,14 +393,14 @@ static int compare_values(const grib_runtime_options* options, grib_handle* h1, 
             sval2 = (char*)grib_context_malloc(h2->context, len2 * sizeof(char));
 
             if ((err1 = grib_get_string(h1, name, sval1, &len1)) != GRIB_SUCCESS) {
-                printInfo(h1);
+                printInfo();
                 printf("Error: cannot get string value of [%s] in 1st field: %s\n",
                        name, grib_get_error_message(err1));
                 save_error(c, name);
             }
 
             if ((err2 = grib_get_string(h2, name, sval2, &len2)) != GRIB_SUCCESS) {
-                printInfo(h1);
+                printInfo();
                 printf("Error: cannot get string value of [%s] in 2nd field: %s\n",
                        name, grib_get_error_message(err2));
                 save_error(c, name);
@@ -408,7 +408,7 @@ static int compare_values(const grib_runtime_options* options, grib_handle* h1, 
 
             if (err1 == GRIB_SUCCESS && err2 == GRIB_SUCCESS) {
                 if (grib_inline_strcmp(sval1, sval2) != 0) {
-                    printInfo(h1);
+                    printInfo();
                     printf("string [%s]: [%s] != [%s]\n",
                            name, sval1, sval2);
                     err1 = GRIB_VALUE_MISMATCH;
@@ -433,21 +433,21 @@ static int compare_values(const grib_runtime_options* options, grib_handle* h1, 
             lval2 = (long*)grib_context_malloc(h2->context, len2 * sizeof(long));
 
             if ((err1 = grib_get_long_array(h1, name, lval1, &len1)) != GRIB_SUCCESS) {
-                printInfo(h1);
+                printInfo();
                 printf("Error: cannot get long value of [%s] in 1st field: %s\n",
                        name, grib_get_error_message(err1));
                 save_error(c, name);
             }
 
             if ((err2 = grib_get_long_array(h2, name, lval2, &len2)) != GRIB_SUCCESS) {
-                printInfo(h1);
+                printInfo();
                 printf("Error: cannot get long value of [%s] in 2nd field: %s\n",
                        name, grib_get_error_message(err2));
                 save_error(c, name);
             }
 
             if (err1 == GRIB_SUCCESS && err2 == GRIB_SUCCESS && len1 != len2) {
-                printInfo(h1);
+                printInfo();
                 printf("Different size for \"%s\"  [%ld]  [%ld]\n", name, (long)len1, (long)len2);
                 err1 = GRIB_INTERNAL_ERROR;
                 save_error(c, name);
@@ -460,7 +460,7 @@ static int compare_values(const grib_runtime_options* options, grib_handle* h1, 
                         countdiff++;
 
                 if (countdiff) {
-                    printInfo(h1);
+                    printInfo();
                     save_error(c, name);
                     err1 = GRIB_VALUE_MISMATCH;
                     if (len1 == 1)
@@ -491,7 +491,7 @@ static int compare_values(const grib_runtime_options* options, grib_handle* h1, 
 
         default:
             if (verbose) printf("\n");
-            printInfo(h1);
+            printInfo();
             save_error(c, name);
             fprintf(stderr, "Cannot compare [%s], unsupported type %d\n", name, type1);
             return GRIB_UNABLE_TO_COMPARE_ACCESSORS;
@@ -502,10 +502,10 @@ static int compare_values(const grib_runtime_options* options, grib_handle* h1, 
 
 static int compare_all_dump_keys(grib_handle* h1, grib_handle* h2, grib_runtime_options* options, int* pErr)
 {
-    int ret                  = 0;
-    const char* name         = NULL;
+    int ret = 0;
+    const char* name = NULL;
     grib_keys_iterator* iter = NULL;
-    iter                     = grib_keys_iterator_new(h1, 0, NULL);
+    iter = grib_keys_iterator_new(h1, 0, NULL);
 
     if (!iter) {
         fprintf(stderr, "Error: unable to get keys iterator\n");
@@ -514,7 +514,7 @@ static int compare_all_dump_keys(grib_handle* h1, grib_handle* h2, grib_runtime_
 
     while (grib_keys_iterator_next(iter)) {
         grib_accessor* xa = grib_keys_iterator_get_accessor(iter);
-        name              = grib_keys_iterator_get_name(iter);
+        name = grib_keys_iterator_get_name(iter);
 
         if (blocklisted(name))
             continue;
@@ -532,10 +532,10 @@ static int compare_all_dump_keys(grib_handle* h1, grib_handle* h2, grib_runtime_
 
 static int compare_handles(grib_handle* h1, grib_handle* h2, grib_runtime_options* options)
 {
-    int err                  = 0;
-    int i                    = 0;
+    int err = 0;
+    int i = 0;
     grib_keys_iterator* iter = NULL;
-    const char* name         = NULL;
+    const char* name = NULL;
 
     if (listFromCommandLine && onlyListed) {
         for (i = 0; i < options->compare_count; i++) {
@@ -570,7 +570,7 @@ static int compare_handles(grib_handle* h1, grib_handle* h2, grib_runtime_option
         /* int ii=0; */
         GRIB_CHECK_NOLINE(grib_get_message(h1, &msg1, &size1), 0);
         GRIB_CHECK_NOLINE(grib_get_message(h2, &msg2, &size2), 0);
-        if ( size1 == size2 && (0 == memcmp(msg1, msg2, size1)) ) {
+        if (size1 == size2 && (0 == memcmp(msg1, msg2, size1))) {
             return 0;
         }
 
@@ -617,7 +617,7 @@ static int compare_handles(grib_handle* h1, grib_handle* h2, grib_runtime_option
     return err;
 }
 
-int grib_no_handle_action(grib_runtime_options* options, int err)
+int grib_no_handle_action(grib_runtime_options* /*options*/, int /*err*/)
 {
     fprintf(dump_file, "\t\t\"ERROR: unreadable message\"\n");
     return 0;

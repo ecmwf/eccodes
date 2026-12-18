@@ -18,17 +18,15 @@ eccodes::Dumper* grib_dumper_bufr_decode_fortran = &_grib_dumper_bufr_decode_for
 namespace eccodes::dumper
 {
 
-static int depth = 0;
-
 int BufrDecodeFortran::init()
 {
     grib_context* c = context_;
     section_offset_ = 0;
-    empty_          = 1;
-    count_          = 1;
-    isLeaf_         = 0;
-    isAttribute_    = 0;
-    keys_           = (grib_string_list*)grib_context_malloc_clear(c, sizeof(grib_string_list));
+    empty_ = 1;
+    count_ = 1;
+    isLeaf_ = 0;
+    isAttribute_ = 0;
+    keys_ = (grib_string_list*)grib_context_malloc_clear(c, sizeof(grib_string_list));
 
     return GRIB_SUCCESS;
 }
@@ -36,10 +34,10 @@ int BufrDecodeFortran::init()
 int BufrDecodeFortran::destroy()
 {
     grib_string_list* next = keys_;
-    grib_string_list* cur  = NULL;
-    grib_context* c        = context_;
+    grib_string_list* cur = NULL;
+    grib_context* c = context_;
     while (next) {
-        cur  = next;
+        cur = next;
         next = next->next;
         grib_context_free(c, cur->value);
         grib_context_free(c, cur);
@@ -49,13 +47,13 @@ int BufrDecodeFortran::destroy()
 
 void BufrDecodeFortran::dump_values(grib_accessor* a)
 {
-    double value    = 0;
-    size_t size     = 0;
-    int err         = 0;
-    int r           = 0;
-    long count      = 0;
+    double value = 0;
+    size_t size = 0;
+    int err = 0;
+    int r = 0;
+    long count = 0;
     grib_context* c = a->context_;
-    grib_handle* h  = a->get_enclosing_handle();
+    grib_handle* h = a->get_enclosing_handle();
 
     if ((a->flags_ & GRIB_ACCESSOR_FLAG_DUMP) == 0 || (a->flags_ & GRIB_ACCESSOR_FLAG_READ_ONLY) != 0)
         return;
@@ -70,8 +68,6 @@ void BufrDecodeFortran::dump_values(grib_accessor* a)
     empty_ = 0;
 
     if (size > 1) {
-        depth -= 2;
-
         if ((r = compute_bufr_key_rank(h, keys_, a->name_)) != 0)
             fprintf(out_, "  call codes_get(ibufr, '#%d#%s', rValues)\n", r, a->name_);
         else
@@ -102,7 +98,6 @@ void BufrDecodeFortran::dump_values(grib_accessor* a)
         dump_attributes(a, prefix);
         if (dofree)
             grib_context_free(c, prefix);
-        depth -= 2;
     }
 
     (void)err; /* TODO */
@@ -110,10 +105,10 @@ void BufrDecodeFortran::dump_values(grib_accessor* a)
 
 void BufrDecodeFortran::dump_values_attribute(grib_accessor* a, const char* prefix)
 {
-    double value    = 0;
-    size_t size     = 0;
-    int err         = 0;
-    long count      = 0;
+    double value = 0;
+    size_t size = 0;
+    int err = 0;
+    long count = 0;
     grib_context* c = a->context_;
 
     if ((a->flags_ & GRIB_ACCESSOR_FLAG_DUMP) == 0 || (a->flags_ & GRIB_ACCESSOR_FLAG_READ_ONLY) != 0)
@@ -146,21 +141,20 @@ void BufrDecodeFortran::dump_values_attribute(grib_accessor* a, const char* pref
         dump_attributes(a, prefix1);
 
         grib_context_free(c, prefix1);
-        depth -= 2;
     }
 
     (void)err; /* TODO */
 }
 
-void BufrDecodeFortran::dump_long(grib_accessor* a, const char* comment)
+void BufrDecodeFortran::dump_long(grib_accessor* a, const char* /*comment*/)
 {
-    long value      = 0;
-    size_t size     = 0;
-    int err         = 0;
-    int r           = 0;
-    long count      = 0;
+    long value = 0;
+    size_t size = 0;
+    int err = 0;
+    int r = 0;
+    long count = 0;
     grib_context* c = a->context_;
-    grib_handle* h  = a->get_enclosing_handle();
+    grib_handle* h = a->get_enclosing_handle();
 
     if ((a->flags_ & GRIB_ACCESSOR_FLAG_DUMP) == 0)
         return;
@@ -185,7 +179,6 @@ void BufrDecodeFortran::dump_long(grib_accessor* a, const char* comment)
             dump_attributes(a, prefix);
             if (dofree)
                 grib_context_free(c, prefix);
-            depth -= 2;
         }
         return;
     }
@@ -197,7 +190,6 @@ void BufrDecodeFortran::dump_long(grib_accessor* a, const char* comment)
     empty_ = 0;
 
     if (size > 1) {
-        depth -= 2;
         fprintf(out_, "  if(allocated(iValues)) deallocate(iValues)\n");
 
         if ((r = compute_bufr_key_rank(h, keys_, a->name_)) != 0)
@@ -230,17 +222,16 @@ void BufrDecodeFortran::dump_long(grib_accessor* a, const char* comment)
         dump_attributes(a, prefix);
         if (dofree)
             grib_context_free(c, prefix);
-        depth -= 2;
     }
     (void)err; /* TODO */
 }
 
 void BufrDecodeFortran::dump_long_attribute(grib_accessor* a, const char* prefix)
 {
-    long value      = 0;
-    size_t size     = 0;
-    int err         = 0;
-    long count      = 0;
+    long value = 0;
+    size_t size = 0;
+    int err = 0;
+    long count = 0;
     grib_context* c = a->context_;
 
     if ((a->flags_ & GRIB_ACCESSOR_FLAG_DUMP) == 0 || (a->flags_ & GRIB_ACCESSOR_FLAG_READ_ONLY) != 0)
@@ -256,7 +247,6 @@ void BufrDecodeFortran::dump_long_attribute(grib_accessor* a, const char* prefix
     empty_ = 0;
 
     if (size > 1) {
-        depth -= 2;
         fprintf(out_, "  if(allocated(iValues)) deallocate(iValues)\n");
 
         fprintf(out_, "  call codes_get(ibufr, '%s->%s', iValues)\n", prefix, a->name_);
@@ -278,21 +268,20 @@ void BufrDecodeFortran::dump_long_attribute(grib_accessor* a, const char* prefix
         dump_attributes(a, prefix1);
 
         grib_context_free(c, prefix1);
-        depth -= 2;
     }
     (void)err; /* TODO */
 }
 
-void BufrDecodeFortran::dump_bits(grib_accessor* a, const char* comment)
+void BufrDecodeFortran::dump_bits(grib_accessor* /*a*/, const char* /*comment*/)
 {
 }
 
-void BufrDecodeFortran::dump_double(grib_accessor* a, const char* comment)
+void BufrDecodeFortran::dump_double(grib_accessor* a, const char* /*comment*/)
 {
     double value;
     size_t size = 1;
     int r;
-    grib_handle* h  = a->get_enclosing_handle();
+    grib_handle* h = a->get_enclosing_handle();
     grib_context* c = h->context;
 
     if ((a->flags_ & GRIB_ACCESSOR_FLAG_DUMP) == 0 || (a->flags_ & GRIB_ACCESSOR_FLAG_READ_ONLY) != 0)
@@ -324,18 +313,17 @@ void BufrDecodeFortran::dump_double(grib_accessor* a, const char* comment)
         dump_attributes(a, prefix);
         if (dofree)
             grib_context_free(c, prefix);
-        depth -= 2;
     }
 }
 
 void BufrDecodeFortran::dump_string_array(grib_accessor* a, const char* comment)
 {
-    size_t size     = 0;
+    size_t size = 0;
     grib_context* c = NULL;
-    int err         = 0;
-    long count      = 0;
-    int r           = 0;
-    grib_handle* h  = a->get_enclosing_handle();
+    int err = 0;
+    long count = 0;
+    int r = 0;
+    grib_handle* h = a->get_enclosing_handle();
 
     c = a->context_;
 
@@ -376,18 +364,17 @@ void BufrDecodeFortran::dump_string_array(grib_accessor* a, const char* comment)
         dump_attributes(a, prefix);
         if (dofree)
             grib_context_free(c, prefix);
-        depth -= 2;
     }
 
     (void)err; /* TODO */
 }
 
 #define MAX_STRING_SIZE 4096
-void BufrDecodeFortran::dump_string(grib_accessor* a, const char* comment)
+void BufrDecodeFortran::dump_string(grib_accessor* a, const char* /*comment*/)
 {
-    char value[MAX_STRING_SIZE] = {0, }; /* See ECC-710 */
-    size_t size     = MAX_STRING_SIZE;
-    char* p         = NULL;
+    char value[MAX_STRING_SIZE] = { 0 }; /* See ECC-710 */
+    size_t size = MAX_STRING_SIZE;
+    char* p = NULL;
     grib_context* c = a->context_;
     int r = 0, err = 0;
     grib_handle* h = a->get_enclosing_handle();
@@ -398,8 +385,8 @@ void BufrDecodeFortran::dump_string(grib_accessor* a, const char* comment)
     empty_ = 0;
 
     err = a->unpack_string(value, &size);
-    p   = value;
-    r   = compute_bufr_key_rank(h, keys_, a->name_);
+    p = value;
+    r = compute_bufr_key_rank(h, keys_, a->name_);
     if (grib_is_missing_string(a, (unsigned char*)value, size)) {
         return;
     }
@@ -411,7 +398,6 @@ void BufrDecodeFortran::dump_string(grib_accessor* a, const char* comment)
     }
 
     if (isLeaf_ == 0) {
-        depth += 2;
         if (r != 0)
             fprintf(out_, "  call codes_get(ibufr, '#%d#%s', sVal)\n", r, a->name_);
         else
@@ -435,17 +421,16 @@ void BufrDecodeFortran::dump_string(grib_accessor* a, const char* comment)
         dump_attributes(a, prefix);
         if (dofree)
             grib_context_free(c, prefix);
-        depth -= 2;
     }
 
     (void)err; /* TODO */
 }
 
-void BufrDecodeFortran::dump_bytes(grib_accessor* a, const char* comment)
+void BufrDecodeFortran::dump_bytes(grib_accessor* /*a*/, const char* /*comment*/)
 {
 }
 
-void BufrDecodeFortran::dump_label(grib_accessor* a, const char* comment)
+void BufrDecodeFortran::dump_label(grib_accessor* /*a*/, const char* /*comment*/)
 {
 }
 
@@ -467,9 +452,7 @@ void BufrDecodeFortran::dump_section(grib_accessor* a, grib_block_of_accessors* 
         strcmp(a->name_, "GRIB") == 0 ||
         strcmp(a->name_, "META") == 0) {
         grib_handle* h = a->get_enclosing_handle();
-        depth          = 2;
-        empty_         = 1;
-        depth += 2;
+        empty_ = 1;
         _dump_long_array(h, out_, "dataPresentIndicator");
         _dump_long_array(h, out_, "delayedDescriptorReplicationFactor");
         _dump_long_array(h, out_, "shortDelayedDescriptorReplicationFactor");
@@ -477,15 +460,12 @@ void BufrDecodeFortran::dump_section(grib_accessor* a, grib_block_of_accessors* 
         /* Do not show the inputOverriddenReferenceValues array. That's more for ENCODING */
         /* _dump_long_array(h,out_,"inputOverriddenReferenceValues","inputOverriddenReferenceValues"); */
         grib_dump_accessors_block(this, block);
-        depth -= 2;
     }
     else if (strcmp(a->name_, "groupNumber") == 0) {
         if ((a->flags_ & GRIB_ACCESSOR_FLAG_DUMP) == 0)
             return;
         empty_ = 1;
-        depth += 2;
         grib_dump_accessors_block(this, block);
-        depth -= 2;
     }
     else {
         grib_dump_accessors_block(this, block);
@@ -503,7 +483,7 @@ void BufrDecodeFortran::dump_attributes(grib_accessor* a, const char* prefix)
             continue;
         }
         isLeaf_ = a->attributes_[i]->attributes_[0] == NULL ? 1 : 0;
-        flags   = a->attributes_[i]->flags_;
+        flags = a->attributes_[i]->flags_;
         a->attributes_[i]->flags_ |= GRIB_ACCESSOR_FLAG_DUMP;
         switch (a->attributes_[i]->get_native_type()) {
             case GRIB_TYPE_LONG:
@@ -518,11 +498,11 @@ void BufrDecodeFortran::dump_attributes(grib_accessor* a, const char* prefix)
         a->attributes_[i]->flags_ = flags;
         i++;
     }
-    isLeaf_      = 0;
+    isLeaf_ = 0;
     isAttribute_ = 0;
 }
 
-void BufrDecodeFortran::header(const grib_handle* h) const
+void BufrDecodeFortran::header(const grib_handle* /*h*/) const
 {
     if (count_ < 2) {
         /* This is the first message being processed */
@@ -553,7 +533,7 @@ void BufrDecodeFortran::header(const grib_handle* h) const
     fprintf(out_, "  call codes_set(ibufr, 'unpack', 1)\n");
 }
 
-void BufrDecodeFortran::footer(const grib_handle* h) const
+void BufrDecodeFortran::footer(const grib_handle* /*h*/) const
 {
     /*fprintf(dumper_.out,"  call codes_close_file(ifile)\n");*/
     fprintf(out_, "  call codes_release(ibufr)\n");

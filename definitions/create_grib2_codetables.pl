@@ -69,7 +69,9 @@ while (<>) {
             $filename = "$codetable.$discipline.table";
             WriteFile($filename, $subtitle, $codeFlag, $meaning, $unit);
         }
-        elsif ($subtitle eq "") {
+        else {
+            # No subtitle, or a subtitle which is not a discipline/category
+            # (e.g. "Risk category" in Code table 4.256)
             $filename = "$codetable.table";
             WriteFile($filename, $title, $codeFlag, $meaning, $unit);
         }

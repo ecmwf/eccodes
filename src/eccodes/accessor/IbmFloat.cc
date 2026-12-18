@@ -9,6 +9,7 @@
  */
 
 #include "IbmFloat.h"
+#include "grib_ibmfloat.h"
 
 namespace eccodes::accessor
 {
@@ -29,11 +30,11 @@ static int unpack(grib_accessor* a, T* val, size_t* len)
 {
     static_assert(std::is_floating_point<T>::value, "Requires floating point numbers");
     unsigned long rlen = 0;
-    long count         = 0;
-    int err            = 0;
-    unsigned long i    = 0;
-    long bitp          = a->offset_ * 8;
-    grib_handle* hand  = a->get_enclosing_handle();
+    long count = 0;
+    int err = 0;
+    unsigned long i = 0;
+    long bitp = a->offset_ * 8;
+    grib_handle* hand = a->get_enclosing_handle();
 
     err = a->value_count(&count);
     if (err)
@@ -65,12 +66,12 @@ int IbmFloat::unpack_float(float* val, size_t* len)
 
 int IbmFloat::pack_double(const double* val, size_t* len)
 {
-    int ret            = 0;
-    unsigned long i    = 0;
+    int ret = 0;
+    unsigned long i = 0;
     unsigned long rlen = *len;
-    size_t buflen      = 0;
+    size_t buflen = 0;
     unsigned char* buf = NULL;
-    long off           = 0;
+    long off = 0;
 
     if (*len < 1) {
         grib_context_log(context_, GRIB_LOG_ERROR, "Wrong size for %s, it packs at least 1 value", name_);
@@ -78,7 +79,19 @@ int IbmFloat::pack_double(const double* val, size_t* len)
         return GRIB_ARRAY_TOO_SMALL;
     }
 
-    if (rlen == 1) {
+    /* grib_ibm_to_long cannot report an error (it asserts), so check the range here */
+    for (i = 0; i < rlen; i++) {
+        if (fabs(val[i]) > IbmTable::vmax) {
+            grib_context_log(context_, GRIB_LOG_ERROR,
+                             "Key \"%s\": Trying to encode value of %g but the maximum allowable value is %g (IBM float)",
+                             name_, val[i], IbmTable::vmax);
+            *len = 0;
+            return GRIB_ENCODING_ERROR;
+        }
+    }
+
+    // An empty array (its count key is 0) owns no octets: it is resized below
+    if (rlen == 1 && length_ >= 4) {
         // double x = 0;
         // grib_nearest_smaller_ibm_float(val[0],&x);
         // double y = grib_long_to_ibm(grib_ibm_to_long(val[0]));
@@ -101,7 +114,7 @@ int IbmFloat::pack_double(const double* val, size_t* len)
     for (i = 0; i < rlen; i++) {
         grib_encode_unsigned_longb(buf, grib_ibm_to_long(val[i]), &off, 32);
     }
-    ret = grib_set_long_internal(get_enclosing_handle(), arg_->get_name(parent_->h, 0), rlen);
+    ret = grib_set_long_internal(get_enclosing_handle(), arg_->get_name(0), rlen);
 
     if (ret == GRIB_SUCCESS)
         grib_buffer_replace(this, buf, buflen, 1, 1);
@@ -127,7 +140,15 @@ int IbmFloat::value_count(long* len)
         *len = 1;
         return 0;
     }
-    return grib_get_long_internal(get_enclosing_handle(), arg_->get_name(parent_->h, 0), len);
+    int err = grib_get_long_internal(get_enclosing_handle(), arg_->get_name(0), len);
+    if (err == GRIB_SUCCESS && *len < 0) {
+        // The number of elements is read from the message and its key can be signed e.g., Nj in GRIB1
+        grib_context_log(context_, GRIB_LOG_ERROR, "%s: Invalid number of elements %ld (%s)",
+                         name_, *len, arg_->get_name(0));
+        *len = 0;
+        return GRIB_DECODING_ERROR;
+    }
+    return err;
 }
 
 long IbmFloat::byte_offset()
@@ -148,11 +169,10 @@ long IbmFloat::next_offset()
 
 int IbmFloat::nearest_smaller_value(double val, double* nearest)
 {
-    int ret = 0;
-    if (grib_nearest_smaller_ibm_float(val, nearest) == GRIB_INTERNAL_ERROR) {
+    int ret = grib_nearest_smaller_ibm_float(val, nearest);
+    if (ret != GRIB_SUCCESS) {
         grib_context_log(context_, GRIB_LOG_ERROR, "ibm_float:nearest_smaller_value overflow value=%g", val);
         grib_dump_content(get_enclosing_handle(), stderr, "wmo", GRIB_DUMP_FLAG_HEXADECIMAL, 0);
-        ret = GRIB_INTERNAL_ERROR;
     }
     return ret;
 }

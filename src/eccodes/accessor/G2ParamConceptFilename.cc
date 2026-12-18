@@ -13,12 +13,12 @@
 namespace eccodes::accessor
 {
 
-void G2ParamConceptFilename::init(const long len, grib_arguments* arg)
+void G2ParamConceptFilename::init(const long /*len*/, grib_arguments* arg)
 {
     grib_handle* h = get_enclosing_handle();
 
     if (context_->debug) {
-        const int numActualArgs   = arg->get_count();
+        const int numActualArgs = arg->get_count();
         const int numExpectedArgs = 3;
         if (numActualArgs != numExpectedArgs) {
             grib_context_log(context_, GRIB_LOG_FATAL, "Accessor %s (key %s): %d arguments provided but expected %d",
@@ -26,9 +26,9 @@ void G2ParamConceptFilename::init(const long len, grib_arguments* arg)
         }
     }
 
-    basename_                = arg->get_string(h, 0);
-    MTG2Switch_              = arg->get_name(h, 1);
-    tablesVersionMTG2Switch_ = arg->get_name(h, 2);
+    basename_ = arg->get_string(h, 0);
+    MTG2Switch_ = arg->get_name(1);
+    tablesVersionMTG2Switch_ = arg->get_name(2);
 
     length_ = 0;
     flags_ |= GRIB_ACCESSOR_FLAG_READ_ONLY;
@@ -53,18 +53,25 @@ int G2ParamConceptFilename::unpack_string(char* v, size_t* len)
     err = grib_get_long_internal(h, tablesVersionMTG2Switch_, &tablesVersionMTG2Switch);
     if (err) return err;
 
-    const size_t dsize = string_length() - 1; // size for destination string "v"
-    if ( MTG2Switch == 0 ) {
-        snprintf(v, dsize, "%s.lte%ld.def", basename_, tablesVersionMTG2Switch);
-    } else if ( MTG2Switch == 2 ) {
-        snprintf(v, dsize, "%s.chemsplit.def", basename_);
-    } else {
+    char result[1024] = { 0 };
+    if (MTG2Switch == 0) {
+        snprintf(result, sizeof(result), "%s.lte%ld.def", basename_, tablesVersionMTG2Switch);
+    }
+    else if (MTG2Switch == 2) {
+        snprintf(result, sizeof(result), "%s.chemsplit.def", basename_);
+    }
+    else {
         // All other cases other than pre-MTG2 fall into default parameter files
-        snprintf(v, dsize, "%s.def", basename_);
+        snprintf(result, sizeof(result), "%s.def", basename_);
     }
 
-    size_t size = strlen(v);
+    size_t size = strlen(result);
     ECCODES_ASSERT(size > 0);
+    if (*len < size + 1) {  // with the terminating NUL
+        *len = size + 1;
+        return GRIB_BUFFER_TOO_SMALL;
+    }
+    memcpy(v, result, size + 1);
     *len = size + 1;
     return GRIB_SUCCESS;
 }

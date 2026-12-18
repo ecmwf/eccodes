@@ -18,17 +18,17 @@ grib_action* grib_action_create_noop(grib_context* context, const char* fname)
 namespace eccodes::action
 {
 
-Noop::Noop(grib_context* context, const char* fname)
+Noop::Noop(grib_context* context, const char* /*fname*/)
 {
-    char buf[1024] = {0,};
+    char buf[1024] = { 0 };
 
     class_name_ = "action_class_noop";
-    op_      = grib_context_strdup_persistent(context, "section");
+    op_ = grib_context_strdup_persistent(context, "section");
     context_ = context;
 
     snprintf(buf, sizeof(buf), "_noop%p", (void*)this);
 
-    name_    = grib_context_strdup_persistent(context, buf);
+    name_ = grib_context_strdup_persistent(context, buf);
 }
 
 Noop::~Noop()
@@ -37,7 +37,7 @@ Noop::~Noop()
     grib_context_free_persistent(context_, op_);
 }
 
-int Noop::execute(grib_handle* h)
+int Noop::execute(grib_handle* /*h*/)
 {
     return 0;
 }

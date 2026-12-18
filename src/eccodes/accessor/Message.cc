@@ -18,7 +18,14 @@ void Message::init(const long len, grib_arguments* arg)
     Bytes::init(len, arg);
     flags_ |= GRIB_ACCESSOR_FLAG_EDITION_SPECIFIC;
     flags_ |= GRIB_ACCESSOR_FLAG_READ_ONLY;
+
     length_ = this->get_enclosing_handle()->buffer->ulength - len - offset_;
+    if (length_ < 0) {
+        // The heading of a crafted bulletin can overlap the 'len' trailing octets.
+        // The length is used as a size so it must not be negative. The accessors that follow
+        // will then not fit in the message, and the handle is rejected as invalid
+        length_ = 0;
+    }
 }
 
 // static int compare(grib_accessor* a, grib_accessor* b)
@@ -33,7 +40,7 @@ void Message::update_size(size_t new_size)
     length_ = new_size;
 }
 
-void Message::resize(size_t new_size)
+void Message::resize(size_t /*new_size*/)
 {
     grib_context_log(context_, GRIB_LOG_FATAL, "%s %s: Not supported", accessor_type().c_str(), __func__);
 
@@ -53,8 +60,8 @@ int Message::value_count(long* count)
 
 int Message::unpack_string(char* val, size_t* len)
 {
-    long i         = 0;
-    size_t l       = string_length() + 1;
+    long i = 0;
+    size_t l = string_length() + 1;
     grib_handle* h = get_enclosing_handle();
 
     if (*len < l) {
@@ -68,7 +75,7 @@ int Message::unpack_string(char* val, size_t* len)
     for (i = 0; i < length_; i++)
         val[i] = h->buffer->data[offset_ + i];
     val[i] = 0;
-    *len   = i;
+    *len = i;
     return GRIB_SUCCESS;
 }
 

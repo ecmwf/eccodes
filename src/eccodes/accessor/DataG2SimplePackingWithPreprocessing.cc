@@ -18,8 +18,8 @@ namespace eccodes::accessor
 void DataG2SimplePackingWithPreprocessing::init(const long v, grib_arguments* args)
 {
     DataG2SimplePacking::init(v, args);
-    pre_processing_           = args->get_name(get_enclosing_handle(), carg_++);
-    pre_processing_parameter_ = args->get_name(get_enclosing_handle(), carg_++);
+    pre_processing_ = args->get_name(carg_++);
+    pre_processing_parameter_ = args->get_name(carg_++);
     flags_ |= GRIB_ACCESSOR_FLAG_DATA;
 }
 
@@ -34,7 +34,7 @@ static int pre_processing_func(double* values, long length, long pre_processing,
                                double* pre_processing_parameter, int mode)
 {
     int i = 0, ret = 0;
-    double min      = values[0];
+    double min = values[0];
     double next_min = values[0];
     ECCODES_ASSERT(length > 0);
 
@@ -63,7 +63,7 @@ static int pre_processing_func(double* values, long length, long pre_processing,
                     }
                 }
                 else {
-                    double ppp                = 0;
+                    double ppp = 0;
                     *pre_processing_parameter = next_min - 2 * min;
                     if (next_min == min)
                         return ret;
@@ -97,13 +97,13 @@ static int pre_processing_func(double* values, long length, long pre_processing,
 int DataG2SimplePackingWithPreprocessing::unpack_double(double* val, size_t* len)
 {
     size_t n_vals = 0;
-    long nn       = 0;
-    int err       = 0;
+    long nn = 0;
+    int err = 0;
 
     long pre_processing;
     double pre_processing_parameter;
 
-    err    = value_count(&nn);
+    err = value_count(&nn);
     n_vals = nn;
     if (err)
         return err;
@@ -123,9 +123,11 @@ int DataG2SimplePackingWithPreprocessing::unpack_double(double* val, size_t* len
         return err;
     }
 
-    err = DataSimplePacking::unpack_double(val, &n_vals);
+    /* Pass the caller's length so the base class checks the size of the array */
+    err = DataSimplePacking::unpack_double(val, len);
     if (err != GRIB_SUCCESS)
         return err;
+    n_vals = *len;
 
     err = pre_processing_func(val, n_vals, pre_processing, &pre_processing_parameter, INVERSE);
     if (err != GRIB_SUCCESS)
@@ -136,22 +138,35 @@ int DataG2SimplePackingWithPreprocessing::unpack_double(double* val, size_t* len
     return err;
 }
 
+int DataG2SimplePackingWithPreprocessing::unpack_float(float* val, size_t* len)
+{
+    return unpack_float_from_double(val, len);
+}
+
 int DataG2SimplePackingWithPreprocessing::pack_double(const double* val, size_t* len)
 {
     size_t n_vals = *len;
-    int err       = 0;
+    int err = 0;
 
-    long pre_processing             = 0;
+    long pre_processing = 0;
     double pre_processing_parameter = 0;
 
     dirty_ = 1;
 
+    /* IEEE packing: the base class changes the packingType to grid_ieee, which deletes this accessor, */
+    /* and stores the values as they are. So do not pre-process them and do not use any member afterwards */
+    if (context_->ieee_packing)
+        return DataG2SimplePacking::pack_double(val, len);
+
     if ((err = grib_get_long_internal(get_enclosing_handle(), pre_processing_, &pre_processing)) != GRIB_SUCCESS)
         return err;
 
-    err = pre_processing_func((double*)val, n_vals, pre_processing, &pre_processing_parameter, DIRECT);
-    if (err != GRIB_SUCCESS)
-        return err;
+    // No values to pre-process (e.g. bitmap with all points missing). See unpack_double
+    if (n_vals > 0) {
+        err = pre_processing_func((double*)val, n_vals, pre_processing, &pre_processing_parameter, DIRECT);
+        if (err != GRIB_SUCCESS)
+            return err;
+    }
 
     err = DataG2SimplePacking::pack_double(val, len);
     if (err != GRIB_SUCCESS)
