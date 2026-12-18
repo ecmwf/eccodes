@@ -1,6 +1,7 @@
 # Concept paramtype
 #
 # parameters in the wave part of table 4.2
+'base' = {discipline=10; parameterCategory=0; true = is_one_of(paramId,148);}
 'wave' = {discipline=10; parameterCategory=0;}
 # some specific wave parameters outside the wave table
 # to be replaced if entries in wave part of 4.2 available
