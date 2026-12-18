@@ -119,5 +119,21 @@ ${tools_dir}/grib_set -p productDefinitionTemplateNumber,typeOfStatisticalProces
 grep -q "^11  *1" $temp
 
 
+# Setting one value on an empty array (its count key is 0) must resize it
+# ------------------------------------------------------------------------
+# ieeefloat
+input=$ECCODES_SAMPLES_PATH/GRIB2.tmpl
+${tools_dir}/grib_set -s dataRepresentationTemplateNumber=1 $input $temp
+grib_check_key_equals $temp NC2,section6Length '0 6'
+${tools_dir}/grib_set -s coefsSecond=1.5 $temp $outfile
+grib_check_key_equals $outfile NC2,coefsSecond,section6Length '1 1.5 6'
+# ibmfloat
+input=$ECCODES_SAMPLES_PATH/GRIB1.tmpl
+${tools_dir}/grib_set -s packingType=grid_simple_matrix $input $temp
+grib_check_key_equals $temp NC2 0
+${tools_dir}/grib_set -s coefsSecond=1.5 $temp $outfile
+grib_check_key_equals $outfile NC2,coefsSecond '1 1.5'
+
+
 # Clean up
 rm -f $outfile $temp

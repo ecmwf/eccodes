@@ -1,0 +1,15 @@
+#!/bin/sh
+
+. ./include
+
+my_ID=318
+this_test=GRIB-$my_ID
+my_data=${data_dir}/${this_test}
+
+input=$my_data/SMM_PRA.grib
+
+for lon in `seq 0 179`; do
+    for lat in `seq -80 78`; do
+        ${tools_dir}/grib_get -l $lat,$lon $input > /dev/null
+    done
+done

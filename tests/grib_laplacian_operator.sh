@@ -10,6 +10,10 @@
 
 . ./include.ctest.sh
 
+# The expected operators are those of the legacy fit (not of ECCODES_ECPACK_SPECTRAL_COMPLEX_OPERATOR=optimal)
+ECCODES_ECPACK_SPECTRAL_COMPLEX_OPERATOR=legacy
+export ECCODES_ECPACK_SPECTRAL_COMPLEX_OPERATOR
+
 # Test the Laplacian operator used in spectral complex packing and the associated keys:
 #   laplacianOperator, laplacianOperatorIsSet, computeLaplacianOperator, truncateLaplacian,
 #   P/PUnset (GRIB1), laplacianScalingFactor/laplacianScalingFactorUnset (GRIB2)
@@ -331,6 +335,14 @@ cat > $tempFilt <<EOF
     assert( laplacianOperator == 0 );
 EOF
 ${tools_dir}/grib_filter $tempFilt $sample_bf
+
+# Large truncation: the values of i*i+j*j do not fit in 32 bits
+bf_large="biFourierResolutionParameterN=65536,biFourierResolutionParameterM=0,biFourierTruncationType=77"
+bf_large="$bf_large,biFourierResolutionSubSetParameterN=0,biFourierResolutionSubSetParameterM=0,biFourierSubTruncationType=77"
+bf_large="$bf_large,biFourierPackingModeForAxes=0,numberOfValues=262148,bitsPerValue=0"
+${tools_dir}/grib_set -s $bf_large $sample_bf $tempGrib
+${tools_dir}/grib_set -d 1 -s bitsPerValue=16 $tempGrib $tempGrib2
+grib_check_key_equals $tempGrib2 numberOfValues,bitsPerValue,laplacianOperator "262148 16 0"
 
 
 # Clean up

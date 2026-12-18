@@ -8,6 +8,8 @@
  * virtue of its status as an intergovernmental organisation nor does it submit to any jurisdiction.
  */
 
+#include <cmath>
+#include <limits>
 #include "grib_ieeefloat.h"
 
 /* See old implementation in src/deprecated/grib_ieeefloat.c */
@@ -93,7 +95,7 @@ unsigned long grib_ieee_to_long(double x)
     return (s << 31) | (e << 23) | (m & 0x7fffff);
 }
 
-double grib_ieeefloat_error(double x)
+int grib_ieeefloat_error(double x, double* err)
 {
     unsigned long e = 0;
 
@@ -101,19 +103,19 @@ double grib_ieeefloat_error(double x)
         x = -x;
 
     /* Underflow */
-    if (x < ieee_table.vmin)
-        return ieee_table.vmin;
-
-    /* Overflow */
-    if (x > ieee_table.vmax) {
-        fprintf(stderr, "grib_ieeefloat_error: Number is too large: x=%.20e > xmax=%.20e\n", x, ieee_table.vmax);
-        ECCODES_ASSERT(0);
-        return 0;
+    if (x < ieee_table.vmin) {
+        *err = ieee_table.vmin;
+        return GRIB_SUCCESS;
     }
+
+    /* Overflow. The value can come from the message so do not assert */
+    if (x > ieee_table.vmax)
+        return GRIB_OUT_OF_RANGE;
 
     binary_search(ieee_table.v.data(), 254, x, &e);
 
-    return ieee_table.e[e];
+    *err = ieee_table.e[e];
+    return GRIB_SUCCESS;
 }
 
 double grib_long_to_ieee(unsigned long x)
@@ -133,6 +135,13 @@ double grib_long_to_ieee(unsigned long x)
 
     if (c == 0 && m == 0)
         return 0;
+
+    // Exponent 255: infinity or NaN (the exponent table has entries up to 254 only)
+    if (c == 255) {
+        if (m != 0)
+            return std::numeric_limits<double>::quiet_NaN();
+        return s ? -std::numeric_limits<double>::infinity() : std::numeric_limits<double>::infinity();
+    }
 
     if (c == 0) {
         m |= 0x800000;
@@ -205,10 +214,11 @@ int grib_nearest_smaller_ieee_float(double a, double* ret)
 {
     unsigned long l = 0;
 
-    if (a > ieee_table.vmax) {
+    // Also negative numbers beyond -xmax (and NaN) cannot be encoded
+    if (!(fabs(a) <= ieee_table.vmax)) {
         const grib_context* c = grib_context_get_default();
         grib_context_log(c, GRIB_LOG_ERROR,
-                         "Number is too large: x=%e > xmax=%e (IEEE float)", a, ieee_table.vmax);
+                         "Number is too large: |x|=%e > xmax=%e (IEEE float)", fabs(a), ieee_table.vmax);
         return GRIB_INTERNAL_ERROR;
     }
 

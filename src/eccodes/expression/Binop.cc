@@ -9,9 +9,28 @@
  */
 
 #include "Binop.h"
+#include <climits>
 
 namespace eccodes::expression
 {
+
+// Integer division and modulo raise SIGFPE if the divisor is zero (also for LONG_MIN / -1).
+// The operands can come from the message being decoded so must be checked before the operator is called
+static int check_integer_division(const grib_context* c, const Expression::BinopLongProc& func, long a, long b)
+{
+    const grib_binop_long_proc* proc = func.target<grib_binop_long_proc>();
+    if (proc && (*proc == &grib_op_div || *proc == &grib_op_modulo)) {
+        if (b == 0) {
+            grib_context_log(c, GRIB_LOG_ERROR, "Binop: Division by zero");
+            return GRIB_INVALID_ARGUMENT;
+        }
+        if (a == LONG_MIN && b == -1) {
+            grib_context_log(c, GRIB_LOG_ERROR, "Binop: Integer overflow in division");
+            return GRIB_INVALID_ARGUMENT;
+        }
+    }
+    return GRIB_SUCCESS;
+}
 
 // See ECC-2192: Better error message when comparing strings
 void Binop::print_error(grib_handle* h) const
@@ -59,6 +78,10 @@ int Binop::evaluate_long(grib_handle* h, long* lres) const
         return ret;
     }
 
+    ret = check_integer_division(h->context, long_func_, v1, v2);
+    if (ret != GRIB_SUCCESS)
+        return ret;
+
     *lres = long_func_(v1, v2);
     return GRIB_SUCCESS;
 }
@@ -88,6 +111,13 @@ int Binop::evaluate_double(grib_handle* h, double* dres) const
     ret = right_->evaluate_double(h, &v2);
     if (ret != GRIB_SUCCESS)
         return ret;
+
+    if (!double_func_) {
+        // No double version of the operator (e.g., modulo): the operands are converted to long
+        ret = check_integer_division(h->context, long_func_, v1, v2);
+        if (ret != GRIB_SUCCESS)
+            return ret;
+    }
 
     *dres = double_func_ ? double_func_(v1, v2) : long_func_(v1, v2);
 

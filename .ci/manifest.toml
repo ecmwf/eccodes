@@ -5,6 +5,7 @@ visibility = "public"
 fork-pull-requests = true
 compiler-inputs = ["cxx-compiler"]
 add-to-path = ["bin"]
+set-env = { ECCODES_DEFINITION_PATH = "{prefix}/share/eccodes/definitions", ECCODES_SAMPLES_PATH = "{prefix}/share/eccodes/samples" }
 ci-yml = "custom"
 
 [[deps]]
@@ -15,9 +16,17 @@ compiler-inputs = []
 
 [[deps]]
 repo = "ecmwf/stack-dependencies"
-package = ["libaec", "netcdf"]
+package = "netcdf"
 ref = "master"
 compiler-inputs = ["cxx-compiler"]
+
+# On Atos, libaec comes from the aec module.
+[[deps]]
+repo = "ecmwf/stack-dependencies"
+package = "libaec"
+ref = "master"
+compiler-inputs = ["cxx-compiler"]
+unless = { execution = "hpc-atos" }
 
 [[deps]]
 repo = "ecmwf/eckit"
@@ -44,9 +53,17 @@ compiler-inputs = []
 
 [[packages.eccodes-fortran.deps]]
 repo = "ecmwf/stack-dependencies"
-package = ["libaec", "netcdf"]
+package = "netcdf"
 ref = "master"
 compiler-inputs = ["cxx-compiler"]
+
+# On Atos, libaec comes from the aec module.
+[[packages.eccodes-fortran.deps]]
+repo = "ecmwf/stack-dependencies"
+package = "libaec"
+ref = "master"
+compiler-inputs = ["cxx-compiler"]
+unless = { execution = "hpc-atos" }
 
 [[packages.eccodes-fortran.deps]]
 repo = "ecmwf/eckit"
@@ -99,112 +116,97 @@ options = "static"
 container = "eccr.ecmwf.int/public-ci-images/ubuntu24.04-gcc13-gfortran13:latest"
 platform = "ubuntu-24.04"
 
-# ARC runners off: legs on other platforms disabled until they are back.
-# [[matrix.build.include]]
-# runs-on = "arc-runner-very-large"
-# cxx-compiler = "g++-15"
-# c-compiler = "gcc-15"
-# container = "eccr.ecmwf.int/public-ci-images/ubuntu26.04-gcc15-gfortran15"
-# platform = "ubuntu-26.04"
+[[matrix.build.include]]
+cxx-compiler = "g++-15"
+c-compiler = "gcc-15"
+container = "eccr.ecmwf.int/public-ci-images/ubuntu26.04-gcc15-gfortran15"
+platform = "ubuntu-26.04"
 
-# [[matrix.build.include]]
-# runs-on = "arc-runner-very-large"
-# cxx-compiler = "g++-15"
-# c-compiler = "gcc-15"
-# options = "eckit-geo"
-# container = "eccr.ecmwf.int/public-ci-images/ubuntu26.04-gcc15-gfortran15"
-# platform = "ubuntu-26.04"
+[[matrix.build.include]]
+cxx-compiler = "g++-15"
+c-compiler = "gcc-15"
+options = "eckit-geo"
+container = "eccr.ecmwf.int/public-ci-images/ubuntu26.04-gcc15-gfortran15"
+platform = "ubuntu-26.04"
 
-# [[matrix.build.include]]
-# runs-on = "arc-runner-very-large"
-# cxx-compiler = "g++-8"
-# c-compiler = "gcc-8"
-# container = "eccr.ecmwf.int/public-ci-images/rocky8-gcc8-gfortran8"
-# platform = "rocky-8"
+[[matrix.build.include]]
+cxx-compiler = "g++-8"
+c-compiler = "gcc-8"
+container = "eccr.ecmwf.int/public-ci-images/rocky8-gcc8-gfortran8"
+platform = "rocky-8"
 
-# [[matrix.build.include]]
-# runs-on = "arc-runner-very-large"
-# cxx-compiler = "g++-8"
-# c-compiler = "gcc-8"
-# options = "eckit-geo"
-# eckit-geo-env = 0
-# container = "eccr.ecmwf.int/public-ci-images/rocky8-gcc8-gfortran8"
-# platform = "rocky-8"
+[[matrix.build.include]]
+cxx-compiler = "g++-8"
+c-compiler = "gcc-8"
+options = "eckit-geo"
+eckit-geo-env = 0
+container = "eccr.ecmwf.int/public-ci-images/rocky8-gcc8-gfortran8"
+platform = "rocky-8"
 
-# [[matrix.build.include]]
-# runs-on = "arc-runner-very-large"
-# cxx-compiler = "g++-11"
-# c-compiler = "gcc-11"
-# container = "eccr.ecmwf.int/public-ci-images/rocky9-gcc11-gfortran11"
-# platform = "rocky-9"
+[[matrix.build.include]]
+cxx-compiler = "g++-11"
+c-compiler = "gcc-11"
+container = "eccr.ecmwf.int/public-ci-images/rocky9-gcc11-gfortran11"
+platform = "rocky-9"
 
-# [[matrix.build.include]]
-# runs-on = "arc-runner-very-large"
-# cxx-compiler = "g++-11"
-# c-compiler = "gcc-11"
-# options = "eckit-geo"
-# container = "eccr.ecmwf.int/public-ci-images/rocky9-gcc11-gfortran11"
-# platform = "rocky-9"
+[[matrix.build.include]]
+cxx-compiler = "g++-11"
+c-compiler = "gcc-11"
+options = "eckit-geo"
+container = "eccr.ecmwf.int/public-ci-images/rocky9-gcc11-gfortran11"
+platform = "rocky-9"
 
-# [[matrix.build.include]]
-# runs-on = "arc-runner-very-large"
-# cxx-compiler = "g++-14"
-# c-compiler = "gcc-14"
-# container = "eccr.ecmwf.int/public-ci-images/rocky10-gcc14-gfortran14"
-# platform = "rocky-10"
+[[matrix.build.include]]
+cxx-compiler = "g++-14"
+c-compiler = "gcc-14"
+container = "eccr.ecmwf.int/public-ci-images/rocky10-gcc14-gfortran14"
+platform = "rocky-10"
 
-# [[matrix.build.include]]
-# runs-on = "arc-runner-very-large"
-# cxx-compiler = "g++-14"
-# c-compiler = "gcc-14"
-# options = "eckit-geo"
-# container = "eccr.ecmwf.int/public-ci-images/rocky10-gcc14-gfortran14"
-# platform = "rocky-10"
+[[matrix.build.include]]
+cxx-compiler = "g++-14"
+c-compiler = "gcc-14"
+options = "eckit-geo"
+container = "eccr.ecmwf.int/public-ci-images/rocky10-gcc14-gfortran14"
+platform = "rocky-10"
 
-# [[matrix.build.include]]
-# runs-on = "arc-runner-normal"
-# cxx-compiler = "g++-10"
-# c-compiler = "gcc-10"
-# container = "eccr.ecmwf.int/public-ci-images/debian11-gcc10-gfortran10"
-# platform = "debian-11"
+[[matrix.build.include]]
+cxx-compiler = "g++-10"
+c-compiler = "gcc-10"
+container = "eccr.ecmwf.int/public-ci-images/debian11-gcc10-gfortran10"
+platform = "debian-11"
 
-# [[matrix.build.include]]
-# runs-on = "arc-runner-normal"
-# cxx-compiler = "g++-10"
-# c-compiler = "gcc-10"
-# options = "eckit-geo"
-# container = "eccr.ecmwf.int/public-ci-images/debian11-gcc10-gfortran10"
-# platform = "debian-11"
+[[matrix.build.include]]
+cxx-compiler = "g++-10"
+c-compiler = "gcc-10"
+options = "eckit-geo"
+container = "eccr.ecmwf.int/public-ci-images/debian11-gcc10-gfortran10"
+platform = "debian-11"
 
-# [[matrix.build.include]]
-# runs-on = "arc-runner-normal"
-# cxx-compiler = "g++-12"
-# c-compiler = "gcc-12"
-# container = "eccr.ecmwf.int/public-ci-images/debian12-gcc12-gfortran12"
-# platform = "debian-12"
+[[matrix.build.include]]
+cxx-compiler = "g++-12"
+c-compiler = "gcc-12"
+container = "eccr.ecmwf.int/public-ci-images/debian12-gcc12-gfortran12"
+platform = "debian-12"
 
-# [[matrix.build.include]]
-# runs-on = "arc-runner-normal"
-# cxx-compiler = "g++-12"
-# c-compiler = "gcc-12"
-# options = "eckit-geo"
-# container = "eccr.ecmwf.int/public-ci-images/debian12-gcc12-gfortran12"
-# platform = "debian-12"
+[[matrix.build.include]]
+cxx-compiler = "g++-12"
+c-compiler = "gcc-12"
+options = "eckit-geo"
+container = "eccr.ecmwf.int/public-ci-images/debian12-gcc12-gfortran12"
+platform = "debian-12"
 
-# [[matrix.build.include]]
-# runs-on = "arc-runner-normal"
-# cxx-compiler = "g++-14"
-# c-compiler = "gcc-14"
-# container = "eccr.ecmwf.int/public-ci-images/debian13-gcc14-gfortran14"
-# platform = "debian-13"
+[[matrix.build.include]]
+cxx-compiler = "g++-14"
+c-compiler = "gcc-14"
+container = "eccr.ecmwf.int/public-ci-images/debian13-gcc14-gfortran14"
+platform = "debian-13"
 
-# [[matrix.build.include]]
-# runs-on = "arc-runner-normal"
-# cxx-compiler = "g++-14"
-# c-compiler = "gcc-14"
-# options = "eckit-geo"
-# container = "eccr.ecmwf.int/public-ci-images/debian13-gcc14-gfortran14"
-# platform = "debian-13"
+[[matrix.build.include]]
+cxx-compiler = "g++-14"
+c-compiler = "gcc-14"
+options = "eckit-geo"
+container = "eccr.ecmwf.int/public-ci-images/debian13-gcc14-gfortran14"
+platform = "debian-13"
 
 [matrix.build]
 packages = ["eccodes"]
@@ -228,35 +230,34 @@ platform = "ubuntu-24.04"
 packages = ["eccodes-fortran"]
 triggers = ["upstream-change", "rebuild-request"]
 
-# HPC off along with the ARC runners (hpc-submit): lanes disabled until they are back.
-# [matrix.build-hpc.defaults]
-# eckit-geo-env = 1
-# cxx-compiler = "g++-8"
-# build-type = "RelWithDebInfo"
-# runs-on = "hpc-submit"
-# container = "eccr.ecmwf.int/private-ci-images/ubuntu24.04-internal-tools:latest"
-# site = "hpc-batch"
-# platform = "hpc-atos-gnu"
-# # gcc/old, not a version number: as of now gives you 8.5.0
-# # `module avail gcc` lists no 8.5.0 to pin directly.
-# modules = ["load prgenv/gnu", "unload gcc", "load gcc/old", "load cmake", "load ninja"]
-# c-compiler-binary = "gcc"
-# cxx-compiler-binary = "g++"
-# time = "01:30:00"
-# job-script = "./.ci/build.sh.j2"
+[matrix.build-hpc.defaults]
+eckit-geo-env = 1
+cxx-compiler = "g++-8"
+build-type = "RelWithDebInfo"
+runs-on = "hpc"
+container = "eccr.ecmwf.int/private-ci-images-atos-citester/ubuntu24.04-hpc-runner:latest"
+site = "hpc-batch"
+platform = "hpc-atos-gnu"
+# gcc/old, not a version number: as of now gives you 8.5.0
+# `module avail gcc` lists no 8.5.0 to pin directly.
+modules = ["load prgenv/gnu", "unload gcc", "load gcc/old", "load cmake", "load ninja", "load aec/1.1.6"]
+c-compiler-binary = "gcc"
+cxx-compiler-binary = "g++"
+time = "01:30:00"
+job-script = "./.ci/build.sh.j2"
 
 # [[matrix.build-hpc.include]]
 
-# [[matrix.build-hpc.include]]
-# options = "eckit-geo"
+[[matrix.build-hpc.include]]
+options = "eckit-geo"
 
-# [[matrix.build-hpc.include]]
-# options = "eckit-geo"
-# cxx-compiler = "g++-15"
-# platform = "hpc-atos-gnu"
-# modules = ["load prgenv/gnu", "unload gcc", "load gcc/15.2.0", "load cmake", "load ninja"]
-# c-compiler-binary = "gcc"
-# cxx-compiler-binary = "g++"
+[[matrix.build-hpc.include]]
+options = "eckit-geo"
+cxx-compiler = "g++-15"
+platform = "hpc-atos-gnu"
+modules = ["load prgenv/gnu", "unload gcc", "load gcc/15.2.0", "load cmake", "load ninja", "load aec/1.1.6"]
+c-compiler-binary = "gcc"
+cxx-compiler-binary = "g++"
 
 # [[matrix.build-hpc.include]]
 # options = "eckit-geo"
@@ -267,27 +268,30 @@ triggers = ["upstream-change", "rebuild-request"]
 # cxx-compiler-binary = "nvc++"
 # sccache = false
 
-# [[matrix.build-hpc.include]]
-# options = "eckit-geo"
-# cxx-compiler = "icpx-2025.3.1"
-# platform = "hpc-atos-intel"
-# modules = ["load prgenv/intel-llvm", "unload intel", "load intel/2025.3.1", "load cmake", "load ninja"]
-# c-compiler-binary = "icx"
-# cxx-compiler-binary = "icpx"
+[[matrix.build-hpc.include]]
+options = "eckit-geo"
+cxx-compiler = "icpx-2025.3.1"
+platform = "hpc-atos-intel"
+modules = ["load prgenv/intel-llvm", "unload intel", "load intel/2025.3.1", "load cmake", "load ninja", "load aec/1.1.6"]
+c-compiler-binary = "icx"
+cxx-compiler-binary = "icpx"
+# icx/icpx default to fast math.
+c-flags = "-fno-fast-math"
+cxx-flags = "-fno-fast-math"
 
-# [[matrix.build-hpc.include]]
-# options = "eckit-geo"
-# cxx-compiler = "icpc-2023.2.0"
-# platform = "hpc-atos-intel"
-# modules = ["load prgenv/intel", "unload intel", "load intel/2023.2.0", "load cmake", "load ninja"]
-# c-compiler-binary = "icc"
-# cxx-compiler-binary = "icpc"
+[[matrix.build-hpc.include]]
+options = "eckit-geo"
+cxx-compiler = "icpc-2023.2.0"
+platform = "hpc-atos-intel"
+modules = ["load prgenv/intel", "unload intel", "load intel/2023.2.0", "load cmake", "load ninja", "load aec/1.1.6"]
+c-compiler-binary = "icc"
+cxx-compiler-binary = "icpc"
 
-# [matrix.build-hpc]
-# packages = ["eccodes"]
-# execution = "hpc-atos"
-# container-credentials = true
-# triggers = ["upstream-change", "rebuild-request"]
+[matrix.build-hpc]
+packages = ["eccodes"]
+execution = "hpc-atos"
+container-credentials = "ECCR_PULL_ATOS_CITESTER"
+triggers = ["upstream-change", "rebuild-request"]
 
 # [matrix.fortran-hpc.defaults]
 # eckit-geo-env = 1
@@ -310,7 +314,7 @@ triggers = ["upstream-change", "rebuild-request"]
 # [matrix.fortran-hpc]
 # packages = ["eccodes-fortran"]
 # execution = "hpc-atos"
-# container-credentials = true
+# container-credentials = "ECCR_PULL_ATOS_CITESTER"
 # triggers = ["upstream-change", "rebuild-request"]
 
 # Debug eccodes for the lint and analysis lanes. Upstreams publish no Debug
@@ -327,9 +331,18 @@ build-type-input = "deps-build-type"
 
 [[packages.eccodes-analysis.deps]]
 repo = "ecmwf/stack-dependencies"
-package = ["libaec", "netcdf"]
+package = "netcdf"
 ref = "master"
 compiler-inputs = ["cxx-compiler"]
+build-type-input = "deps-build-type"
+
+# On Atos, libaec comes from the aec module.
+[[packages.eccodes-analysis.deps]]
+repo = "ecmwf/stack-dependencies"
+package = "libaec"
+ref = "master"
+compiler-inputs = ["cxx-compiler"]
+unless = { execution = "hpc-atos" }
 build-type-input = "deps-build-type"
 
 # Strict warnings, clang-tidy and cppcheck: quick enough for every PR, run by

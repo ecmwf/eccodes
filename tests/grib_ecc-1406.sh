@@ -51,6 +51,7 @@ ${tools_dir}/grib_ls -l 37.5,16.0,1 $tempGrib > $tempOut
 grep -q "Grid Point chosen #1 index=5016590" $tempOut
 
 ${tools_dir}/grib_ls -j -l 37.5,16.0,1 $tempGrib > $tempOut
-grep -q 'latitude" : 37.5, "longitude" : 16, "distance" : 0,.*"value" : 42 ,' $tempOut
+# the longitude modulo 360 (the iterator's longitudes may be of any 360 degree range)
+grep -qE 'latitude" : 37.5, "longitude" : (16|376), "distance" : 0,.*"value" : 42 ,' $tempOut
 
 rm -f $tempGrib $tempFilt $tempOut

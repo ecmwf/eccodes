@@ -49,6 +49,11 @@ if ( g is "CAVOK") {
 				rename(g,directionalVariationInVisibilityTrend1);
 				group g : dump; non_alpha na;
 				variationOfVisibilityTrend1=to_integer(directionalVariationInVisibilityTrend1);
-				variationOfVisibilityDirectionTrend1=dict_search("metar/direction.table",1);
+				if (length(directionalVariationInVisibilityTrend1) == 5) {
+						directionOfVariationTrend1=to_string(directionalVariationInVisibilityTrend1,4,1);
+				} else {
+						directionOfVariationTrend1=to_string(directionalVariationInVisibilityTrend1,4,2);
+				}
+				variationOfVisibilityDirectionTrend1=dict_search("metar/direction.table",directionOfVariationTrend1,1) : string_type;
 		}
 }

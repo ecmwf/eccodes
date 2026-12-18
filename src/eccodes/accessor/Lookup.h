@@ -24,6 +24,7 @@ public:
     int pack_long(const long* val, size_t* len) override;
     int unpack_long(long* val, size_t* len) override;
     int unpack_string(char*, size_t* len) override;
+    int unpack_bytes(unsigned char*, size_t* len) override;
     long byte_count() override;
     long byte_offset() override;
     void dump(eccodes::Dumper*) override;
@@ -35,6 +36,8 @@ private:
     long llength_ = 0;
     long loffset_ = 0;
     grib_expression* real_name_ = nullptr;
+
+    int check_message_boundary(long offset);
 
 public:
     static constexpr AccessorType accessor_type_{ "lookup" };

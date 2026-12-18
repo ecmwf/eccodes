@@ -123,9 +123,11 @@ int DataG2SimplePackingWithPreprocessing::unpack_double(double* val, size_t* len
         return err;
     }
 
-    err = DataSimplePacking::unpack_double(val, &n_vals);
+    /* Pass the caller's length so the base class checks the size of the array */
+    err = DataSimplePacking::unpack_double(val, len);
     if (err != GRIB_SUCCESS)
         return err;
+    n_vals = *len;
 
     err = pre_processing_func(val, n_vals, pre_processing, &pre_processing_parameter, INVERSE);
     if (err != GRIB_SUCCESS)
@@ -134,6 +136,11 @@ int DataG2SimplePackingWithPreprocessing::unpack_double(double* val, size_t* len
     *len = (long)n_vals;
 
     return err;
+}
+
+int DataG2SimplePackingWithPreprocessing::unpack_float(float* val, size_t* len)
+{
+    return unpack_float_from_double(val, len);
 }
 
 int DataG2SimplePackingWithPreprocessing::pack_double(const double* val, size_t* len)
@@ -146,12 +153,20 @@ int DataG2SimplePackingWithPreprocessing::pack_double(const double* val, size_t*
 
     dirty_ = 1;
 
+    /* IEEE packing: the base class changes the packingType to grid_ieee, which deletes this accessor, */
+    /* and stores the values as they are. So do not pre-process them and do not use any member afterwards */
+    if (context_->ieee_packing)
+        return DataG2SimplePacking::pack_double(val, len);
+
     if ((err = grib_get_long_internal(get_enclosing_handle(), pre_processing_, &pre_processing)) != GRIB_SUCCESS)
         return err;
 
-    err = pre_processing_func((double*)val, n_vals, pre_processing, &pre_processing_parameter, DIRECT);
-    if (err != GRIB_SUCCESS)
-        return err;
+    // No values to pre-process (e.g. bitmap with all points missing). See unpack_double
+    if (n_vals > 0) {
+        err = pre_processing_func((double*)val, n_vals, pre_processing, &pre_processing_parameter, DIRECT);
+        if (err != GRIB_SUCCESS)
+            return err;
+    }
 
     err = DataG2SimplePacking::pack_double(val, len);
     if (err != GRIB_SUCCESS)

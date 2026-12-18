@@ -172,6 +172,16 @@ extern int pthread_mutexattr_settype(pthread_mutexattr_t* attr, int type);
 #define CODES_NAMESPACE   10
 #define MAX_NAMESPACE_LEN 64
 
+#ifdef __cplusplus
+// Lengths of the strings of keys, by purpose: the default, of buffers of a key's own string (e.g. of keys of the
+// definitions), of gridSpec (of pl arrays, longer), and the longest, of buffers of the strings of any key (e.g.
+// evaluated, set, compared, printed or dumped)
+constexpr size_t GRIB_STRING_LENGTH = 1024;
+constexpr size_t GRIB_STRING_LENGTH_GRIDSPEC = 10 * 1024;
+constexpr size_t GRIB_STRING_LENGTH_MAX =
+    GRIB_STRING_LENGTH_GRIDSPEC > GRIB_STRING_LENGTH ? GRIB_STRING_LENGTH_GRIDSPEC : GRIB_STRING_LENGTH;
+#endif
+
 #define CODES_REAL_MODE8 8
 
 #define MAX_NUM_SECTIONS 12
@@ -560,6 +570,8 @@ struct grib_handle
         void* value;
     } accessor_store_slots_[1024];
     size_t accessor_store_size_;
+    void* accessor_store_heap_slots_;
+    size_t accessor_store_heap_capacity_;
 #endif
     char* section_offset[MAX_NUM_SECTIONS];
     char* section_length[MAX_NUM_SECTIONS];
@@ -584,6 +596,7 @@ typedef struct grib_multi_support grib_multi_support;
 struct grib_multi_support
 {
     FILE* file;
+    const unsigned char* mem_key; /* In-memory reader: position in the caller's buffer after the message */
     size_t offset;
     unsigned char* message;
     size_t message_length;

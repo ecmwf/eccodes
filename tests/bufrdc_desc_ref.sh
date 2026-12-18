@@ -38,6 +38,15 @@ done
 # ECC-1631: Segmentation fault: Decode bufrdcExpandedDescriptors as string
 echo 'print "[bufrdcExpandedDescriptors:s]";' |  ${tools_dir}/codes_bufr_filter - $ECCODES_SAMPLES_PATH/BUFR4.tmpl
 
+# Decode bufrdcExpandedDescriptors (an array) as a scalar: must fail rather than overflow
+tempLog=temp.bufrdc_desc_ref.log
+set +e
+${tools_dir}/bufr_get -w bufrdcExpandedDescriptors=1001 -p edition $ECCODES_SAMPLES_PATH/BUFR4.tmpl > $tempLog 2>&1
+status=$?
+set -e
+[ $status -ne 0 ]
+grep -q "Passed array is too small" $tempLog
+
 
 # Clean up
-rm -f bufrdc_desc_ref.filter
+rm -f bufrdc_desc_ref.filter $tempLog

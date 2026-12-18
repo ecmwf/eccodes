@@ -31,5 +31,14 @@ set -e
 # Check error message
 grep -q "Delayed replication: 101000: expected 1 but only found 0 element(s)" $tempError
 
+# Replication of a replication which has nothing left to replicate.
+# The expansion used to recurse until the stack was exhausted
+echo "set unexpandedDescriptors={ 101002, 101002 }; write;" > $tempFilt
+set +e
+${tools_dir}/bufr_filter $tempFilt $sample_bufr4 2>$tempError
+status=$?
+set -e
+[ $status -ne 0 ]
+grep -q "Replication descriptor 101002: expected 1 but only found 0 element(s)" $tempError
 
 rm -f $tempFilt $tempError

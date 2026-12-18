@@ -115,8 +115,11 @@ int Latlon::init(grib_handle* h, grib_arguments* args)
     /* So try to compute the increment */
     if ((grib_is_missing(h, s_jdir, &err) && err == GRIB_SUCCESS) || (jdir == GRIB_MISSING_DOUBLE)) {
         const long Nj = Nj_;
-        ECCODES_ASSERT(Nj > 1);
-        if (lat1 > lat2) {
+        if (Nj < 2) {
+            /* Careful of case with a single row! Nj==1 (cf. GRIB-801 for Ni==1). No increment needed */
+            jdir = 0;
+        }
+        else if (lat1 > lat2) {
             jdir = (lat1 - lat2) / (Nj - 1);
         }
         else {

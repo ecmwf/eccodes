@@ -18,3 +18,10 @@ for file in $ECCODES_SAMPLES_PATH/BUFR*.tmpl; do
   ${tools_dir}/bufr_dump -ja $file >/dev/null
   ${tools_dir}/bufr_dump -jf $file >/dev/null
 done
+
+# A message without subsets has no data keys to dump in 'flat' mode
+# -----------------------------------------------------------------
+tempBufr=temp.bufr_json_samples_test.bufr
+${tools_dir}/bufr_set -s numberOfSubsets=0 $ECCODES_SAMPLES_PATH/BUFR4.tmpl $tempBufr
+${tools_dir}/bufr_dump -jf $tempBufr >/dev/null
+rm -f $tempBufr

@@ -1,0 +1,53 @@
+# SPDX-FileCopyrightText: 2026 European Centre for Medium-Range Weather Forecasts (ECMWF)
+# SPDX-License-Identifier: Apache-2.0
+
+# Unit tests of the ecpack_ccsds components
+
+ecpack_ccsds_add_test(code_option_no_compression)
+ecpack_ccsds_add_test(code_option_second_extension)
+ecpack_ccsds_add_test(code_option_zero_block)
+ecpack_ccsds_add_test(code_option_split_sample)
+ecpack_ccsds_add_test(split_selector LIBS Threads::Threads)
+ecpack_ccsds_add_test(block_sums)
+ecpack_ccsds_add_test(fp_environment)
+ecpack_ccsds_add_test(predictive_preprocessor)
+ecpack_ccsds_add_test(bit_packing)
+ecpack_ccsds_add_test(zb_encode_decode)
+ecpack_ccsds_add_test(se_encode_decode)
+ecpack_ccsds_add_test(ccsds_spec_compliance)
+ecpack_ccsds_add_test(encode_decode_sweep)
+ecpack_ccsds_add_test(bitbuffer_test)
+ecpack_ccsds_add_test(bitbuffer_bounds)
+ecpack_ccsds_add_test(zero_block_decode)
+ecpack_ccsds_add_test(encoder_options)
+ecpack_ccsds_add_test(value_mapping)
+ecpack_ccsds_add_test(float_encoding)
+ecpack_ccsds_add_test(decoder_par LIBS Threads::Threads)
+ecpack_ccsds_add_test(parameters)
+ecpack_ccsds_add_test(ecpack_ccsds_api LIBS Threads::Threads)
+ecpack_ccsds_add_test(version)
+target_compile_definitions(version PRIVATE "ECPACK_CCSDS_PROJECT_VERSION=\"${PROJECT_VERSION}\"")
+ecpack_ccsds_add_test(encoder_exhaustive LIBS Threads::Threads)
+ecpack_ccsds_add_test(span)
+ecpack_ccsds_add_test(errors LIBS Threads::Threads)
+ecpack_ccsds_add_test(spec_conformance LIBS Threads::Threads)
+ecpack_ccsds_add_test(rsi_offsets)
+ecpack_ccsds_add_test(code_option_selection)
+ecpack_ccsds_add_test(corrupt_input)
+ecpack_ccsds_add_test(fs_codewords)
+ecpack_ccsds_add_test(api LIBS Threads::Threads)
+
+ecpack_ccsds_label_tests(unit)
+
+# The unit tests check with assert(): compile them without NDEBUG (the test functions add it, and
+# the Release flags contain -DNDEBUG), so that the assertions of the tests and of the header code
+# they instantiate are active
+get_property(unit_test_targets DIRECTORY PROPERTY BUILDSYSTEM_TARGETS)
+foreach(target IN LISTS unit_test_targets)
+  get_target_property(definitions ${target} COMPILE_DEFINITIONS)
+  if(definitions)
+    list(REMOVE_ITEM definitions NDEBUG)
+    set_target_properties(${target} PROPERTIES COMPILE_DEFINITIONS "${definitions}")
+  endif()
+  target_compile_options(${target} PRIVATE -UNDEBUG)
+endforeach()
