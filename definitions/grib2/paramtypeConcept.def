@@ -1,11 +1,12 @@
 # Concept paramtype
 #
 # parameters in the wave part of table 4.2
+'base' = {discipline=10; parameterCategory=0; true = is_one_of(paramId,148,235099,237099,238099,239099,228003,235304,237304,238304,239304);}
 'wave' = {discipline=10; parameterCategory=0;}
 # some specific wave parameters outside the wave table
 # to be replaced if entries in wave part of 4.2 available
 'wave' = {
-          true = is_one_of(paramId,140101,141101,143101,144101,145101,140102,141102,143102,144102,145102);
+          true = is_one_of(paramId,140101,141101,143101,144101,145101,140102,141102,143102,144102,145102,140219);
           true = is_one_of(MTG2Switch,1,2);
          }
 'satellite' = {
