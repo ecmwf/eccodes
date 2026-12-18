@@ -86,6 +86,63 @@ cmp temp.$label.2.changed error2_1.grib
 cmp temp.$label.2         error1_1.grib
 rm -f error1_1.grib error2_1.grib
 rm -f temp.$label.2.changed
+
+# -r must fail when a message has no counterpart with a fitting header
+cat temp.$label.2 temp.$label.1 > temp.$label.21
+temp_log=temp.$label.log
+set +e
+${tools_dir}/grib_compare -r temp.$label.213 temp.$label.21 >$temp_log 2>&1
+status=$?
+set -e
+[ $status -eq 1 ]
+grep -q "NOT FOUND" $temp_log
+rm -f $temp_log
+
+# ... and when the extra message is in the second file
+set +e
+${tools_dir}/grib_compare -r temp.$label.21 temp.$label.213 >$temp_log 2>&1
+status=$?
+set -e
+[ $status -eq 1 ]
+grep -q "NOT FOUND" $temp_log
+rm -f $temp_log temp.$label.21
+
+# -r must fail even when the missing message sorts last: only the final
+# flush can then detect it
+cat temp.$label.1 temp.$label.2 temp.$label.3 > temp.$label.all3
+last=$(for i in 1 2 3; do
+    echo "$(${tools_dir}/grib_get -p md5Headers temp.$label.$i) $i"
+done | sort | tail -1 | cut -d' ' -f2)
+for i in 1 2 3; do
+    if [ $i -ne $last ]; then
+        cat temp.$label.$i
+    fi
+done > temp.$label.sub2
+set +e
+${tools_dir}/grib_compare -r temp.$label.all3 temp.$label.sub2 >$temp_log 2>&1
+status=$?
+set -e
+[ $status -eq 1 ]
+grep -q "NOT FOUND" $temp_log
+rm -f $temp_log temp.$label.all3 temp.$label.sub2
+
+# -w excluded messages must not be reported as unmatched: file1 holds the
+# smaller md5Headers, both messages are excluded by the constraint
+smallest=$(for i in 1 2 3; do
+    echo "$(${tools_dir}/grib_get -p md5Headers temp.$label.$i) $i"
+done | sort | head -1 | cut -d' ' -f2)
+largest=$(for i in 1 2 3; do
+    echo "$(${tools_dir}/grib_get -p md5Headers temp.$label.$i) $i"
+done | sort | tail -1 | cut -d' ' -f2)
+cat temp.$label.$smallest > temp.$label.f1
+cat temp.$label.$largest  > temp.$label.f2
+set +e
+${tools_dir}/grib_compare -r -w paramId=999 temp.$label.f1 temp.$label.f2 >$temp_log 2>&1
+status=$?
+set -e
+[ $status -eq 0 ]
+rm -f $temp_log temp.$label.f1 temp.$label.f2
+
 rm -f temp.$label.1 temp.$label.2 temp.$label.3 temp.$label.213 temp.$label.321
 
 # ----------------------------------------------
