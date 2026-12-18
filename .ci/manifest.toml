@@ -19,6 +19,8 @@ repo = "ecmwf/stack-dependencies"
 package = "netcdf"
 ref = "master"
 compiler-inputs = ["cxx-compiler"]
+# On the CY49r2/CY50r2 production lanes, netcdf comes from the netcdf4 module.
+unless = { cxx-compiler = ["icpc-2021.4.0-cy49r2", "icpc-2023.2.0-cy50r2"] }
 
 # On Atos, libaec comes from the aec module.
 [[deps]]
@@ -34,6 +36,16 @@ package = "eckit"
 ref = "develop"
 compiler-inputs = ["cxx-compiler"]
 when = { options = ["eckit-geo"] }
+unless = { cxx-compiler = ["icpc-2021.4.0-cy49r2", "icpc-2023.2.0-cy50r2"] }
+
+# The CY49r2/CY50r2 production lanes build the MPI variants, as the IFS does.
+[[deps]]
+repo = "ecmwf/eckit"
+package = "eckit"
+ref = "develop"
+compiler-inputs = ["cxx-compiler"]
+options = "mpi"
+when = { options = ["eckit-geo"], cxx-compiler = ["icpc-2021.4.0-cy49r2", "icpc-2023.2.0-cy50r2"] }
 
 # eccodes with its Fortran interface, named by the Fortran compiler too, since
 # Fortran modules only work with the compiler that wrote them. Plain eccodes is
@@ -284,6 +296,26 @@ options = "eckit-geo"
 cxx-compiler = "icpc-2023.2.0"
 platform = "hpc-atos-intel"
 modules = ["load prgenv/intel", "unload intel", "load intel/2023.2.0", "load cmake", "load ninja", "load aec/1.1.6"]
+c-compiler-binary = "icc"
+cxx-compiler-binary = "icpc"
+
+# CY49r2 (ERA6) production environment
+# See: https://github.com/ecmwf-ifs/ifs-bundle/blob/CY49R2/arch/ecmwf/hpc2020/intel/2021.4.0/hpcx-openmpi/2.9.0/env.sh
+[[matrix.build-hpc.include]]
+options = "eckit-geo"
+cxx-compiler = "icpc-2021.4.0-cy49r2"
+platform = "hpc-atos-intel"
+modules = ["load prgenv/intel", "unload intel", "load intel/2021.4.0", "load hpcx-openmpi/2.9.0", "load intel-mkl/19.0.5", "load python3/3.11.8-01", "load fftw/3.3.9", "load netcdf4/4.9.2", "load hdf5/1.14.3", "load eigen/3.3.7", "load cmake/3.25.2", "load ninja/1.10.0", "load fcm/2019.05.0", "load aec/1.1.4", "load proj/9.3.1"]
+c-compiler-binary = "icc"
+cxx-compiler-binary = "icpc"
+
+# CY50r2 production environment
+# See: https://github.com/ecmwf-ifs/ifs-bundle/blob/CY50R2/arch/ecmwf/hpc2020/intel/2023.2.0/hpcx-openmpi/2.9.0/env.sh
+[[matrix.build-hpc.include]]
+options = "eckit-geo"
+cxx-compiler = "icpc-2023.2.0-cy50r2"
+platform = "hpc-atos-intel"
+modules = ["load prgenv/intel", "unload intel", "load intel/2023.2.0", "load hpcx-openmpi/2.9.0", "load intel-mkl/19.0.5", "load python3/3.11.8-01", "load fftw/3.3.10", "load netcdf4/4.9.2", "load hdf5/1.14.3", "load eigen/3.4.0", "load qhull/8.1-alpha1", "load cmake/3.28.3", "load ninja/1.10.0", "load fcm/2019.05.0", "load aec/1.1.4", "load proj/9.3.1"]
 c-compiler-binary = "icc"
 cxx-compiler-binary = "icpc"
 
