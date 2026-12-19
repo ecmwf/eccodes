@@ -21,9 +21,7 @@
 . ./include
 
 cd $TMPDIR
-$CXX -std=c++17 -O2 $ECCODES_CFLAGS -DECCODES_APPS_HAVE_AEC=$HAVE_AEC -DECCODES_APPS_HAVE_JPEG=$HAVE_JPEG \
-    ${ASAN_COMPILE_FLAGS:-} $test_dir/apps_reference/apps_edges.cc $ECCODES_LIBS -o apps_edges
-./apps_edges > apps_edges.txt 2> /dev/null
+$regsuite_bin_dir/apps_edges > apps_edges.txt 2> /dev/null
 if [ -n "${ECCODES_REGSUITE_APPS_UPDATE:-}" ]; then
     cp apps_edges.txt $ref_dir/APPS_EDGES/apps_edges.txt
 fi

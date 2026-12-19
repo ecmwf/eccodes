@@ -36,10 +36,50 @@ set( REGSUITE_TEST_DIR    ${CMAKE_CURRENT_BINARY_DIR}/tests )
 set( REGSUITE_SCRATCH_DIR ${CMAKE_CURRENT_BINARY_DIR}/scratch )
 set( REGSUITE_CACHE_DIR   ${CMAKE_CURRENT_BINARY_DIR}/cache )
 set( REGSUITE_RUNNER      ${CMAKE_CURRENT_BINARY_DIR}/regsuite_run.sh )
+set( REGSUITE_BIN_DIR     ${CMAKE_CURRENT_BINARY_DIR}/bin )
 
 configure_file( include.in       ${REGSUITE_TEST_DIR}/include @ONLY )
 configure_file( regsuite_run.sh.in ${REGSUITE_RUNNER} @ONLY
                 FILE_PERMISSIONS OWNER_READ OWNER_WRITE OWNER_EXECUTE GROUP_READ GROUP_EXECUTE WORLD_READ WORLD_EXECUTE )
+
+# The programs of the tests are built with the library and run by the test scripts
+# (tests/apps/apps.inc, tests/apps_reference): tests/apps/<app>.cc and <app>.f90 give
+# ${REGSUITE_BIN_DIR}/apps_<app> and apps_<app>_f90, tests/apps_reference/<name>.cc gives <name>
+file( GLOB _regsuite_programs CONFIGURE_DEPENDS
+      ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/*.cc ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/*.f90
+      ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps_reference/*.cc )
+foreach( _source ${_regsuite_programs} )
+    get_filename_component( _name ${_source} NAME_WE )
+    if( NOT _source MATCHES "/apps_reference/" )
+        set( _name apps_${_name} )
+    endif()
+    if( _source MATCHES "\\.f90$" )
+        ecbuild_add_executable( TARGET          regsuite_${_name}_f90
+                                OUTPUT_NAME     ${_name}_f90
+                                SOURCES         ${_source}
+                                CONDITION       HAVE_FORTRAN
+                                LINKER_LANGUAGE Fortran
+                                LIBS            eccodes_f90 eccodes
+                                NOINSTALL )
+        set( _target regsuite_${_name}_f90 )
+        if( HAVE_FORTRAN AND CMAKE_Fortran_COMPILER_ID MATCHES "GNU" )
+            target_compile_options( ${_target} PRIVATE -ffree-line-length-none )
+        endif()
+    else()
+        ecbuild_add_executable( TARGET      regsuite_${_name}
+                                OUTPUT_NAME ${_name}
+                                SOURCES     ${_source}
+                                DEFINITIONS ECCODES_APPS_HAVE_AEC=$<BOOL:${HAVE_AEC}>
+                                            ECCODES_APPS_HAVE_JPEG=$<BOOL:${HAVE_JPEG}>
+                                            ECCODES_APPS_HAVE_PNG=$<BOOL:${HAVE_PNG}>
+                                LIBS        eccodes
+                                NOINSTALL )
+        set( _target regsuite_${_name} )
+    endif()
+    if( TARGET ${_target} )
+        set_target_properties( ${_target} PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${REGSUITE_BIN_DIR} )
+    endif()
+endforeach()
 
 # The tests source "./include" and use helper files (*.py, *.c, ...) from their working
 # directory. Link the sources into the build tree so that nothing is written to the source tree.

@@ -29,13 +29,11 @@ my_data=$data_dir/APPS
 my_ref=$ref_dir/APPS
 
 cd $TMPDIR
-$CXX -std=c++17 -O2 $ECCODES_CFLAGS -DECCODES_APPS_HAVE_AEC=$HAVE_AEC ${ASAN_COMPILE_FLAGS:-} \
-    $test_dir/apps_reference/apps_capture.cc $ECCODES_LIBS -o apps_capture
 
 files=$(cd $my_data && find . -type f ! -name SOURCES.tsv ! -name README.md | sort)
 failed=0
 for f in $(regsuite_part $files); do
-    if ! ./apps_capture $my_data/$f > capture.txt 2> /dev/null; then
+    if ! $regsuite_bin_dir/apps_capture $my_data/$f > capture.txt 2> /dev/null; then
         echo "FAILED: apps_capture $f"
         failed=$((failed + 1))
     elif [ -n "${ECCODES_REGSUITE_APPS_UPDATE:-}" ]; then

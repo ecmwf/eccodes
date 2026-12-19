@@ -86,6 +86,7 @@ generate a template. The script sources `./include`, which provides:
 * `TMPDIR`: a scratch directory for this test (`<build>/regsuite/scratch/<name>`),
   which is removed if the test passes
 * `PYTHON_EXEC`, `CC`, `ECCODES_CFLAGS`, `ECCODES_LIBS`, `FC`, `ECCODES_FFLAGS`, `ECCODES_FLIBS`
+* `regsuite_bin_dir`: the programs that are built with ecCodes (see `regsuite/CMakeLists.txt`)
 * helper functions such as `grib_check_key_equals` and `regsuite_skip`
 
 ### Long tests: split into parts
@@ -125,9 +126,10 @@ files into `$ECCODES_REGSUITE_ROOT/REF/<TEST-ID>`.
 The tests `tests/apps/<app>.sh` (CTest: `eccodes_regsuite_apps_<app>`) replicate how the
 applications of https://github.com/ecmwf use ecCodes, to detect changes that break backwards
 compatibility. `<app>` is the name of the repository, lower-cased, with `-` replaced by `_`.
-Each test may compile and run `tests/apps/<app>.cc` (the usage of the C API, also for the
+Each test may run the programs of `tests/apps/<app>.cc` (the usage of the C API, also for the
 Python applications, whose bindings call the C API) and `tests/apps/<app>.f90` (the Fortran
-API), and runs the tools as the application does. The header of every file names the replicated
+API), and runs the tools as the application does. The programs are built with ecCodes, into
+`<build>/regsuite/bin` (`apps_<app>`, `apps_<app>_f90`). The header of every file names the replicated
 call sites of the application.
 
 ```sh
@@ -146,14 +148,14 @@ The tests `tests/apps_reference/part*.sh` and `edges.sh` (`ctest -L regsuite -R 
 compare the behaviour of ecCodes with references. A difference in a single bit of a decoded value
 or of an encoded message fails them.
 
-* `part*.sh` run `apps_capture.cc` on the GRIB and BUFR files of the applications in
+* `part*.sh` run the program of `apps_capture.cc` on the GRIB and BUFR files of the applications in
   `$ECCODES_REGSUITE_ROOT/DATA/APPS/<repository>/<path>` (their provenance is in
   `DATA/APPS/SOURCES.tsv`) and compare the output with `REF/APPS/<repository>/<path>.txt`. For
   every message (the first 500 of a file) the output has the keys the applications read with
   their native types, hashes of the decoded values (as doubles and as floats) and coordinates,
   hashes of the messages ecCodes encodes from it (a clone, the values packed again, also with 12
   bits per value, the other edition, CCSDS and back), and the behaviour on the truncated message.
-* `edges.sh` runs `apps_edges.cc`, which encodes computed fields (constant, missing values, large
+* `edges.sh` runs the program of `apps_edges.cc`, which encodes computed fields (constant, missing values, large
   and tiny ranges, ...) with every packing type and several bits per value, and compares with
   `REF/APPS_EDGES/apps_edges.txt`. The last column is the largest difference between the decoded
   values and the field.
