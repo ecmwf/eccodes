@@ -17,6 +17,7 @@
 #pragma once
 
 #include <math.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -145,4 +146,16 @@ static inline int apps_set_string(codes_handle* h, const char* key, const char* 
 {
     size_t len = strlen(value);
     return codes_set_string(h, key, value, &len);
+}
+
+// FNV-1a hash (64 bits) of bytes, to compare data bit by bit; h continues a hash
+static const uint64_t APPS_HASH_START = 1469598103934665603ULL;
+static inline uint64_t apps_hash(const void* data, size_t n, uint64_t h = APPS_HASH_START)
+{
+    const unsigned char* p = (const unsigned char*)data;
+    for (size_t i = 0; i < n; ++i) {
+        h ^= p[i];
+        h *= 1099511628211ULL;
+    }
+    return h;
 }

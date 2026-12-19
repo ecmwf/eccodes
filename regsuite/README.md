@@ -135,3 +135,34 @@ only the public API: `tests/apps/apps_test.h` has the checks of the programs, an
 `tests/apps/apps.inc` the setup and the functions `apps_run_cc` and `apps_run_f90`.
 Optional codecs are tested only when they are enabled (`ECCODES_APPS_HAVE_AEC` and
 `HAVE_AEC` etc.); the Fortran programs are only run with the Fortran interface.
+
+### Data of the applications and bit-identity
+
+The tests `tests/apps_reference/part*.sh` and `edges.sh` (`ctest -L regsuite -R apps_reference`)
+compare the behaviour of ecCodes with references. A difference in a single bit of a decoded value
+or of an encoded message fails them.
+
+* `part*.sh` run `apps_capture.cc` on the GRIB and BUFR files of the applications in
+  `$ECCODES_REGSUITE_ROOT/DATA/APPS/<repository>/<path>` (their provenance is in
+  `DATA/APPS/SOURCES.tsv`) and compare the output with `REF/APPS/<repository>/<path>.txt`. For
+  every message (the first 500 of a file) the output has the keys the applications read with
+  their native types, hashes of the decoded values (as doubles and as floats) and coordinates,
+  hashes of the messages ecCodes encodes from it (a clone, the values packed again, also with 12
+  bits per value, the other edition, CCSDS and back), and the behaviour on the truncated message.
+* `edges.sh` runs `apps_edges.cc`, which encodes computed fields (constant, missing values, large
+  and tiny ranges, ...) with every packing type and several bits per value, and compares with
+  `REF/APPS_EDGES/apps_edges.txt`. The last column is the largest difference between the decoded
+  values and the field.
+
+The references were written with a Release build (GCC, x86_64, AEC and JPEG enabled). Debug
+builds and Clang give the same output. A build with FMA instructions (`-march=x86-64-v3`) gives
+the same decoded values and the same encoded grid-point fields, but other last bits of the
+coordinates (Gaussian latitudes, projections), of the distances of the nearest points and of
+spectral fields packed again: `part*.sh` fail for such a build, and are skipped on other
+architectures than x86_64.
+After an intended change of the behaviour, write the references again and review their diff:
+
+```sh
+ECCODES_REGSUITE_APPS_UPDATE=1 ctest -L regsuite -R apps_reference -j 9
+git -C $ECCODES_REGSUITE_ROOT diff --stat
+```
