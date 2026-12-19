@@ -5,7 +5,11 @@ some extra tools, so they are not part of the default `ctest` run.
 
 ## Running
 
+The suite is part of the build when ecCodes is configured with `-DENABLE_INTERNAL_TESTS=ON`
+(default: off; it needs `ENABLE_BUILD_TOOLS`, `ENABLE_PRODUCT_GRIB` and `ENABLE_PRODUCT_BUFR`).
+
 ```sh
+cmake -DENABLE_INTERNAL_TESTS=ON ... && cmake --build /path/to/build
 export ECCODES_REGSUITE_ROOT=/path/to/regression   # must contain DATA and REF
 cd /path/to/build
 ctest -L regsuite -j 32                    # the regression tests (without the performance tests)

@@ -8,15 +8,10 @@
 #
 # ecCodes regression test suite (see README.md)
 #
-# The tests are opt-in: they are only registered with CTest when the label filter
-# selects them, e.g.
+# Added with -DENABLE_INTERNAL_TESTS=ON (it needs BUILD_TOOLS, PRODUCT_GRIB and PRODUCT_BUFR).
+# The tests are only registered with CTest when the label filter selects them, e.g.
 #     ctest -L regsuite
 # and they need the external test data in $ECCODES_REGSUITE_ROOT/{DATA,REF}.
-
-if( NOT HAVE_BUILD_TOOLS OR NOT HAVE_PRODUCT_GRIB OR NOT HAVE_PRODUCT_BUFR )
-    ecbuild_info( "regsuite: needs BUILD_TOOLS, PRODUCT_GRIB and PRODUCT_BUFR. Regression tests not added" )
-    return()
-endif()
 
 # Python interpreter with the ecCodes Python bindings, used by the py_* tests.
 # Can be overridden at test time with the environment variable ECCODES_REGSUITE_PYTHON.

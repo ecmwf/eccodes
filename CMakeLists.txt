@@ -246,6 +246,11 @@ ecbuild_add_option( FEATURE ECCODES_OMP_THREADS DESCRIPTION "Enable thread-safet
                     REQUIRED_PACKAGES "OpenMP COMPONENTS C CXX" )
 ecbuild_add_option( FEATURE EXTRA_TESTS         DESCRIPTION "Enable extended regression testing" DEFAULT OFF ADVANCED )
 
+ecbuild_add_option( FEATURE INTERNAL_TESTS
+                    DESCRIPTION "Build the internal regression test suite (regsuite), which needs external test data"
+                    DEFAULT OFF
+                    CONDITION HAVE_BUILD_TOOLS AND HAVE_PRODUCT_GRIB AND HAVE_PRODUCT_BUFR )
+
 ###############################################################################
 # macro processing
 
@@ -504,7 +509,9 @@ endif()
 add_subdirectory( fortran )
 
 add_subdirectory( tests )
-add_subdirectory( regsuite )
+if( HAVE_INTERNAL_TESTS )
+    add_subdirectory( regsuite )
+endif()
 add_subdirectory( examples )
 add_subdirectory( data )
 add_subdirectory( samples )
