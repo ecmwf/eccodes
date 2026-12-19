@@ -115,3 +115,23 @@ It downloads and unpacks the tarball once into `<build>/regsuite/cache`
 
 New test data goes into `$ECCODES_REGSUITE_ROOT/DATA/<TEST-ID>`, and reference
 files into `$ECCODES_REGSUITE_ROOT/REF/<TEST-ID>`.
+
+## Usage of ecCodes by the ECMWF applications
+
+The tests `tests/apps/<app>.sh` (CTest: `eccodes_regsuite_apps_<app>`) replicate how the
+applications of https://github.com/ecmwf use ecCodes, to detect changes that break backwards
+compatibility. `<app>` is the name of the repository, lower-cased, with `-` replaced by `_`.
+Each test may compile and run `tests/apps/<app>.cc` (the usage of the C API, also for the
+Python applications, whose bindings call the C API) and `tests/apps/<app>.f90` (the Fortran
+API), and runs the tools as the application does. The header of every file names the replicated
+call sites of the application.
+
+```sh
+ctest -L regsuite -R regsuite_apps_ -j 32
+```
+
+The tests use the ecCodes test data tarball (`regsuite_test_data_tarball`), the samples and
+only the public API: `tests/apps/apps_test.h` has the checks of the programs, and
+`tests/apps/apps.inc` the setup and the functions `apps_run_cc` and `apps_run_f90`.
+Optional codecs are tested only when they are enabled (`ECCODES_APPS_HAVE_AEC` and
+`HAVE_AEC` etc.); the Fortran programs are only run with the Fortran interface.
