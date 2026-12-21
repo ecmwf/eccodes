@@ -27297,7 +27297,7 @@
 	 discipline = 0 ;
 	 parameterCategory = 0 ;
 	 parameterNumber = 0 ;
-	 scaledValueOfLowerLimit = 2 ;
+	 scaledValueOfLowerLimit = -2 ;
 	 scaleFactorOfLowerLimit = 0 ;
 	 probabilityType = 0 ;
 	 typeOfRelationToReferenceDataset = 0 ;
