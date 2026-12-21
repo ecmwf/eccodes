@@ -140,6 +140,8 @@ if( HAVE_BUILD_TOOLS )
     list(APPEND tests_basic
         grib_double_array_as_long
         codes_info
+        grib_defs_chems
+        grib_defs_params
         codes_deprecated
         codes_get_string_small_buffer
         unit_tests
