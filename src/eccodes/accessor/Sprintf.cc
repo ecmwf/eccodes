@@ -94,6 +94,9 @@ int Sprintf::unpack_string(char* val, size_t* len)
                     snprintf(tempBuffer, sizeof(tempBuffer), "%s%s", result, sres);
                     strcpy(result, tempBuffer);
                     replen = 1024;
+                    break;
+                default:
+                    break;
             }
         }
         else {

@@ -10,8 +10,8 @@
 
 #include "Regular.h"
 
-eccodes::geo_iterator::Regular _grib_iterator_regular{};
-eccodes::geo_iterator::Iterator* grib_iterator_regular = &_grib_iterator_regular;
+eccodes::geo_iterator::Regular grib_iterator_regular_{};
+eccodes::geo_iterator::Iterator* grib_iterator_regular = &grib_iterator_regular_;
 
 namespace eccodes::geo_iterator
 {

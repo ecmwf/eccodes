@@ -538,6 +538,10 @@ struct codes_condition
     double rightDouble;
 };
 
+// It returns with a user handler or no_abort, but code after a failed assertion is never meant to run
+#ifdef __clang_analyzer__
+__attribute__((analyzer_noreturn))
+#endif
 void codes_assertion_failed(const char* message, const char* file, int line);
 
 #define MAX_SET_VALUES     10

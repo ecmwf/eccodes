@@ -13,8 +13,8 @@
 #include <cctype>
 
 
-eccodes::dumper::Json _grib_dumper_json;
-eccodes::Dumper* grib_dumper_json = &_grib_dumper_json;
+eccodes::dumper::Json grib_dumper_json_;
+eccodes::Dumper* grib_dumper_json = &grib_dumper_json_;
 
 namespace eccodes::dumper
 {
@@ -534,6 +534,8 @@ void Json::dump_attributes(grib_accessor* a)
                 break;
             case GRIB_TYPE_STRING:
                 dump_string_array(a->attributes_[i], 0);
+                break;
+            default:
                 break;
         }
         a->attributes_[i]->flags_ = flags;

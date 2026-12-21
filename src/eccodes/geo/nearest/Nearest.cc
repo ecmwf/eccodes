@@ -187,13 +187,9 @@ int Nearest::grib_nearest_find_generic(
         the_index = 0;
         i = 0;
         while (grib_iterator_next(iter, &lat, &lon, &the_value)) {
-            if (!std::isfinite(lat) || !std::isfinite(lon)) {
-                /* Ignore grid points outside the domain of the projection (see above) */
-            }
-            else if (lat > lat2 + LAT_DELTA || lat < lat1 - LAT_DELTA) {
-                /* Ignore latitudes too far from our point */
-            }
-            else {
+            /* Skip grid points outside the domain of the projection (see above),
+               and latitudes too far from our point */
+            if (std::isfinite(lat) && std::isfinite(lon) && lat <= lat2 + LAT_DELTA && lat >= lat1 - LAT_DELTA) {
                 double dist = geographic_distance_spherical(radiusInKm, inlon, inlat, lon, lat);
                 if (dist < min_dist)
                     min_dist = dist;

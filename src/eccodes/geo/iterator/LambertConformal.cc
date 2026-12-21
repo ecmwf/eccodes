@@ -11,8 +11,8 @@
 #include "LambertConformal.h"
 #include <cmath>
 
-eccodes::geo_iterator::LambertConformal _grib_iterator_lambert_conformal{};
-eccodes::geo_iterator::Iterator* grib_iterator_lambert_conformal = &_grib_iterator_lambert_conformal;
+eccodes::geo_iterator::LambertConformal grib_iterator_lambert_conformal_{};
+eccodes::geo_iterator::Iterator* grib_iterator_lambert_conformal = &grib_iterator_lambert_conformal_;
 
 namespace eccodes::geo_iterator
 {

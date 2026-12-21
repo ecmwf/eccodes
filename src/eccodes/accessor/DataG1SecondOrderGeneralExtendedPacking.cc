@@ -216,7 +216,7 @@ int DataG1SecondOrderGeneralExtendedPacking::unpack(double* dvalues, float* fval
     long y = 0, z = 0, w = 0;
     size_t k, ngroups;
     const long maxWidth = sizeof(long) * 8;
-    ECCODES_ASSERT(!(dvalues && fvalues));
+    ECCODES_ASSERT((dvalues == NULL) != (fvalues == NULL));
 
     if (dvalues) {
         if (!double_dirty_) {
@@ -413,6 +413,8 @@ int DataG1SecondOrderGeneralExtendedPacking::unpack(double* dvalues, float* fval
                 w += y;
                 X[i] = w;
             }
+            break;
+        default:
             break;
     }
 
@@ -802,6 +804,8 @@ int DataG1SecondOrderGeneralExtendedPacking::pack_double(const double* val, size
             for (i = numberOfValues - 1; i > 2; i--) {
                 X[i] -= 3 * (X[i - 1] - X[i - 2]) + X[i - 3];
             }
+            break;
+        default:
             break;
     }
     if (orderOfSPD) {

@@ -10,8 +10,8 @@
 
 #include "LambertAzimuthalEqualArea.h"
 
-eccodes::geo_iterator::LambertAzimuthalEqualArea _grib_iterator_lambert_azimuthal_equal_area{};
-eccodes::geo_iterator::Iterator* grib_iterator_lambert_azimuthal_equal_area = &_grib_iterator_lambert_azimuthal_equal_area;
+eccodes::geo_iterator::LambertAzimuthalEqualArea grib_iterator_lambert_azimuthal_equal_area_{};
+eccodes::geo_iterator::Iterator* grib_iterator_lambert_azimuthal_equal_area = &grib_iterator_lambert_azimuthal_equal_area_;
 
 namespace eccodes::geo_iterator
 {
@@ -104,7 +104,7 @@ int LambertAzimuthalEqualArea::init_oblate(grib_handle* h,
     long i, j;
     double x0, y0, x, y;
     double coslam, sinlam, sinphi, sinphi_, q, sinb = 0.0, cosb = 0.0, b = 0.0, cosb2;
-    double Q__qp = 0, Q__rq = 0, Q__cosb1, Q__sinb1, Q__dd, Q__xmf, Q__ymf, t;
+    double Q_qp = 0, Q_rq = 0, Q_cosb1, Q_sinb1, Q_dd, Q_xmf, Q_ymf, t;
     /* double Q__mmf = 0; */
     double e, es, temp, one_es;
     double APA[3] = { 0 };
@@ -134,34 +134,34 @@ int LambertAzimuthalEqualArea::init_oblate(grib_handle* h,
        else
         Q->mode = OBLIQ;
     */
-    Q__qp = pj_qsfn(1.0, e, one_es);
+    Q_qp = pj_qsfn(1.0, e, one_es);
     /* Q__mmf = 0.5 / one_es;  ----  TODO(maee): do I need this? */
     pj_authset(es, APA); /* sets up APA array */
-    Q__rq = sqrt(0.5 * Q__qp);
+    Q_rq = sqrt(0.5 * Q_qp);
     sinphi_ = sin(standardParallelInRadians); /*  (P->phi0); */
-    Q__sinb1 = pj_qsfn(sinphi_, e, one_es) / Q__qp;
-    Q__cosb1 = sqrt(1.0 - Q__sinb1 * Q__sinb1);
-    if (Q__cosb1 == 0) {
-        Q__dd = 1.0;
+    Q_sinb1 = pj_qsfn(sinphi_, e, one_es) / Q_qp;
+    Q_cosb1 = sqrt(1.0 - Q_sinb1 * Q_sinb1);
+    if (Q_cosb1 == 0) {
+        Q_dd = 1.0;
     }
     else {
-        Q__dd = cos(standardParallelInRadians) / (sqrt(1. - es * sinphi_ * sinphi_) * Q__rq * Q__cosb1);
+        Q_dd = cos(standardParallelInRadians) / (sqrt(1. - es * sinphi_ * sinphi_) * Q_rq * Q_cosb1);
     }
-    Q__ymf = (Q__xmf = Q__rq) / Q__dd;
-    Q__xmf *= Q__dd;
+    Q_ymf = (Q_xmf = Q_rq) / Q_dd;
+    Q_xmf *= Q_dd;
 
-    sinb = q / Q__qp;
+    sinb = q / Q_qp;
     cosb2 = 1.0 - sinb * sinb;
     cosb = cosb2 > 0 ? sqrt(cosb2) : 0;
-    b = 1. + Q__sinb1 * sinb + Q__cosb1 * cosb * coslam;
+    b = 1. + Q_sinb1 * sinb + Q_cosb1 * cosb * coslam;
     if (fabs(b) < EPS10) {
         return GRIB_GEOCALCULUS_PROBLEM;
     }
     b = sqrt(2.0 / b);
 
     /* OBLIQUE */
-    y0 = Q__ymf * b * (Q__cosb1 * sinb - Q__sinb1 * cosb * coslam);
-    x0 = Q__xmf * b * cosb * sinlam;
+    y0 = Q_ymf * b * (Q_cosb1 * sinb - Q_sinb1 * cosb * coslam);
+    x0 = Q_xmf * b * cosb * sinlam;
 
     /* Allocate latitude and longitude arrays */
     lats_ = (double*)grib_context_malloc(h->context, nv * sizeof(double));
@@ -185,17 +185,17 @@ int LambertAzimuthalEqualArea::init_oblate(grib_handle* h,
         for (j = 0; j < ny; j++) {
             x = xFirst;
             for (i = 0; i < nx; i++) {
-                double cCe, sCe, rho, ab = 0.0, lp__lam, lp__phi, xy_x = x, xy_y = y;
-                xy_x /= Q__dd;
-                xy_y *= Q__dd;
+                double cCe, sCe, rho, ab = 0.0, lp_lam, lp_phi, xy_x = x, xy_y = y;
+                xy_x /= Q_dd;
+                xy_y *= Q_dd;
                 rho = hypot(xy_x, xy_y);
                 if (rho < EPS10) {
                     /* The point is the centre of the projection */
-                    lp__lam = 0.0;
-                    lp__phi = standardParallelInRadians;
+                    lp_lam = 0.0;
+                    lp_phi = standardParallelInRadians;
                 }
                 else {
-                    const double asin_arg = (0.5 * rho / Q__rq);
+                    const double asin_arg = (0.5 * rho / Q_rq);
                     if (!(asin_arg >= -1.0 && asin_arg <= 1.0)) { /* also rejects NaN */
                         grib_context_log(h->context, GRIB_LOG_ERROR, "Invalid value: arcsin argument=%g", asin_arg);
                         return GRIB_GEOCALCULUS_PROBLEM;
@@ -205,18 +205,18 @@ int LambertAzimuthalEqualArea::init_oblate(grib_handle* h,
                     sCe = sin(sCe);
                     xy_x *= sCe;
                     /* if oblique */
-                    ab = cCe * Q__sinb1 + xy_y * sCe * Q__cosb1 / rho;
-                    xy_y = rho * Q__cosb1 * cCe - xy_y * Q__sinb1 * sCe;
+                    ab = cCe * Q_sinb1 + xy_y * sCe * Q_cosb1 / rho;
+                    xy_y = rho * Q_cosb1 * cCe - xy_y * Q_sinb1 * sCe;
                     /*  else
                         ab = xy.y * sCe / rho;
                         xy.y = rho * cCe;
                     */
-                    lp__lam = atan2(xy_x, xy_y);         /* longitude */
-                    lp__phi = pj_authlat(asin(ab), APA); /* latitude */
+                    lp_lam = atan2(xy_x, xy_y);         /* longitude */
+                    lp_phi = pj_authlat(asin(ab), APA); /* latitude */
                 }
 
-                *lats = lp__phi * RAD2DEG;
-                *lons = (lp__lam + centralLongitudeInRadians) * RAD2DEG;
+                *lats = lp_phi * RAD2DEG;
+                *lons = (lp_lam + centralLongitudeInRadians) * RAD2DEG;
 
                 lons++;
                 lats++;

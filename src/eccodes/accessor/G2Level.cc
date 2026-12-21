@@ -106,6 +106,8 @@ int G2Level::unpack_double(double* val, size_t* len)
                 }
             }
             break;
+        default:
+            break;
     }
 
     *val = v;

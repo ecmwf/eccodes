@@ -17,8 +17,8 @@
 #include <limits>
 #include <vector>
 
-eccodes::geo_iterator::Healpix _grib_iterator_healpix;
-eccodes::geo_iterator::Iterator* grib_iterator_healpix = &_grib_iterator_healpix;
+eccodes::geo_iterator::Healpix grib_iterator_healpix_;
+eccodes::geo_iterator::Iterator* grib_iterator_healpix = &grib_iterator_healpix_;
 
 namespace eccodes::geo_iterator
 {
@@ -28,28 +28,28 @@ constexpr double RAD2DEG = 57.29577951308232087684;  // 180 over pi
 
 struct CodecFijNest
 {
-    static constexpr uint64_t __masks[] = { 0x00000000ffffffff, 0x0000ffff0000ffff, 0x00ff00ff00ff00ff,
-                                            0x0f0f0f0f0f0f0f0f, 0x3333333333333333, 0x5555555555555555 };
+    static constexpr uint64_t masks[] = { 0x00000000ffffffff, 0x0000ffff0000ffff, 0x00ff00ff00ff00ff,
+                                          0x0f0f0f0f0f0f0f0f, 0x3333333333333333, 0x5555555555555555 };
 
     inline static int nest_encode_bits(int n)
     {
-        auto b = static_cast<uint64_t>(n) & __masks[0];
-        b = (b ^ (b << 16)) & __masks[1];
-        b = (b ^ (b << 8)) & __masks[2];
-        b = (b ^ (b << 4)) & __masks[3];
-        b = (b ^ (b << 2)) & __masks[4];
-        b = (b ^ (b << 1)) & __masks[5];
+        auto b = static_cast<uint64_t>(n) & masks[0];
+        b = (b ^ (b << 16)) & masks[1];
+        b = (b ^ (b << 8)) & masks[2];
+        b = (b ^ (b << 4)) & masks[3];
+        b = (b ^ (b << 2)) & masks[4];
+        b = (b ^ (b << 1)) & masks[5];
         return static_cast<int>(b);
     }
 
     // inline static int nest_decode_bits(int n)
     // {
-    //     auto b = static_cast<uint64_t>(n) & __masks[5];
-    //     b      = (b ^ (b >> 1)) & __masks[4];
-    //     b      = (b ^ (b >> 2)) & __masks[3];
-    //     b      = (b ^ (b >> 4)) & __masks[2];
-    //     b      = (b ^ (b >> 8)) & __masks[1];
-    //     b      = (b ^ (b >> 16)) & __masks[0];
+    //     auto b = static_cast<uint64_t>(n) & masks[5];
+    //     b      = (b ^ (b >> 1)) & masks[4];
+    //     b      = (b ^ (b >> 2)) & masks[3];
+    //     b      = (b ^ (b >> 4)) & masks[2];
+    //     b      = (b ^ (b >> 8)) & masks[1];
+    //     b      = (b ^ (b >> 16)) & masks[0];
     //     return static_cast<int>(b);
     // }
 
@@ -89,8 +89,8 @@ inline bool is_power_of_2(int n)
 
 inline int pll(int f)
 {
-    constexpr int __pll[] = { 1, 3, 5, 7, 0, 2, 4, 6, 1, 3, 5, 7 };
-    return __pll[f];
+    constexpr int table[] = { 1, 3, 5, 7, 0, 2, 4, 6, 1, 3, 5, 7 };
+    return table[f];
 }
 
 size_t HEALPix_nj(size_t N, size_t i)

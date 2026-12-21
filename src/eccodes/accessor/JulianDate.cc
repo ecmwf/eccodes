@@ -331,6 +331,8 @@ int JulianDate::pack_expression(grib_expression* e)
                     printf("ECCODES DEBUG grib_accessor_gen::pack_expression %s %s\n", name_ , cval);*/
             return pack_string(cval, &len);
         }
+        default:
+            break;
     }
 
     return GRIB_NOT_IMPLEMENTED;

@@ -12,8 +12,8 @@
 #include "grib_dumper_factory.h"
 #include <cctype>
 
-eccodes::dumper::Debug _grib_dumper_debug;
-eccodes::Dumper* grib_dumper_debug = &_grib_dumper_debug;
+eccodes::dumper::Debug grib_dumper_debug_;
+eccodes::Dumper* grib_dumper_debug = &grib_dumper_debug_;
 
 namespace eccodes::dumper
 {

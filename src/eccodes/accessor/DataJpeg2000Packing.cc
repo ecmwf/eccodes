@@ -399,6 +399,8 @@ int DataJpeg2000Packing::pack_double(const double* cval, size_t* len)
             if ((err = grib_jasper_encode(context_, &helper)) != GRIB_SUCCESS)
                 goto cleanup;
             break;
+        default:
+            break;
     }
 
     if (helper.jpeg_length > simple_packing_size)

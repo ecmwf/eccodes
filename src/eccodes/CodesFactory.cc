@@ -24,6 +24,7 @@ void throwNoCreator(const char* type, const std::vector<const char*>& knownTypes
 
     // Suggest the 5 most similar known types, using the Levenshtein distance
     std::vector<std::pair<size_t, const char*>> candidates;
+    candidates.reserve(knownTypes.size());
     for (const char* known : knownTypes) {
         candidates.push_back({ levenshteinDistance(type, known), known });
     }

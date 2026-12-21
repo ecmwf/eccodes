@@ -55,7 +55,7 @@ private:
     grib_accessor* tablesAccessor_ = nullptr;
 
     int expand();
-    void __expand(bufr_descriptors_array* unexpanded, bufr_descriptors_array* expanded, change_coding_params* ccp, int* err);
+    void expand_descriptors(bufr_descriptors_array* unexpanded, bufr_descriptors_array* expanded, change_coding_params* ccp, int* err);
     bufr_descriptors_array* do_expand(bufr_descriptors_array* unexpanded, change_coding_params* ccp, int* err);
 
 public:

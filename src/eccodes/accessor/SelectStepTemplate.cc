@@ -114,8 +114,6 @@ int SelectStepTemplate::pack_long(const long* /*val*/, size_t* /*len*/)
             case 6:
             case 7:
             case 15:
-                productDefinitionTemplateNumberNew = productDefinitionTemplateNumber;
-                break;
             default:
                 productDefinitionTemplateNumberNew = productDefinitionTemplateNumber;
                 break;
@@ -192,8 +190,6 @@ int SelectStepTemplate::pack_long(const long* /*val*/, size_t* /*len*/)
             case 12:
             case 13:
             case 14:
-                productDefinitionTemplateNumberNew = productDefinitionTemplateNumber;
-                break;
             default:
                 productDefinitionTemplateNumberNew = productDefinitionTemplateNumber;
                 break;

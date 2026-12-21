@@ -24,6 +24,8 @@ int bufr_descriptor_is_marker(bufr_descriptor* d)
         case 225255:
         case 232255:
             return 1;
+        default:
+            break;
     }
     if (d->F == 2 && d->X == 5)
         isMarker = 1;
@@ -276,6 +278,8 @@ bufr_descriptor* BufrElementsTable::get_descriptor(int code, int* err)
             break;
         case 3:
             v->type = BUFR_DESCRIPTOR_TYPE_SEQUENCE;
+            break;
+        default:
             break;
     }
 

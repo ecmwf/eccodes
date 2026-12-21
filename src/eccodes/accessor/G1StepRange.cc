@@ -247,13 +247,11 @@ int G1StepRange::unpack_string(char* val, size_t* len)
         start += 24;
     }
 
-    if (strcmp(stepType, "instant") == 0) {
-        snprintf(buf, sizeof(buf), "%ld", start);
-    }
-    else if ((strcmp(stepType, "avgfc") == 0) ||
-             (strcmp(stepType, "avgua") == 0) ||
-             (strcmp(stepType, "avgia") == 0) ||
-             (strcmp(stepType, "varins") == 0)) {
+    if ((strcmp(stepType, "instant") == 0) ||
+        (strcmp(stepType, "avgfc") == 0) ||
+        (strcmp(stepType, "avgua") == 0) ||
+        (strcmp(stepType, "avgia") == 0) ||
+        (strcmp(stepType, "varins") == 0)) {
         snprintf(buf, sizeof(buf), "%ld", start);
     }
     else if (
@@ -579,7 +577,7 @@ int G1StepRange::pack_long(const long* val, size_t* /*len*/)
                 snprintf(buff, sizeof(buff), "%ld-%s", *val, ++p);
             }
             else {
-                if (strcmp(stepType, "instant") && strcmp(stepType, "avgd")) {
+                if (strcmp(stepType, "instant") != 0 && strcmp(stepType, "avgd") != 0) {
                     snprintf(buff, sizeof(buff), "%ld-%s", *val, sval);
                 }
                 else {
@@ -599,7 +597,7 @@ int G1StepRange::pack_long(const long* val, size_t* /*len*/)
                 snprintf(buff, sizeof(buff), "%s-%ld", sval, *val);
             }
             else {
-                if (strcmp(stepType, "instant") && strcmp(stepType, "avgd")) {
+                if (strcmp(stepType, "instant") != 0 && strcmp(stepType, "avgd") != 0) {
                     snprintf(buff, sizeof(buff), "%s-%ld", sval, *val);
                 }
                 else {

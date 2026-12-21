@@ -23,7 +23,6 @@
     #include "geo/GribToSpec.h"
 #endif
 
-eccodes::accessor::ProjString _grib_accessor_proj_string;
 namespace eccodes::accessor
 {
 

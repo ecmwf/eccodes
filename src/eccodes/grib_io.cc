@@ -960,6 +960,8 @@ static int ecc_read_any(reader* r, int no_alloc, int grib_ok, int bufr_ok, int h
                     return err == GRIB_END_OF_FILE ? GRIB_PREMATURE_END_OF_FILE : err; /* Premature EOF */
                 }
                 break;
+            default:
+                break;
         }
     }
 
@@ -1808,7 +1810,8 @@ static int grib_count_in_file_(grib_context* c, FILE* f, int* n)
         }
     }
 
-    rewind(f);
+    if (fseek(f, 0, SEEK_SET) != 0)
+        return GRIB_IO_PROBLEM;
 
     return err == GRIB_END_OF_FILE ? 0 : err;
 }
@@ -1884,7 +1887,8 @@ static int count_product_in_file(grib_context* c, FILE* f, ProductKind product, 
         while ((err = decoder(f, &size, &offset)) == GRIB_SUCCESS) {
             (*count)++;
         }
-        rewind(f);
+        if (fseek(f, 0, SEEK_SET) != 0)
+            return GRIB_IO_PROBLEM;
     }
 
     return err == GRIB_END_OF_FILE ? 0 : err;

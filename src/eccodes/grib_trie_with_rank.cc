@@ -333,7 +333,7 @@ static void grib_trie_with_rank_delete_container_list(grib_context* c,grib_trie_
 }
 */
 
-static void _grib_trie_with_rank_delete_container(grib_trie_with_rank* t)
+static void grib_trie_with_rank_delete_container_(grib_trie_with_rank* t)
 {
     int i;
     DEBUG_ASSERT(t);
@@ -352,7 +352,7 @@ static void _grib_trie_with_rank_delete_container(grib_trie_with_rank* t)
 void grib_trie_with_rank_delete_container(grib_trie_with_rank* t)
 {
     eccodes::sync::LockGuard<eccodes::sync::Mutex> lock(mutex);
-    _grib_trie_with_rank_delete_container(t);
+    grib_trie_with_rank_delete_container_(t);
 }
 
 #ifdef TRIE_WITH_RANK_OLD
