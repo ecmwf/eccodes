@@ -12,6 +12,7 @@
 #include "ExceptionHandler.h"
 #include "sync/Mutex.h"
 #include <errno.h>
+#include <atomic>
 #include <stdarg.h>
 #include <stdlib.h>
 
@@ -356,8 +357,16 @@ static grib_context default_grib_context = {
 /* Hopefully big enough. Note: Definitions and samples path environment variables can contain SEVERAL colon-separated directories */
 #define ECC_PATH_MAXLEN 8192
 
+// Set once the default context is initialised : grib_context_get_default is called
+// many times per message (about 150 per SYNOP message), and taking the mutex at every
+// call serialised the threads. Double-checked initialisation.
+static std::atomic<bool> default_grib_context_ready{false};
+
 static grib_context* grib_context_get_default_()
 {
+    if (default_grib_context_ready.load(std::memory_order_acquire))
+        return &default_grib_context;
+
     eccodes::sync::LockGuard<eccodes::sync::Mutex> lock(mutex);
 
     if (!default_grib_context.inited) {
@@ -542,6 +551,8 @@ static grib_context* grib_context_get_default_()
         default_grib_context.eckit_geo = eckit_geo ? atoi(eckit_geo) : 0;
         default_grib_context.file_pool_max_opened_files = file_pool_max_opened_files ? atoi(file_pool_max_opened_files) : DEFAULT_FILE_POOL_MAX_OPENED_FILES;
     }
+
+    default_grib_context_ready.store(true, std::memory_order_release);
 
     return &default_grib_context;
 }
@@ -834,6 +845,8 @@ static void grib_context_delete_(grib_context* c)
     grib_trie_delete_container(c->expanded_descriptors);
     c->expanded_descriptors = 0;
 
+    if (c == &default_grib_context)
+        default_grib_context_ready.store(false, std::memory_order_release);
     c->inited = 0;
 }
 
