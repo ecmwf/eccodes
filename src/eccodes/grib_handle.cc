@@ -836,7 +836,8 @@ static grib_handle* grib_handle_new_multi(grib_context* c, unsigned char** data,
 
             if (secnum == 6) {
                 /* Special case for inherited bitmaps */
-                if (grib_decode_unsigned_byte_long(secbegin, 5, 1) == 254) {
+                const long bitmap_indicator = grib_decode_unsigned_byte_long(secbegin, 5, 1);
+                if (bitmap_indicator == 254) {
                     if (!gm->bitmap_section) {
                         grib_context_log(c, GRIB_LOG_ERROR,
                                          "%s: Cannot create handle, missing bitmap", __func__);
@@ -846,7 +847,8 @@ static grib_handle* grib_handle_new_multi(grib_context* c, unsigned char** data,
                     gm->sections[secnum] = gm->bitmap_section;
                     gm->sections_length[secnum] = gm->bitmap_section_length;
                 }
-                else {
+                else if (bitmap_indicator != 255 || !gm->bitmap_section) {
+                    // An intervening field without a bitmap does not replace the cached bitmap.
                     if (gm->bitmap_section) {
                         grib_context_free(c, gm->bitmap_section);
                         gm->bitmap_section = NULL;
@@ -1022,7 +1024,8 @@ static grib_handle* grib_handle_new_from_file_multi(grib_context* c, FILE* f, in
 
             if (secnum == 6) {
                 /* Special case for inherited bitmaps */
-                if (grib_decode_unsigned_byte_long(secbegin, 5, 1) == 254) {
+                const long bitmap_indicator = grib_decode_unsigned_byte_long(secbegin, 5, 1);
+                if (bitmap_indicator == 254) {
                     if (!gm->bitmap_section) {
                         grib_context_log(c, GRIB_LOG_ERROR, "%s: Cannot create handle, missing bitmap", __func__);
                         grib_multi_support_drop_message(c, gm);
@@ -1031,7 +1034,8 @@ static grib_handle* grib_handle_new_from_file_multi(grib_context* c, FILE* f, in
                     gm->sections[secnum] = gm->bitmap_section;
                     gm->sections_length[secnum] = gm->bitmap_section_length;
                 }
-                else {
+                else if (bitmap_indicator != 255 || !gm->bitmap_section) {
+                    // An intervening field without a bitmap does not replace the cached bitmap.
                     if (gm->bitmap_section) {
                         grib_context_free(c, gm->bitmap_section);
                         gm->bitmap_section = NULL;
