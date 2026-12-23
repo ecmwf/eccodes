@@ -907,6 +907,12 @@ if( eccodes_HAVE_ECKIT_GEO AND eccodes_HAVE_GEOGRAPHY )
     endforeach()
 endif()
 
+# Param statistics mappings (src/eccodes/mappings/statistics), generated from the definitions
+ecbuild_add_test( TARGET  eccodes_t_statistics_mappings
+                  SOURCES statistics_mappings.cc
+                  LIBS    eccodes
+                  LABELS  "sanity" )
+
 # The tests read the definitions and samples of the build tree, as include.ctest.sh
 # does for the .sh ones: the compiled-in path is the install prefix, empty before install.
 get_property( _eccodes_tests DIRECTORY PROPERTY TESTS )

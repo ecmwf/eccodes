@@ -402,6 +402,9 @@ list( APPEND eccodes_extra_src_files
     grib_bits_ibmpow.cc
     grib_bits_ibmpow_opt.cc )
 
+# Param statistics mappings, generated from the definitions
+include( mappings/statistics/statistics_mappings.cmake )
+
 if(UNIX)
     ecbuild_get_date(eccodes_BUILD_DATE)
 endif()
