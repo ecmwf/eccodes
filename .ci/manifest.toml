@@ -35,6 +35,14 @@ ref = "develop"
 compiler-inputs = ["cxx-compiler"]
 when = { options = ["eckit-geo"] }
 
+[[deps]]
+repo = "ecmwf/eckit"
+package = "eckit"
+ref = "develop"
+compiler-inputs = ["cxx-compiler"]
+options = "mpi"
+when = { options = ["eckit-geo-mpi"] }
+
 # eccodes with its Fortran interface, named by the Fortran compiler too, since
 # Fortran modules only work with the compiler that wrote them. Plain eccodes is
 # built without Fortran.
@@ -97,6 +105,13 @@ cxx-compiler = "g++-13"
 c-compiler = "gcc-13"
 options = "eckit-geo"
 container = "eccr.ecmwf.int/public-ci-images/ubuntu24.04-gcc13-gfortran13:latest"
+platform = "ubuntu-24.04"
+
+[[matrix.build.include]]
+cxx-compiler = "g++-13"
+c-compiler = "gcc-13"
+options = "eckit-geo-mpi"
+container = "eccr.ecmwf.int/public-ci-images/ubuntu24.04-gcc13-gfortran13-openmpi:latest"
 platform = "ubuntu-24.04"
 
 [[matrix.build.include]]
@@ -259,6 +274,18 @@ modules = ["load prgenv/gnu", "unload gcc", "load gcc/15.2.0", "load cmake", "lo
 c-compiler-binary = "gcc"
 cxx-compiler-binary = "g++"
 
+[[matrix.build-hpc.include]]
+options = "eckit-geo-mpi"
+modules = ["load prgenv/gnu", "unload gcc", "load gcc/old", "load cmake", "load ninja", "load openmpi", "load aec/1.1.6"]
+
+[[matrix.build-hpc.include]]
+options = "eckit-geo-mpi"
+cxx-compiler = "g++-15"
+platform = "hpc-atos-gnu"
+modules = ["load prgenv/gnu", "unload gcc", "load gcc/15.2.0", "load cmake", "load ninja", "load hpcx-openmpi/2.21.3", "load aec/1.1.6"]
+c-compiler-binary = "gcc"
+cxx-compiler-binary = "g++"
+
 # [[matrix.build-hpc.include]]
 # options = "eckit-geo"
 # cxx-compiler = "nvc++-26.1"
@@ -280,10 +307,28 @@ c-flags = "-fno-fast-math"
 cxx-flags = "-fno-fast-math"
 
 [[matrix.build-hpc.include]]
+options = "eckit-geo-mpi"
+cxx-compiler = "icpx-2025.3.1"
+platform = "hpc-atos-intel"
+modules = ["load prgenv/intel-llvm", "unload intel", "load intel/2025.3.1", "load cmake", "load ninja", "load hpcx-openmpi/2.21.3", "load aec/1.1.6"]
+c-compiler-binary = "icx"
+cxx-compiler-binary = "icpx"
+c-flags = "-fno-fast-math"
+cxx-flags = "-fno-fast-math"
+
+[[matrix.build-hpc.include]]
 options = "eckit-geo"
 cxx-compiler = "icpc-2023.2.0"
 platform = "hpc-atos-intel"
 modules = ["load prgenv/intel", "unload intel", "load intel/2023.2.0", "load cmake", "load ninja", "load aec/1.1.6"]
+c-compiler-binary = "icc"
+cxx-compiler-binary = "icpc"
+
+[[matrix.build-hpc.include]]
+options = "eckit-geo-mpi"
+cxx-compiler = "icpc-2023.2.0"
+platform = "hpc-atos-intel"
+modules = ["load prgenv/intel", "unload intel", "load intel/2023.2.0", "load cmake", "load ninja", "load hpcx-openmpi/2.21.3", "load aec/1.1.6"]
 c-compiler-binary = "icc"
 cxx-compiler-binary = "icpc"
 

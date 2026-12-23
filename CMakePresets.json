@@ -25,6 +25,10 @@
       }
     },
     {
+      "name": "eckit-geo-mpi",
+      "inherits": "eckit-geo"
+    },
+    {
       "name": "static",
       "inherits": "ci",
       "cacheVariables": {
