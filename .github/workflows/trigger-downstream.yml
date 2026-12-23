@@ -660,6 +660,34 @@ jobs:
           wait-for-run-conclusion: 'true'
     if: ${{ needs['label-gate'].outputs.run == 'true' && (needs['label-gate'].outputs.depth == 'all' || needs['label-gate'].outputs.depth >= 4) && !contains(needs['label-gate'].outputs.quarantined, ',hermes-server,') }}
 
+  mars_client:
+    name: mars-client
+    needs: [ci-approval, context, label-gate, validate, resolve, fdb]
+    runs-on: ubuntu-latest
+    steps:
+      - id: mint
+        uses: ecmwf/ci-infrastructure/actions/mint-token@main
+        with:
+          client-id: ${{ vars.CI_DISPATCHER_APP_CLIENT_ID }}
+          private-key: ${{ secrets.CI_DISPATCHER_APP_PRIVATE_KEY }}
+          repositories: mars-client
+          permissions: actions:write
+      - name: Dispatch mars-client (private consumer)
+        uses: ecmwf/ci-infrastructure/actions/dispatch-and-wait@main
+        with:
+          consumer-repo: ecmwf/mars-client
+          ref: develop
+          from-repo: ${{ github.repository }}
+          from-sha: ${{ needs.context.outputs.head-sha }}
+          from-jobs: '["eccodes/build"]'
+          branch: ${{ needs.context.outputs.head-branch }}
+          fallback-ref: develop
+          pin: ${{ needs.resolve.outputs.pins }}
+          token: ${{ steps.mint.outputs.token }}
+          artifact-names: ''
+          wait-for-run-conclusion: 'true'
+    if: ${{ needs['label-gate'].outputs.run == 'true' && (needs['label-gate'].outputs.depth == 'all' || needs['label-gate'].outputs.depth >= 3) && !contains(needs['label-gate'].outputs.quarantined, ',mars-client,') }}
+
   mars_client_cpp:
     name: mars-client-cpp
     needs: [ci-approval, context, label-gate, validate, resolve, fdb, mir]
@@ -922,6 +950,7 @@ jobs:
       - fdb
       - gribjump
       - hermes_server
+      - mars_client
       - mars_client_cpp
       - mars_hpss
       - mars_server
@@ -942,7 +971,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           state=success
-          for r in ${{ needs.validate.result }} ${{ needs.cfgrib.result }} ${{ needs.eccodes_python.result }} ${{ needs.fdb.result }} ${{ needs.gribjump.result }} ${{ needs.hermes_server.result }} ${{ needs.mars_client_cpp.result }} ${{ needs.mars_hpss.result }} ${{ needs.mars_server.result }} ${{ needs.metkit.result }} ${{ needs.mir.result }} ${{ needs.multio.result }} ${{ needs.pdbufr.result }} ${{ needs.pgen.result }} ${{ needs.polytope.result }} ${{ needs.zfdb.result }}; do
+          for r in ${{ needs.validate.result }} ${{ needs.cfgrib.result }} ${{ needs.eccodes_python.result }} ${{ needs.fdb.result }} ${{ needs.gribjump.result }} ${{ needs.hermes_server.result }} ${{ needs.mars_client.result }} ${{ needs.mars_client_cpp.result }} ${{ needs.mars_hpss.result }} ${{ needs.mars_server.result }} ${{ needs.metkit.result }} ${{ needs.mir.result }} ${{ needs.multio.result }} ${{ needs.pdbufr.result }} ${{ needs.pgen.result }} ${{ needs.polytope.result }} ${{ needs.zfdb.result }}; do
             if [ "$r" = failure ] || [ "$r" = cancelled ]; then
               state=failure
             fi
