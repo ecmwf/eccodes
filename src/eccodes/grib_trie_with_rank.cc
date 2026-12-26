@@ -289,7 +289,9 @@ static const size_t NUM_MAPPINGS = sizeof(mapping) / sizeof(mapping[0]);
 
 #define SIZE 39
 
-static eccodes::sync::Mutex mutex;
+// No lock : a grib_trie_with_rank is the key index of one BUFR handle (BufrDataArray::dataAccessorsTrie_),
+// and a handle is used by one thread at a time. A single mutex for every trie of the program
+// serialised the creation of the keys of all handles, in all threads.
 
 /*
 struct grib_trie_with_rank_list {
@@ -351,7 +353,6 @@ static void _grib_trie_with_rank_delete_container(grib_trie_with_rank* t)
 }
 void grib_trie_with_rank_delete_container(grib_trie_with_rank* t)
 {
-    eccodes::sync::LockGuard<eccodes::sync::Mutex> lock(mutex);
     _grib_trie_with_rank_delete_container(t);
 }
 
@@ -370,7 +371,6 @@ static void grib_trie_with_rank_delete_list(grib_context* c, grib_trie_with_rank
 
 void grib_trie_with_rank_delete(grib_trie_with_rank* t)
 {
-    eccodes::sync::LockGuard<eccodes::sync::Mutex> lock(mutex);
     if (t) {
         int i;
         for (i = t->first; i <= t->last; i++)
@@ -428,7 +428,6 @@ int grib_trie_with_rank_insert(grib_trie_with_rank* t, const char* key, void* da
     DEBUG_ASSERT(t);
     if (!t) return -1;
 
-    eccodes::sync::LockGuard<eccodes::sync::Mutex> lock(mutex);
     // Follow the key as far as the trie has it; t stays the deepest node found (never NULL)
     while (*k) {
         DebugCheckBounds((int)*k, key);
@@ -480,7 +479,6 @@ void* grib_trie_with_rank_get(grib_trie_with_rank* t, const char* key, int rank)
     if (rank < 0)
         return NULL;
 
-    eccodes::sync::LockGuard<eccodes::sync::Mutex> lock(mutex);
 
     while (*k && t) {
         DebugCheckBounds((int)*k, key);
