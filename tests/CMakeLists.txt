@@ -691,6 +691,20 @@ if( HAVE_BUILD_TOOLS )
                           TYPE SCRIPT
                           TEST_DEPENDS eccodes_download_gribs
                           COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/grib_multi_from_message_threads.sh )
+
+        # Decoding BUFR messages in an OpenMP parallel loop. OpenMP threads are POSIX threads,
+        # so this also works when ecCodes is built with ENABLE_ECCODES_THREADS
+        find_package( OpenMP COMPONENTS CXX )
+        if( OpenMP_CXX_FOUND )
+            ecbuild_add_executable( TARGET    bufr_decode_threads
+                                    NOINSTALL
+                                    SOURCES   bufr_decode_threads.cc
+                                    LIBS      ${eccodes_thread_test_libs} OpenMP::OpenMP_CXX )
+            ecbuild_add_test( TARGET eccodes_t_bufr_decode_threads
+                              TYPE SCRIPT
+                              TEST_DEPENDS eccodes_download_bufrs
+                              COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/bufr_decode_threads.sh )
+        endif()
     endif()
 
     if( NOT ECCODES_ON_WINDOWS )
