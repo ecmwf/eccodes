@@ -131,7 +131,10 @@ for directory in dirs:
                 continue
 
             full = full.replace("\\", "/")
-            fname = full[full.find("/%s/" % (dname,)) :]
+            # Relative to the input directory: a directory higher up can have
+            # the same name
+            relative = os.path.relpath(full, directory).replace("\\", "/")
+            fname = "/%s/%s" % (dname, relative)
             # print("MEMFS: Add ", fname)
             name = re.sub(r"\W", "_", fname)
 
