@@ -360,7 +360,7 @@ static grib_context default_grib_context = {
 // Set once the default context is initialised : grib_context_get_default is called
 // many times per message (about 150 per SYNOP message), and taking the mutex at every
 // call serialised the threads. Double-checked initialisation.
-static std::atomic<bool> default_grib_context_ready{false};
+static std::atomic<bool> default_grib_context_ready{ false };
 
 static grib_context* grib_context_get_default_()
 {

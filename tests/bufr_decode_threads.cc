@@ -30,7 +30,7 @@
 #include <stdint.h>
 
 #ifdef _OPENMP
-#include <omp.h>
+    #include <omp.h>
 #endif
 
 #include "eccodes.h"
@@ -54,10 +54,10 @@ static uint64_t hash_bytes(uint64_t h, const void* data, size_t size)
 
 static void decode_message(const unsigned char* message, size_t size, result_t* r)
 {
-    r->err        = 0;
+    r->err = 0;
     r->num_values = 0;
-    r->values     = 1469598103934665603ULL;
-    r->keys       = 1469598103934665603ULL;
+    r->values = 1469598103934665603ULL;
+    r->keys = 1469598103934665603ULL;
 
     /* The handle points to the message in memory, it is owned by this thread only */
     codes_handle* h = codes_handle_new_from_message(NULL, message, size);
@@ -71,16 +71,16 @@ static void decode_message(const unsigned char* message, size_t size, result_t* 
         size_t n = 0;
         if (codes_get_size(h, "numericValues", &n) == 0 && n > 0) {
             double* values = (double*)malloc(n * sizeof(double));
-            r->err         = codes_get_double_array(h, "numericValues", values, &n);
-            r->num_values  = n;
-            r->values      = hash_bytes(r->values, values, n * sizeof(double));
+            r->err = codes_get_double_array(h, "numericValues", values, &n);
+            r->num_values = n;
+            r->values = hash_bytes(r->values, values, n * sizeof(double));
             free(values);
         }
 
         bufr_keys_iterator* kiter = codes_bufr_keys_iterator_new(h, 0);
         while (codes_bufr_keys_iterator_next(kiter)) {
             const char* name = codes_bufr_keys_iterator_get_name(kiter);
-            r->keys          = hash_bytes(r->keys, name, strlen(name) + 1);
+            r->keys = hash_bytes(r->keys, name, strlen(name) + 1);
         }
         codes_bufr_keys_iterator_delete(kiter);
     }
@@ -103,10 +103,10 @@ int main(int argc, char** argv)
 #endif
 
     /* Offsets and sizes of all the messages */
-    off_t* offsets   = NULL;
-    size_t* sizes    = NULL;
+    off_t* offsets = NULL;
+    size_t* sizes = NULL;
     int num_messages = 0;
-    int err          = codes_extract_offsets_sizes_malloc(NULL, filename, PRODUCT_BUFR, &offsets, &sizes, &num_messages, 1);
+    int err = codes_extract_offsets_sizes_malloc(NULL, filename, PRODUCT_BUFR, &offsets, &sizes, &num_messages, 1);
     if (err) {
         fprintf(stderr, "%s: cannot extract offsets: %s\n", filename, codes_get_error_message(err));
         return 1;
