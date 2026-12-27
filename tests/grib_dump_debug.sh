@@ -138,14 +138,17 @@ infile=${data_dir}/bufr/pgps_110.bufr
 ${tools_dir}/grib_dump -Da -TB $infile > $temp
 # ${tools_dir}/grib_dump -Da -TB -s unpack=1 $infile > $temp
 
-# Debug dump a METAR using -TM switch
-# The date/time group is too long to be decoded so the short keys day, hour and minute are in error
-longGroup=`printf '%600s' '' | tr ' ' 'A'`
-echo "METAR LQMO 022350Z${longGroup} 09003KT 6000 FEW010 SCT035 BKN060 08/08 Q1003=" > $temp2
-${tools_dir}/grib_dump -D -TM $temp2 > $temp 2>&1
-grep -q "to_string day = <error>" $temp
-grep -q "to_string hour = <error>" $temp
-grep -q "to_string minute = <error>" $temp
+# MEMFS does not contain the METAR definitions
+if [ $HAVE_MEMFS -eq 0 ]; then
+  # Debug dump a METAR using -TM switch
+  # The date/time group is too long to be decoded so the short keys day, hour and minute are in error
+  longGroup=`printf '%600s' '' | tr ' ' 'A'`
+  echo "METAR LQMO 022350Z${longGroup} 09003KT 6000 FEW010 SCT035 BKN060 08/08 Q1003=" > $temp2
+  ${tools_dir}/grib_dump -D -TM $temp2 > $temp 2>&1
+  grep -q "to_string day = <error>" $temp
+  grep -q "to_string hour = <error>" $temp
+  grep -q "to_string minute = <error>" $temp
+fi
 
 
 # Clean up
