@@ -1,13 +1,13 @@
 # eccodes-example
 
-Minimal `eccodes-sys` consumer. Calls `codes_get_api_version()` and prints
-the library version — if it runs, every linked library (eccodes, eckit,
-aec) resolved at runtime.
+Small `eccodes` program. It prints the library version, reads the `GRIB2`
+sample, turns it into bytes and reads them back. If it succeeds, the program
+found its libraries, samples and definitions at runtime.
 
 ## Run
 
 ```sh
-cargo run -p eccodes-example
+cargo run -p eccodes-example --bin eccodes-example
 ```
 
 ## Install
@@ -37,3 +37,18 @@ var, not `--root` — cargo doesn't expose the flag to build scripts.)
 
 Every app using `eccodes-sys` needs that one `build.rs` call (or
 `bindman_utils::emit_rpaths()` if it will only ever run via `cargo run`).
+
+The definitions and samples need no such step: a vendored build contains them
+in one of those libraries.
+
+## Check the installation
+
+```sh
+./check-install.sh
+```
+
+The script installs the example into a temporary folder, deletes the build
+folder, moves the installation and runs the program without any `ECCODES_*` or
+`GRIB_*` variable. It fails if the program fails or loads another `libeccodes`,
+or if the build folder holds no ecCodes definitions.
+It builds from nothing, so it takes several minutes.

@@ -18,15 +18,16 @@ The crate version tracks the ecCodes release it builds.
 ## Cargo build features
 
 These flags control what the underlying ecCodes C library is compiled with.
-Defaults mirror the ecCodes CMake defaults, except that `netcdf` and `memfs`
-are off — they need external libraries or extra setup.
+Defaults mirror the ecCodes CMake defaults, except that `netcdf` is off (it
+needs an external library) and that `vendored` switches `memfs` on.
 
 ### Build strategy (mutually exclusive)
 
 - `vendored` (default) - Clone and build ecCodes, ecbuild and (with `aec`)
   libaec from source. The ecCodes tag cloned is the crate version; inside a
   checkout of the ecCodes repository the in-tree sources are built instead,
-  so branch changes take effect without a network round-trip.
+  so branch changes take effect without a network round-trip. It needs CMake,
+  C and C++ compilers and Python 3. It always switches `memfs` on.
 - `system` - Link against a system-installed ecCodes, located via CMake
   `find_package(eccodes)` (2.34.0 or newer). Honours `ECCODES_DIR` and
   `CMAKE_PREFIX_PATH`.
@@ -55,8 +56,8 @@ which follows the same strategy.
 ### Optional
 
 - `netcdf` - NetCDF support; requires a system NetCDF.
-- `memfs` - Bake `definitions/` and `samples/` into `libeccodes` rather than
-  copying them next to the build output.
+- `memfs` - Build `definitions/` and `samples/` into the library. Always on in
+  `vendored` builds; no effect on `system` builds.
 
 ### Threading (mutually exclusive, off by default)
 
@@ -70,13 +71,19 @@ which follows the same strategy.
 - `DOCS_RS` - When set, the native build is skipped and the bindings are
   generated from the headers under `docs-headers/` (for docs.rs).
 
-## Runtime resources
+## Definitions and samples
 
-Unless built with `memfs`, `libeccodes` reads its `definitions/` and
-`samples/` from disk. The build copies both next to the build output, in
-`eccodes_resources/`; a leaf binary resolves them through
-`bindman_utils::emit_rpaths()` and the `codes_context_set_*_path` calls
-wrapped by `eccodes::Library`.
+A `vendored` build contains the `definitions/` and `samples/` of ecCodes, in
+the library `libeccodes_memfs`. An installed program does not need the build
+folder for them. They add about 40 MB to the installed size. The definitions
+also stay in the build folder, for packages that build on ecCodes.
+
+A `system` build uses what the installed ecCodes provides.
+
+To use your own definitions, set `ECCODES_EXTRA_DEFINITION_PATH` to their
+folder. ecCodes looks there first, so the folder only needs the files that you
+changed. See the [`eccodes` README](https://crates.io/crates/eccodes) for how
+to do this in code.
 
 ## Copyright and License
 
