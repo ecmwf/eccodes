@@ -145,7 +145,17 @@ impl GribMultiField {
     ///
     /// Sections before `section` come from what is already in the multi-field
     /// message, so a lower number repeats more of the field's own metadata.
+    ///
+    /// Fails with [`Code::InvalidMessage`] if the message claims more bytes
+    /// than it has, as a damaged one can.
     pub fn push_from_section(&mut self, message: &GribMessage, section: u8) -> Result<()> {
+        // The library copies by the length the message claims, which before
+        // 2.51.0 it does not compare with the memory the message has.
+        let held = message.byte_len()?;
+        let claimed: i64 = message.get("totalLength")?;
+        if !usize::try_from(claimed).is_ok_and(|claimed| claimed <= held) {
+            return Err(Error::from(Code::InvalidMessage));
+        }
         check!(sys::codes_grib_multi_handle_append(
             message.as_ptr(),
             c_int::from(section),
