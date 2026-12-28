@@ -284,10 +284,10 @@ fn the_messages_of_a_file_take_the_switch_too() -> eccodes::Result<()> {
     Ok(())
 }
 
-/// Turned off between two fields, the rest of that message is left out, and the
-/// next message comes whole, from a reader as from a file.
+/// The switch is set before the first message is read: a later call changes
+/// nothing, for a file as for a reader, so no field is left out.
 #[test]
-fn turning_the_switch_off_leaves_the_rest_of_the_message() -> eccodes::Result<()> {
+fn the_switch_is_set_before_the_first_message() -> eccodes::Result<()> {
     if sample("GRIB2.tmpl").is_none() {
         return Ok(());
     }
@@ -296,26 +296,47 @@ fn turning_the_switch_off_leaves_the_rest_of_the_message() -> eccodes::Result<()
     let bytes = [&first[..], &second].concat();
     let path = Path::new(env!("CARGO_TARGET_TMPDIR")).join("fields_off.grib2");
     std::fs::write(&path, &bytes)?;
+    let file = GribFile::open(&path)?;
 
-    let sources = [
-        GribFile::open(&path)?.multi_field(true).messages()?,
+    // On: turned off after the first field, the other four still come.
+    for mut messages in [
+        file.clone().multi_field(true).messages()?,
+        file.messages()?.multi_field(true),
         GribFile::messages_from(&bytes[..]).multi_field(true),
-    ];
-    for mut messages in sources {
+    ] {
         let message = messages.next().expect("a first field")?;
         assert_eq!(message.get::<i64>("step")?, 12);
-        let mut messages = messages.multi_field(false);
+        let rest = messages
+            .multi_field(false)
+            .map(|message| message.and_then(|message| message.get::<i64>("step")))
+            .collect::<eccodes::Result<Vec<_>>>()?;
+        assert_eq!(rest, [24, 36, 48, 60]);
+    }
+
+    // Off: turned on after the first message, the second comes whole.
+    for mut messages in [
+        file.messages()?,
+        file.clone()
+            .multi_field(true)
+            .messages()?
+            .multi_field(false),
+        GribFile::messages_from(&bytes[..]),
+        GribFile::messages_from(&bytes[..])
+            .multi_field(true)
+            .multi_field(false),
+    ] {
+        let message = messages.next().expect("a first message")?;
+        assert!(message.to_vec()? == first);
+        let mut messages = messages.multi_field(true);
         let message = messages.next().expect("the second message")?;
         assert!(message.to_vec()? == second);
         assert!(messages.next().is_none());
-        // On again, nothing of the first message comes back.
-        assert!(messages.multi_field(true).next().is_none());
     }
     Ok(())
 }
 
-/// Two readers in turn, a file and a reader in turn, and a reader dropped
-/// between two fields: each reads its own message.
+/// Two readers in turn, a file and a reader in turn, and a reader and a file
+/// dropped between two fields: each reads its own message.
 #[test]
 fn readers_keep_to_their_own_message() -> eccodes::Result<()> {
     if sample("GRIB2.tmpl").is_none() {
@@ -347,20 +368,32 @@ fn readers_keep_to_their_own_message() -> eccodes::Result<()> {
         assert_eq!(steps(&mut second)?, None);
     }
 
-    // The same bytes, at the same place in memory, after a reader gave up.
+    // The same bytes, at the same place in memory, after a reader gave up,
+    // and the same place for the stream of a file.
+    let other_path = Path::new(env!("CARGO_TARGET_TMPDIR")).join("fields_given_up.grib2");
+    std::fs::write(&other_path, &two)?;
     for _ in 0..8 {
-        let mut giving_up = GribFile::messages_from(&two[..]).multi_field(true);
-        assert_eq!(steps(&mut giving_up)?, Some(112));
-        drop(giving_up);
-        for mut next in [
+        for mut giving_up in [
             GribFile::messages_from(&two[..]).multi_field(true),
-            GribFile::open(&path)?.multi_field(true).messages()?,
+            GribFile::open(&other_path)?.multi_field(true).messages()?,
+        ] {
+            assert_eq!(steps(&mut giving_up)?, Some(112));
+        }
+        for (mut next, expected) in [
+            (
+                GribFile::messages_from(&two[..]).multi_field(true),
+                [112, 124, 136],
+            ),
+            (
+                GribFile::open(&path)?.multi_field(true).messages()?,
+                [12, 24, 36],
+            ),
         ] {
             let mut read = Vec::new();
             while let Some(step) = steps(&mut next)? {
                 read.push(step);
             }
-            assert!(read == [112, 124, 136] || read == [12, 24, 36], "{read:?}");
+            assert_eq!(read, expected);
         }
     }
     Ok(())
@@ -540,10 +573,11 @@ fn a_message_counts_its_fields() -> eccodes::Result<()> {
             from_reader(&mixed.bytes, true)?.len()
         );
     }
-    // A field, once split off, is one.
+    // A field, once split off, is one, and so are its headers alone.
     for field in from_reader(&mixed.bytes, true)? {
         assert_eq!(field.field_count()?, 1);
     }
+    assert_eq!(field(12)?.try_clone_headers_only()?.field_count()?, 1);
     for name in ["GRIB1.tmpl", "GRIB2.tmpl"] {
         let path = sample(name).expect("there, as the others are");
         let bytes = std::fs::read(path)?;
@@ -556,6 +590,80 @@ fn a_message_counts_its_fields() -> eccodes::Result<()> {
         .expect("a GRIB message");
     assert_eq!(message.field_count()?, 2);
     assert_eq!(message.try_clone()?.field_count()?, 2);
+    Ok(())
+}
+
+/// A message which claims more bytes than it has gives no count, and a reader
+/// does not split it as if it had them.
+#[test]
+fn a_message_which_claims_too_much_gives_no_count() -> eccodes::Result<()> {
+    let Some(path) = sample("GRIB2.tmpl") else {
+        return Ok(());
+    };
+    let good = std::fs::read(path)?;
+
+    // Octets 9 to 16 hold the length: 4096 bytes more than there are.
+    let mut bytes = good.clone();
+    bytes[14] |= 0x10;
+    let message = GribMessage::from_bytes(&bytes)?;
+    let err = message.field_count().expect_err("bytes are missing");
+    assert_eq!(err.code(), Some(Code::WrongLength), "{err}");
+
+    // A reader looks for the end where the length says.
+    let mut messages = GribFile::messages_from(&bytes[..]).multi_field(true);
+    messages
+        .next()
+        .expect("the failure is reported")
+        .expect_err("there is no whole message");
+    assert!(messages.next().is_none());
+
+    // With another message behind it, the claim can end on that one's end.
+    // The reader gives the first field, then the error.
+    let mut bytes = [&good[..], &good].concat();
+    let claimed = bytes.len() as u64;
+    bytes[8..16].copy_from_slice(&claimed.to_be_bytes());
+    let mut messages = GribFile::messages_from(&bytes[..]).multi_field(true);
+    let first = messages.next().expect("the first field")?;
+    assert!(first.to_vec()? == good);
+    let err = messages
+        .next()
+        .expect("the damage is reported")
+        .expect_err("there is no second field");
+    assert_eq!(err.code(), Some(Code::WrongLength), "{err}");
+    assert!(messages.next().is_none());
+    Ok(())
+}
+
+/// A bitmap section of 5 bytes has no room to say where the bitmap is: the
+/// count and the reader refuse it alike.
+#[test]
+fn a_bitmap_section_without_its_indicator_is_refused() -> eccodes::Result<()> {
+    if sample("GRIB2.tmpl").is_none() {
+        return Ok(());
+    }
+    let good = combine(&[(&field(12)?, 4), (&field(24)?, 4)])?;
+    // The second section 6, without its last octet.
+    let (_, start, length) = sections(&good)
+        .into_iter()
+        .filter(|section| section.0 == 6)
+        .nth(1)
+        .expect("two fields");
+    assert_eq!(length, 6);
+    let mut bytes = [&good[..start], &[0, 0, 0, 5, 6], &good[start + length..]].concat();
+    let total = bytes.len() as u64;
+    bytes[8..16].copy_from_slice(&total.to_be_bytes());
+
+    let mut messages = GribFile::messages_from(&bytes[..]).multi_field(true);
+    messages.next().expect("the field before the damage")?;
+    let err = messages
+        .next()
+        .expect("the damage is reported")
+        .expect_err("there is no second field");
+    assert_eq!(err.code(), Some(Code::WrongLength), "{err}");
+
+    let message = GribMessage::from_bytes(&bytes)?;
+    let err = message.field_count().expect_err("the message is damaged");
+    assert_eq!(err.code(), Some(Code::WrongLength), "{err}");
     Ok(())
 }
 

@@ -124,6 +124,7 @@ impl<K: MessageKind> MessageFile<K> {
         Messages {
             source: Source::Reader(ffi::ReadStream::new(reader), multi::Splitter::default()),
             fields: false,
+            started: false,
             done: false,
             _kind: PhantomData,
         }
@@ -195,6 +196,7 @@ impl<K: MessageKind> MessageFile<K> {
         Ok(Messages {
             source: Source::Stream(ffi::CFile::open(&self.path)?),
             fields: self.fields,
+            started: false,
             done: false,
             _kind: PhantomData,
         })
@@ -328,6 +330,7 @@ impl<K: MessageKind> IntoIterator for &MessageFile<K> {
             Err(err) => Messages {
                 source: Source::Failed(Some(err)),
                 fields: self.fields,
+                started: false,
                 done: false,
                 _kind: PhantomData,
             },
@@ -349,6 +352,8 @@ pub struct Messages<'src, K: MessageKind = Any> {
     /// source — set by [`MessageFile::multi_field`] or
     /// [`Messages::multi_field`].
     fields: bool,
+    /// Whether a message has been asked for: `fields` is then settled.
+    started: bool,
     done: bool,
     _kind: PhantomData<K>,
 }
@@ -364,6 +369,8 @@ impl Messages<'_, Grib> {
     /// Read a multi-field GRIB message as one message per field, as
     /// [`MessageFile::multi_field`] does for a file.
     ///
+    /// Set it before the first message is read: a later call changes nothing.
+    ///
     /// ```no_run
     /// # fn main() -> eccodes::Result<()> {
     /// let stdin = std::io::stdin().lock();
@@ -374,21 +381,17 @@ impl Messages<'_, Grib> {
     /// # }
     /// ```
     ///
-    /// Turned off between two fields, it leaves out the rest of that message.
+    /// Give files which do not belong together a reader each: a later field
+    /// can reuse the bitmap of an earlier message.
     ///
     /// A reader checks the length and the order of the sections and gives an
     /// error where they are wrong, also where reading a file would stop
     /// without one.
     #[must_use]
-    pub fn multi_field(mut self, enabled: bool) -> Self {
-        if self.fields && !enabled {
-            match &mut self.source {
-                Source::Stream(stream) => multi::forget(stream.as_ptr()),
-                Source::Reader(_, splitter) => *splitter = multi::Splitter::default(),
-                Source::Failed(_) => {}
-            }
+    pub const fn multi_field(mut self, enabled: bool) -> Self {
+        if !self.started {
+            self.fields = enabled;
         }
-        self.fields = enabled;
         self
     }
 }
@@ -466,6 +469,7 @@ impl<K: MessageKind> Iterator for Messages<'_, K> {
     type Item = Result<Message<K>>;
 
     fn next(&mut self) -> Option<Self::Item> {
+        self.started = true;
         if self.done {
             return None;
         }

@@ -128,10 +128,13 @@ fn section(message: &[u8], at: usize, previous: u8) -> Result<Option<(u8, usize)
     let Some(&[a, b, c, d, number]) = rest.first_chunk() else {
         return Err(Error::from(Code::Marker7777NotFound));
     };
+    // A section has at least its header, and the bitmap section also the
+    // octet which says where the bitmap is.
+    let least = if number == 6 { 6 } else { 5 };
     let length = usize::try_from(u32::from_be_bytes([a, b, c, d]))
         .ok()
-        // At least its own header, and room for the end section after it.
-        .filter(|&length| length >= 5 && length <= rest.len().saturating_sub(4))
+        // Room for the end section after it.
+        .filter(|&length| length >= least && length <= rest.len().saturating_sub(4))
         .ok_or_else(|| Error::from(Code::WrongLength))?;
     let in_order = matches!(
         (previous, number),
@@ -152,6 +155,10 @@ fn has_sections(message: &[u8]) -> bool {
 }
 
 /// How many fields the GRIB message in `message` holds.
+///
+/// A GRIB 2 message ends where its octets 9 to 16 say, as for the C reader,
+/// which gives the splitter just these bytes: fewer bytes than that are an
+/// error, and bytes beyond it are not part of the message.
 pub fn field_count(message: &[u8]) -> Result<usize> {
     if message.len() < 8 || Kind::from_bytes(message) != Kind::Grib {
         return Err(Error::from(Code::InvalidMessage));
@@ -159,6 +166,12 @@ pub fn field_count(message: &[u8]) -> Result<usize> {
     if !has_sections(message) {
         return Ok(1);
     }
+    let message = message
+        .get(8..)
+        .and_then(<[u8]>::first_chunk)
+        .and_then(|&octets| usize::try_from(u64::from_be_bytes(octets)).ok())
+        .and_then(|length| message.get(..length))
+        .ok_or_else(|| Error::from(Code::WrongLength))?;
     let (mut at, mut previous, mut fields) = (FIRST_SECTION, 0, 0);
     while let Some((number, length)) = section(message, at, previous)? {
         fields += usize::from(number == 7);
@@ -246,16 +259,15 @@ impl Split {
             self.previous = number;
             if number == 6 {
                 // Octet 6 says where the bitmap is: 254 for the one before.
-                self.bitmap_again = match message[here.clone()].get(5) {
-                    Some(254) if bitmap.is_some() => true,
-                    Some(254) => return Err(Error::from(Code::InvalidMessage)),
+                self.bitmap_again = match message[here.start + 5] {
+                    254 if bitmap.is_some() => true,
+                    254 => return Err(Error::from(Code::InvalidMessage)),
                     // No bitmap: one kept from before stays for a later field.
-                    Some(255) if bitmap.is_some() => false,
-                    Some(_) => {
+                    255 if bitmap.is_some() => false,
+                    _ => {
                         *bitmap = Some(message[here.clone()].to_vec());
                         false
                     }
-                    None => return Err(Error::from(Code::WrongLength)),
                 };
             }
             self.sections[usize::from(number)] = here;
@@ -386,14 +398,64 @@ mod tests {
         path.exists().then_some(path)
     }
 
-    /// A GRIB 2 message with empty sections of these numbers.
-    fn message(numbers: &[u8]) -> Vec<u8> {
+    /// A GRIB 2 message with sections of these numbers and lengths, filled
+    /// with zeros.
+    fn sized(sections: &[(u8, u8)]) -> Vec<u8> {
         let mut bytes = b"GRIB\0\0\0\x02\0\0\0\0\0\0\0\0".to_vec();
-        for &number in numbers {
-            bytes.extend_from_slice(&[0, 0, 0, 6, number, 0]);
+        for &(number, length) in sections {
+            bytes.extend_from_slice(&[0, 0, 0, length, number]);
+            bytes.resize(bytes.len() + usize::from(length) - 5, 0);
         }
         bytes.extend_from_slice(b"7777");
+        claim(&mut bytes, 0);
         bytes
+    }
+
+    /// Say in octets 9 to 16 that the message has `more` bytes than it has.
+    fn claim(bytes: &mut [u8], more: i64) {
+        let length = bytes.len() as u64;
+        bytes[8..16].copy_from_slice(&length.wrapping_add_signed(more).to_be_bytes());
+    }
+
+    /// A GRIB 2 message with sections of these numbers, of 6 bytes each.
+    fn message(numbers: &[u8]) -> Vec<u8> {
+        sized(
+            &numbers
+                .iter()
+                .map(|&number| (number, 6))
+                .collect::<Vec<_>>(),
+        )
+    }
+
+    #[test]
+    fn a_length_beyond_the_bytes_has_no_count() {
+        let good = message(&[1, 3, 4, 5, 6, 7]);
+        for more in [1, 4096, i64::MIN] {
+            let mut bytes = good.clone();
+            claim(&mut bytes, more);
+            let err = field_count(&bytes).expect_err("bytes are missing");
+            assert_eq!(err.code(), Some(Code::WrongLength), "{more} more");
+        }
+
+        // Bytes beyond the claimed length are not part of the message, as for
+        // the C reader, which then looks for the end section at that length.
+        let mut bytes = good.clone();
+        bytes.extend_from_slice(b"beyond");
+        assert_eq!(field_count(&bytes).expect("a whole message"), 1);
+        for less in [-1, -4, -10] {
+            let mut bytes = good.clone();
+            claim(&mut bytes, less);
+            assert!(field_count(&bytes).is_err(), "{less}");
+        }
+    }
+
+    /// The bitmap section says in its octet 6 where the bitmap is.
+    #[test]
+    fn a_bitmap_section_has_six_bytes_or_more() {
+        let of = |six| sized(&[(1, 5), (3, 5), (4, 5), (5, 5), (6, six), (7, 5)]);
+        assert_eq!(field_count(&of(6)).expect("a good message"), 1);
+        let err = field_count(&of(5)).expect_err("no room for the indicator");
+        assert_eq!(err.code(), Some(Code::WrongLength));
     }
 
     #[test]
@@ -445,9 +507,15 @@ mod tests {
         bytes[at + 3] = 5;
         assert!(code(&bytes).is_some());
 
-        // Cut off anywhere, and not a GRIB message at all.
+        // Cut off anywhere, with the old length and with the new one, and not
+        // a GRIB message at all.
         for end in 0..good.len() {
-            assert!(code(&good[..end]).is_some(), "cut at {end}");
+            let mut cut = good[..end].to_vec();
+            assert!(code(&cut).is_some(), "cut at {end}");
+            if end >= 16 {
+                claim(&mut cut, 0);
+                assert!(code(&cut).is_some(), "cut at {end}");
+            }
         }
         assert_eq!(code(b"BUFR\0\0\x08\x047777"), Some(Code::InvalidMessage));
     }

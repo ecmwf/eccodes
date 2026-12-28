@@ -479,7 +479,8 @@ impl GribMessage {
     /// without [`multi_field`](crate::MessageFile::multi_field). Keys and
     /// values are then those of its first field.
     ///
-    /// Fails if the sections of the message are damaged or out of order.
+    /// Fails if the sections of the message are damaged or out of order, or if
+    /// it claims more bytes than it has.
     ///
     /// ```no_run
     /// # fn main() -> eccodes::Result<()> {
