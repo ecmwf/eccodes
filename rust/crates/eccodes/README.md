@@ -64,6 +64,7 @@ bindman-utils = "0.2"
 `cargo install` then copies the libraries to `lib/<name of the package>`, next to
 the `bin` folder, and the program loads them from there. To install to another
 folder, set `CARGO_INSTALL_ROOT`; build scripts do not see `--root`.
+`cargo install --debug` does not copy the libraries.
 
 Without this, the program may load another ecCodes that is installed on the
 system. A `vendored` build notices it at its first message, index or
@@ -73,8 +74,8 @@ the build, or lacks its built-in definitions and samples (memfs).
 The check has limits:
 
 - Programs that use only `eccodes-sys` are not checked.
-- `LD_LIBRARY_PATH` can still select another library. It is accepted only when
-  it is new enough and has memfs.
+- `LD_LIBRARY_PATH` (on macOS `DYLD_LIBRARY_PATH`) can still select another
+  library. It is accepted only when it is new enough and has memfs.
 - `system` builds are not checked. `Library::version()` and
   `Library::has_feature("MEMFS")` tell a program what its library can do.
 

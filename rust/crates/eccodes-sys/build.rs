@@ -408,6 +408,8 @@ fn emit_link_directives(eccodes_install_dir: &Path, aec_install_dir: Option<&Pat
         "cargo:include={}",
         eccodes_install_dir.join("include").display()
     );
+    // `DEP_ECCODES_SYS_VENDORED`: the library was built here.
+    println!("cargo:vendored=1");
     // `DEP_ECCODES_SYS_MEMFS`: the definitions and samples are in the library.
     if cfg!(feature = "memfs") {
         println!("cargo:memfs=1");

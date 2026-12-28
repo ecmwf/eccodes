@@ -185,7 +185,8 @@ fn feature(name: &str) -> Option<bool> {
 
     // The library logs an error when asked about a name that it does not know,
     // so it is first asked for the names, which it separates by spaces. It
-    // writes them without looking at the length; they take about 100 bytes.
+    // checks the length only after it has written them, so the buffer is far
+    // larger than the names, which take about 100 bytes.
     let mut names = [0_u8; 1024];
     let mut len = names.len();
     // SAFETY: `names` has `len` bytes to write to.
@@ -303,11 +304,16 @@ fn refusal() -> Option<String> {
         .chain(without_memfs)
         .collect::<Vec<_>>()
         .join(" and ");
+    let search_path = if cfg!(target_os = "macos") {
+        "DYLD_LIBRARY_PATH"
+    } else {
+        "LD_LIBRARY_PATH"
+    };
     Some(format!(
         "this program was built with ecCodes {built}, but at run time it loaded ecCodes {loaded} \
          from {file}, which {missing}. Add `bindman_utils::install_runtime_libs();` to the \
          build.rs of the program, with `bindman-utils` in its build-dependencies, and build it \
-         again. If build.rs has this line already, check LD_LIBRARY_PATH."
+         again. If build.rs has this line already, check {search_path}."
     ))
 }
 
@@ -384,7 +390,7 @@ mod tests {
     }
 
     #[test]
-    #[cfg(feature = "vendored")]
+    #[cfg(eccodes_vendored)]
     fn a_vendored_build_knows_what_it_was_built_with() {
         assert_eq!(built_version(), Some(Library::version()));
         // eccodes-sys up to 2.51.0 does not build memfs in.
