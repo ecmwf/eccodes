@@ -42,6 +42,42 @@ It needs ecCodes 2.40.0 or newer. On Debian and Ubuntu the package is
 `libeccodes-dev`, new enough from Debian 13 and Ubuntu 26.04 on. eckit is not
 needed. Only the feature `eckit-geo` of `eccodes-sys` needs it.
 
+## Installing a program
+
+A `vendored` build makes ecCodes as shared libraries in the build folder. A
+program that you install must take them along. Put this in the `build.rs` of the
+program:
+
+```rust,ignore
+fn main() {
+    bindman_utils::install_runtime_libs();
+}
+```
+
+and this in its `Cargo.toml`:
+
+```toml
+[build-dependencies]
+bindman-utils = "0.2"
+```
+
+`cargo install` then copies the libraries to `lib/<name of the package>`, next to
+the `bin` folder, and the program loads them from there. To install to another
+folder, set `CARGO_INSTALL_ROOT`; build scripts do not see `--root`.
+
+Without this, the program may load another ecCodes that is installed on the
+system. A `vendored` build notices it at its first message, index or
+`GribMultiField`, and returns an error if that library is older than the one of
+the build, or lacks its built-in definitions and samples (memfs).
+
+The check has limits:
+
+- Programs that use only `eccodes-sys` are not checked.
+- `LD_LIBRARY_PATH` can still select another library. It is accepted only when
+  it is new enough and has memfs.
+- `system` builds are not checked. `Library::version()` and
+  `Library::has_feature("MEMFS")` tell a program what its library can do.
+
 ## Definitions and samples
 
 ecCodes needs its definition and sample files to read and write messages. A

@@ -10,6 +10,9 @@ categories   .workspace = true
 description  = "ScaleWeather eccodes 0.15 API as a drop-in layer over the official eccodes crate"
 readme       = "README.md"
 build        = "build.rs"
+# As in eccodes: the build script of a program that depends only on this crate
+# sees where the libraries are.
+links        = "eccodes_compat_rs"
 
 [dependencies]
 eccodes = { version = "2.50", path = "../eccodes", default-features = false }

@@ -13,6 +13,7 @@ use crate::ffi::{self, CBytes};
 use crate::key::{Key, KeyElement, KeyForce, KeyGet, KeySet};
 use crate::keys::KeysQuery;
 use crate::kind::{Any, Bufr, Grib, Kind, MessageKind};
+use crate::library;
 
 /// One message: a GRIB field, a BUFR observation set, a GTS bulletin.
 ///
@@ -90,6 +91,7 @@ impl<K: MessageKind> Message<K> {
 
     /// The message in `bytes`, which it keeps and the library reads in place.
     pub(crate) fn from_c_bytes(bytes: CBytes) -> Result<Self> {
+        library::check_loaded()?;
         let (data, len) = bytes.as_raw_parts();
         // SAFETY: a NULL context selects the default one; `data` are `len`
         // bytes the handle may read and write, and `Handle` keeps them for as
@@ -397,6 +399,7 @@ impl Message<Any> {
     /// Build a message from one of the library's samples, e.g. `"GRIB2"` or
     /// `"BUFR4"` — see [`Library::samples_path`](crate::Library::samples_path).
     pub fn from_sample(name: impl AsRef<str>) -> Result<Self> {
+        library::check_loaded()?;
         let name = name.as_ref();
         let cname = ffi::cstring(name)?;
         // SAFETY: a NULL context selects the default one; `cname` is
@@ -450,6 +453,7 @@ impl Message<Any> {
 impl GribMessage {
     /// Build a GRIB message from a sample, e.g. `"GRIB2"`.
     pub fn from_sample(name: impl AsRef<str>) -> Result<Self> {
+        library::check_loaded()?;
         let name = name.as_ref();
         let cname = ffi::cstring(name)?;
         // SAFETY: a NULL context selects the default one; `cname` is
@@ -472,6 +476,7 @@ impl GribMessage {
 impl BufrMessage {
     /// Build a BUFR message from a sample, e.g. `"BUFR4"`.
     pub fn from_sample(name: impl AsRef<str>) -> Result<Self> {
+        library::check_loaded()?;
         let name = name.as_ref();
         let cname = ffi::cstring(name)?;
         // SAFETY: a NULL context selects the default one; `cname` is

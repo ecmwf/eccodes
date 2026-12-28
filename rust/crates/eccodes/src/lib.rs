@@ -66,6 +66,14 @@
 //! must not share one. Move a message to a thread, or read it there from its
 //! own file.
 //!
+//! # The loaded library
+//!
+//! The C library is a shared library, which the loader of the system picks when
+//! the program starts. In a `vendored` build, the first message, index or
+//! [`GribMultiField`] is an error if the loaded library is older than the one of
+//! the build, or has no built-in definitions while that one has them. See
+//! "Installing a program" in the README.
+//!
 //! # Features
 //!
 //! - `vendored` (default) — build and link ecCodes from source.
