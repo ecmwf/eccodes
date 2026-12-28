@@ -43,6 +43,7 @@ use crate::error::{Code, Error, ErrorContext, Result, check};
 use crate::ffi;
 use crate::index::Index;
 use crate::kind::{Any, Bufr, Grib, MessageKind, product_of};
+use crate::library;
 use crate::message::Message;
 use crate::multi;
 
@@ -361,6 +362,9 @@ impl<K: MessageKind> Messages<'_, K> {
     /// The next message in a stream (`codes_handle_new_from_file`), or its
     /// next field when `fields` is set.
     fn next_in_stream(stream: &ffi::CFile, fields: bool) -> Option<Result<Message<K>>> {
+        if let Err(err) = library::check_loaded() {
+            return Some(Err(err));
+        }
         let mut status: c_int = 0;
         // SAFETY: a NULL context selects the default one; the stream is open,
         // and the status out-pointer addresses a local.

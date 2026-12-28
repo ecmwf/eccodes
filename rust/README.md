@@ -19,6 +19,9 @@ Add the safe wrapper to your project:
 cargo add eccodes
 ```
 
+A program that you install needs one line in its `build.rs`: see
+[Installing a program](crates/eccodes/README.md#installing-a-program).
+
 Building from source requires CMake, C and C++ compilers and Python 3. The
 result contains the definitions and samples of ecCodes, which add about 40 MB
 to the installed size. To link against an existing ecCodes installation
@@ -49,8 +52,10 @@ takes it from [`eckit-sys`](https://crates.io/crates/eckit-sys).
 
 The workspace also holds `examples/eccodes-example`, which is not published:
 it exercises the `cargo install` flow. Its script `check-install.sh` checks
-that the installed program works after its build folder is gone, and
-`check-system.sh` that it works with an installed ecCodes and without eckit.
+that the installed program works after its build folder is gone,
+`check-system.sh` that it works with an installed ecCodes and without eckit, and
+`check-wrong-library.sh` that a program which loads an unsuitable library says
+so.
 
 Inside a checkout of this repository, a `vendored` build compiles the C
 sources in the tree rather than cloning the release tag, so changes to `src/`,

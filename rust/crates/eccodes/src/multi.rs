@@ -35,6 +35,7 @@ use eccodes_sys as sys;
 
 use crate::error::{Code, Error, Result, check};
 use crate::ffi;
+use crate::library;
 use crate::message::GribMessage;
 
 /// Serializes the C library's multi-field switch against the calls that read
@@ -122,6 +123,7 @@ unsafe impl Send for GribMultiField {}
 impl GribMultiField {
     /// Start an empty multi-field message.
     pub fn new() -> Result<Self> {
+        library::check_loaded()?;
         // `grib_multi_handle_new` turns the C library's multi-field switch on
         // for itself, although nothing on the write path reads it: appending
         // and writing never consult it. Left on, it would change how every
