@@ -423,14 +423,6 @@ package = "eccodes"
 options-input = "options"
 unless = { options = "vendored" }
 
-[[packages.eccodes-rust.deps]]
-repo = "ecmwf/eckit"
-package = "eckit"
-ref = "develop"
-compiler-inputs = ["cxx-compiler"]
-crates = ["eckit-sys"]
-unless = { options = "vendored" }
-
 [matrix.rust]
 packages = ["eccodes-rust"]
 publishes = false
@@ -450,7 +442,7 @@ options = ""
 rust-compiler = "rust-1.90"
 
 # The vendored build, installed as a user gets it, which is otherwise only built when the
-# crates are published. It builds ecCodes and eckit from source, so it takes no prebuilt deps.
+# crates are published. It builds ecCodes from source, so it takes no prebuilt deps.
 [[matrix.rust.include]]
 rust-compiler = "rust-1.90"
 options = "vendored"

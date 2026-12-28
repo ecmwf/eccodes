@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 
 fn main() {
     println!("cargo:rerun-if-changed=build.rs");
-    println!("cargo:rerun-if-env-changed=ECCODES_DIR");
+    println!("cargo:rerun-if-env-changed=eccodes_DIR");
     println!("cargo:rerun-if-env-changed=CMAKE_PREFIX_PATH");
     println!("cargo:rerun-if-env-changed=DOCS_RS");
 
@@ -32,6 +32,17 @@ fn main() {
     } else {
         build_vendored(&out_dir);
     }
+}
+
+/// Install prefix of eckit. ecCodes needs eckit only with `eckit-geo`, so
+/// without that feature `eckit-sys` is not a dependency and there is none.
+fn eckit_root() -> Option<String> {
+    cfg!(feature = "eckit-geo").then(|| {
+        env::var("DEP_ECKIT_SYS_ROOT").expect(
+            "the feature `eckit-geo` needs eckit, but DEP_ECKIT_SYS_ROOT is not set: \
+             eckit-sys did not report where eckit is installed",
+        )
+    })
 }
 
 /// Header root for docs builds (`DOCS_RS=1`), where the native eccodes build
@@ -69,8 +80,7 @@ fn configure_version_header(headers: &Path, out_dir: &Path) {
 /// Build using system-installed eccodes via `CMake` `find_package`
 #[cfg(feature = "system")]
 fn build_system(out_dir: &Path) {
-    // Oldest release containing every allowlisted symbol.
-    let (root, include, lib_dir) = bindman_utils::cmake_find_package("eccodes", "2.34.0");
+    let (root, include, lib_dir) = find_system_eccodes(out_dir);
 
     println!("cargo:rustc-link-search=native={}", lib_dir.display());
     println!("cargo:rustc-link-lib=dylib=eccodes");
@@ -80,18 +90,86 @@ fn build_system(out_dir: &Path) {
     println!("cargo:rustc-link-arg=-Wl,-rpath,{}", lib_dir.display());
     bindman_utils::emit_rpaths();
 
-    // Export for downstream crates. `eckit_root` surfaces as
+    // Export for downstream crates. With `eckit-geo`, `eckit_root` surfaces as
     // `DEP_ECCODES_SYS_ECKIT_ROOT` so leaf apps get an rpath even for a
     // non-standard system eckit prefix (`DEP_*` vars don't propagate past
     // direct dependents on their own).
     println!("cargo:root={}", root.display());
     println!("cargo:include={}", include.display());
-    if let Ok(eckit_root) = env::var("DEP_ECKIT_SYS_ROOT") {
+    if let Some(eckit_root) = eckit_root() {
         println!("cargo:eckit_root={eckit_root}");
     }
 
     // Generate bindings
     generate_bindings(out_dir, &include);
+}
+
+/// Find the installed eccodes with `CMake` `find_package`, and return its
+/// install prefix, header directory and library directory.
+///
+/// Not `bindman_utils::cmake_find_package`, because of how Debian and Ubuntu
+/// install eccodes. Its project enables no language, so `CMake` does not search
+/// `lib/<multiarch>`, where the package files are. And the package names
+/// `include` for the headers, which are in `include/<multiarch>`.
+#[cfg(feature = "system")]
+fn find_system_eccodes(out_dir: &Path) -> (PathBuf, PathBuf, PathBuf) {
+    use std::fs;
+    use std::process::Command;
+
+    // 2.40.0: the oldest release with every allowlisted symbol, apart from
+    // those in `ADDED_IN_NEWER_RELEASES`.
+    const PROJECT: &str = r#"cmake_minimum_required(VERSION 3.12)
+project(find_eccodes LANGUAGES C)
+find_package(eccodes 2.40.0 REQUIRED)
+get_target_property(include eccodes INTERFACE_INCLUDE_DIRECTORIES)
+get_target_property(location eccodes LOCATION)
+get_filename_component(lib_dir "${location}" DIRECTORY)
+find_path(header_dir eccodes.h HINTS ${include}
+    PATH_SUFFIXES ${CMAKE_LIBRARY_ARCHITECTURE} NO_DEFAULT_PATH)
+message(STATUS "FOUND_ROOT=${eccodes_BASE_DIR}")
+message(STATUS "FOUND_INCLUDE=${header_dir}")
+message(STATUS "FOUND_LIBDIR=${lib_dir}")
+"#;
+
+    let project_dir = out_dir.join("cmake_find_eccodes");
+    let build_dir = project_dir.join("build");
+    // `CMakeCache.txt` would keep the eccodes that an earlier run found.
+    if build_dir.exists() {
+        fs::remove_dir_all(&build_dir).expect("Failed to remove the old cmake build directory");
+    }
+    fs::create_dir_all(&build_dir).expect("Failed to create the cmake build directory");
+    fs::write(project_dir.join("CMakeLists.txt"), PROJECT).expect("Failed to write CMakeLists.txt");
+
+    let mut cmd = Command::new("cmake");
+    cmd.current_dir(&build_dir).arg(&project_dir);
+    if let Ok(prefix_path) = env::var("CMAKE_PREFIX_PATH") {
+        cmd.arg(format!("-DCMAKE_PREFIX_PATH={prefix_path}"));
+    }
+    let output = cmd.output().expect("Failed to run cmake");
+    assert!(
+        output.status.success(),
+        "CMake failed to find eccodes:\n\n{}\n\
+         Install eccodes 2.40.0 or newer (the package libeccodes-dev), or set\n\
+         CMAKE_PREFIX_PATH or eccodes_DIR to your installation.",
+        String::from_utf8_lossy(&output.stderr)
+    );
+
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    let found = |key: &str| {
+        stdout
+            .lines()
+            .find_map(|line| line.strip_prefix("-- ")?.strip_prefix(key))
+            .filter(|path| !path.is_empty() && !path.ends_with("-NOTFOUND"))
+            .map_or_else(
+                || panic!("CMake found eccodes, but reported no {key}path"),
+                PathBuf::from,
+            )
+    };
+    (
+        found("FOUND_ROOT="),
+        found("FOUND_INCLUDE="),
+        found("FOUND_LIBDIR="),
+    )
 }
 
 #[cfg(not(feature = "system"))]
@@ -166,7 +244,7 @@ fn build_eccodes_impl(
     install_dir: &Path,
     eccodes_src: &Path,
     ecbuild_bin: &Path,
-    eckit_root: &str,
+    eckit_root: Option<&str>,
     aec_install_dir: Option<&Path>,
     num_jobs: &str,
 ) -> PathBuf {
@@ -191,10 +269,9 @@ fn build_eccodes_impl(
 
     fs::create_dir_all(&eccodes_build_dir).expect("Failed to create eccodes build directory");
 
-    let cmake_prefix_path = aec_install_dir.as_ref().map_or_else(
-        || eckit_root.to_string(),
-        |p| format!("{eckit_root};{}", p.display()),
-    );
+    // `CMake` skips the empty entry of a dependency that is not used.
+    let aec_root = aec_install_dir.map_or_else(String::new, |p| p.display().to_string());
+    let cmake_prefix_path = format!("{};{aec_root}", eckit_root.unwrap_or_default());
 
     let mut cmd = Command::new(ecbuild_bin);
     cmd.current_dir(&eccodes_build_dir)
@@ -265,7 +342,8 @@ fn build_eccodes_impl(
 
     // Install names / RPATH: the dylib's install path is `@rpath/libeccodes.dylib`
     // on macOS and `$ORIGIN:$ORIGIN/../lib` on Linux. The leaf binary then sets
-    // rpaths via bindman_utils::emit_rpaths() so it can find libeccodes + libeckit.
+    // rpaths via bindman_utils::emit_rpaths() so it can find libeccodes (and,
+    // with `eckit-geo`, libeckit).
     #[cfg(target_os = "macos")]
     cmd.arg("-DCMAKE_INSTALL_NAME_DIR=@rpath");
 
@@ -337,7 +415,7 @@ fn emit_link_directives(eccodes_install_dir: &Path, aec_install_dir: Option<&Pat
     if let Some(p) = aec_install_dir {
         println!("cargo:aec_root={}", p.display());
     }
-    if let Ok(eckit_root) = env::var("DEP_ECKIT_SYS_ROOT") {
+    if let Some(eckit_root) = eckit_root() {
         println!("cargo:eckit_root={eckit_root}");
     }
 }
@@ -431,8 +509,7 @@ fn build_vendored(out_dir: &Path) {
     fs::create_dir_all(&src_dir).expect("Failed to create src directory");
 
     // Get eckit paths from dependency
-    let eckit_root = env::var("DEP_ECKIT_SYS_ROOT")
-        .expect("DEP_ECKIT_SYS_ROOT not set - eckit-sys must be a dependency");
+    let eckit_root = eckit_root();
 
     // Clone ecbuild (always external); eccodes comes from the in-tree checkout
     // when available, falling back to a clone of the release tag.
@@ -452,7 +529,7 @@ fn build_vendored(out_dir: &Path) {
         &install_dir,
         &eccodes_src,
         &ecbuild_bin,
-        &eckit_root,
+        eckit_root.as_deref(),
         aec_install_dir.as_deref(),
         &num_jobs,
     );
@@ -611,6 +688,14 @@ const ALLOWED_FUNCTIONS: &[&str] = &[
     "codes_dump_content",
     "codes_key_is_computed",
     "codes_extract_offsets_malloc",
+];
+
+/// Functions of [`ALLOWED_FUNCTIONS`] that releases newer than the oldest one
+/// of a `system` build added. Such a build does without them when the installed
+/// ecCodes has none; a vendored build requires every symbol.
+const ADDED_IN_NEWER_RELEASES: &[&str] = &[
+    // Since 2.46.0.
+    "codes_handle_new_from_stream",
 ];
 
 const ALLOWED_TYPES: &[&str] = &[
@@ -818,9 +903,10 @@ fn verify_coverage(bindings_path: &Path) {
         }
     }
 
+    let optional = |name: &str| cfg!(feature = "system") && ADDED_IN_NEWER_RELEASES.contains(&name);
     let missing: Vec<&str> = ALLOWED_FUNCTIONS
         .iter()
-        .filter(|n| !fns.contains(**n))
+        .filter(|n| !fns.contains(**n) && !optional(n))
         .chain(ALLOWED_TYPES.iter().filter(|n| !types.contains(**n)))
         .chain(ALLOWED_VARS.iter().filter(|n| !vars.contains(**n)))
         .copied()

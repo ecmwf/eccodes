@@ -28,6 +28,9 @@ instead of building from source, use the `system` feature:
 cargo add eccodes --no-default-features --features system
 ```
 
+It needs ecCodes 2.40.0 or newer. On Debian and Ubuntu the package is
+`libeccodes-dev`, new enough from Debian 13 and Ubuntu 26.04 on.
+
 ## Crates
 
 - **eccodes**: the safe API. Message files, typed key access, grids,
@@ -38,15 +41,16 @@ cargo add eccodes --no-default-features --features system
   system installation (`system`). Its Cargo features control which parts of
   the C library are compiled.
 
-Both are versioned to track the ecCodes release they build, and depend on
-[`eckit-sys`](https://crates.io/crates/eckit-sys) for the eckit C++ library
-underneath.
+Both are versioned to track the ecCodes release they build. The eckit C++
+library is needed only with the feature `eckit-geo` of `eccodes-sys`, which
+takes it from [`eckit-sys`](https://crates.io/crates/eckit-sys).
 
 ## Development
 
 The workspace also holds `examples/eccodes-example`, which is not published:
 it exercises the `cargo install` flow. Its script `check-install.sh` checks
-that the installed program works after its build folder is gone.
+that the installed program works after its build folder is gone, and
+`check-system.sh` that it works with an installed ecCodes and without eckit.
 
 Inside a checkout of this repository, a `vendored` build compiles the C
 sources in the tree rather than cloning the release tag, so changes to `src/`,

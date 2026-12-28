@@ -29,11 +29,15 @@ needs an external library) and that `vendored` switches `memfs` on.
   so branch changes take effect without a network round-trip. It needs CMake,
   C and C++ compilers and Python 3. It always switches `memfs` on.
 - `system` - Link against a system-installed ecCodes, located via CMake
-  `find_package(eccodes)` (2.34.0 or newer). Honours `ECCODES_DIR` and
-  `CMAKE_PREFIX_PATH`.
+  `find_package(eccodes)` (2.40.0 or newer). Honours `eccodes_DIR` and
+  `CMAKE_PREFIX_PATH`. On Debian and Ubuntu the package is
+  `libeccodes-dev`, new enough from Debian 13 and Ubuntu 26.04 on. The binding
+  `codes_handle_new_from_stream` is there only with ecCodes 2.46.0 or newer.
 
-Either way, eckit comes from [`eckit-sys`](https://crates.io/crates/eckit-sys),
-which follows the same strategy.
+ecCodes needs eckit only with the feature `eckit-geo`. Without that feature,
+eckit is not built or searched for. With it, eckit comes from
+[`eckit-sys`](https://crates.io/crates/eckit-sys), which follows the same
+strategy.
 
 ### Format support (on by default)
 
@@ -44,7 +48,8 @@ which follows the same strategy.
 
 - `geography` (default) - Geoiterator and nearest-neighbour support.
 - `eckit-geo` - Use the `eckit::geo` Geoiterator backend (implies
-  `geography`, and eckit's `eckit-geo`, `eckit-codec`, `eckit-spec`).
+  `geography`, and eckit's `eckit-geo`, `eckit-codec`, `eckit-spec`). This is
+  the only feature that needs eckit.
 
 ### Compression codecs
 
@@ -66,7 +71,8 @@ which follows the same strategy.
 
 ## Environment variables
 
-- `ECCODES_DIR` - Install prefix of an ecCodes build, used by `system` mode.
+- `eccodes_DIR` - Install prefix of an ecCodes build, used by `system` mode.
+  CMake reads the variable in this spelling only; `ECCODES_DIR` is ignored.
 - `CMAKE_PREFIX_PATH` - Additional CMake search paths.
 - `DOCS_RS` - When set, the native build is skipped and the bindings are
   generated from the headers under `docs-headers/` (for docs.rs).
