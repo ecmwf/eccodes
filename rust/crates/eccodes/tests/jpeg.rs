@@ -10,7 +10,9 @@ const BITS_PER_VALUE: i64 = 16;
 #[test]
 fn grid_jpeg_round_trip() -> eccodes::Result<()> {
     // A vendored build with `jpg` must have it. Any other build may lack it.
-    if cfg!(all(feature = "vendored", feature = "jpg")) {
+    // `eccodes_vendored` (see build.rs) also holds when only eccodes-sys is asked
+    // for a vendored build.
+    if cfg!(all(eccodes_vendored, feature = "jpg")) {
         assert!(
             Library::has_feature("JPG"),
             "a vendored build with the feature `jpg` has no JPEG 2000"
@@ -48,10 +50,4 @@ fn grid_jpeg_round_trip() -> eccodes::Result<()> {
         );
     }
     Ok(())
-}
-
-#[test]
-#[cfg(all(feature = "vendored", not(feature = "jpg")))]
-fn a_vendored_build_without_jpg_has_no_jpeg2000() {
-    assert!(!Library::has_feature("JPG"));
 }

@@ -135,7 +135,8 @@ fn main() -> eccodes::Result<()> {
 - `jpg` (default) - JPEG 2000 packing (forwards `eccodes-sys/jpg`). Vendored
   builds download OpenJPEG and compile it from source. To leave it out, use
   `default-features = false` and name the features that you want, for example
-  `vendored` and `aec`. For `system` builds it is a no-op.
+  `vendored` and `aec`. For `system` builds it is a no-op. With an
+  `eccodes-sys` that does not build OpenJPEG (up to 2.51.0), the build stops.
 - `raw` - Expose the C `codes_handle` pointer behind a `Message`
   (`Message::as_raw`) and re-export `eccodes-sys` as `sys`, to hand a message
   to another library built on the ecCodes C API. Off by default: everything

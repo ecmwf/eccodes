@@ -23,6 +23,14 @@ fn main() {
         || env::var_os("CARGO_FEATURE_VENDORED").is_some();
     // docs.rs builds no C library, so there is no header to read.
     if vendored && !bindman_utils::is_docs_rs() {
+        // eccodes-sys up to 2.51.0 takes OpenJPEG from the machine, or does
+        // without JPEG 2000 and says nothing.
+        assert!(
+            env::var_os("CARGO_FEATURE_JPG").is_none()
+                || env::var_os("DEP_ECCODES_SYS_OPENJPEG_ROOT").is_some(),
+            "the feature `jpg` asks for JPEG 2000, but this eccodes-sys does not build \
+             OpenJPEG. Run `cargo update -p eccodes-sys`, or leave out the feature `jpg`."
+        );
         // For the tests of this crate.
         println!("cargo:rustc-cfg=eccodes_vendored");
         record_vendored_library();
