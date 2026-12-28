@@ -503,7 +503,7 @@ static int grib_nearest_delete_(grib_nearest* i)
 // C-API: Ensure all exceptions are converted to error codes
 int grib_nearest_delete(grib_nearest* i)
 {
-    auto result = eccodes::handleExceptions(grib_nearest_delete_, i);
+    auto result = eccodes::handleExceptionsAlways(grib_nearest_delete_, i);
     return eccodes::getErrorCode(result);
 }
 

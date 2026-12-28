@@ -306,6 +306,11 @@ static grib_handle* grib_sections_copy_internal(grib_handle* hfrom, grib_handle*
     set_total_length(buffer, section_offset, edition, totalLength);
 
     h = grib_handle_new_from_message(hfrom->context, buffer, totalLength);
+    if (!h) {
+        grib_context_free(hfrom->context, buffer);
+        *err = GRIB_DECODING_ERROR;
+        return NULL;
+    }
 
     // to allow freeing of buffer
     h->buffer->deleter = default_deleter;
@@ -612,39 +617,37 @@ static void print_values(const grib_context* c,
 //     return 0; // Cannot be encoded
 // }
 
-// Returns a boolean: 1 if angle can be encoded, 0 otherwise
-static int angle_can_be_encoded(const grib_handle* h, const double angle)
+// Returns GRIB_INVALID_FILE if the sample used for the test cannot be loaded. Otherwise returns
+// GRIB_SUCCESS, with encodable false only if the angle cannot be encoded
+static int angle_can_be_encoded(const grib_handle* h, const double angle, bool* encodable)
 {
-    int ret = 0;
-    int retval = 1;
     grib_handle* h2 = NULL;
     char sample_name[16] = { 0 };
     long angle_subdivisions = 0;  // e.g. 1e3 for grib1 and 1e6 for grib2
     long edition = 0, coded = 0;
     double expanded, diff;
 
-    if ((ret = grib_get_long(h, "edition", &edition)) != 0)
-        return ret;
-    if ((ret = grib_get_long(h, "angleSubdivisions", &angle_subdivisions)) != 0)
-        return ret;
+    *encodable = true;  // If the test cannot be made
+
+    if (grib_get_long(h, "edition", &edition) != 0)
+        return GRIB_SUCCESS;
+    if (grib_get_long(h, "angleSubdivisions", &angle_subdivisions) != 0)
+        return GRIB_SUCCESS;
     ECCODES_ASSERT(angle_subdivisions > 0);
 
     snprintf(sample_name, sizeof(sample_name), "GRIB%ld", edition);
     h2 = grib_handle_new_from_samples(0, sample_name);
-    if ((ret = grib_set_double(h2, "latitudeOfFirstGridPointInDegrees", angle)) != 0)
-        return ret;
-    if ((ret = grib_get_long(h2, "latitudeOfFirstGridPoint", &coded)) != 0)
-        return ret;
+    if (!h2)
+        return GRIB_INVALID_FILE;
+    if (grib_set_double(h2, "latitudeOfFirstGridPointInDegrees", angle) == 0 &&
+        grib_get_long(h2, "latitudeOfFirstGridPoint", &coded) == 0) {
+        expanded = angle * angle_subdivisions;
+        diff = fabs(expanded - coded);
+        *encodable = diff < 1.0 / angle_subdivisions;
+    }
     grib_handle_delete(h2);
 
-    expanded = angle * angle_subdivisions;
-    diff = fabs(expanded - coded);
-    if (diff < 1.0 / angle_subdivisions)
-        retval = 1;
-    else
-        retval = 0;
-
-    return retval;
+    return GRIB_SUCCESS;
 }
 
 static double adjust_angle(const double angle, const RoundingPolicy policy, const double angle_subdivisions)
@@ -723,7 +726,10 @@ static int expand_bounding_box(const grib_handle* h, grib_values* values, const 
             is_angle = 1;
         }
 
-        if (is_angle && !angle_can_be_encoded(h, values[i].double_value)) {
+        bool encodable = true;
+        if (is_angle && (ret = angle_can_be_encoded(h, values[i].double_value, &encodable)) != GRIB_SUCCESS)
+            return ret;
+        if (!encodable) {
             new_angle = adjust_angle(values[i].double_value, roundingPolicy, angle_subdivisions);
             if (h->context->debug) {
                 fprintf(stderr, "ECCODES DEBUG grib_util: EXPAND_BOUNDING_BOX %s: old=%.15e new=%.15e (%s)\n",
@@ -1128,8 +1134,12 @@ int grib_set_from_grid_spec(grib_handle* h, const grib_util_grid_spec* spec, con
 
             if (editionNumber == 1) {
                 // GRIB-863: GRIB1 cannot represent increments less than a millidegree
-                if (!angle_can_be_encoded(h, spec->iDirectionIncrementInDegrees) ||
-                    !angle_can_be_encoded(h, spec->jDirectionIncrementInDegrees)) {
+                bool iEncodable = true, jEncodable = true;
+                if ((err = angle_can_be_encoded(h, spec->iDirectionIncrementInDegrees, &iEncodable)) != GRIB_SUCCESS ||
+                    (err = angle_can_be_encoded(h, spec->jDirectionIncrementInDegrees, &jEncodable)) != GRIB_SUCCESS) {
+                    return err;
+                }
+                if (!iEncodable || !jEncodable) {
                     grib1_high_resolution_fix = true;
                 }
                 else {
@@ -1678,8 +1688,13 @@ static grib_handle* grib_util_set_spec_(grib_handle* h,
 
             if (editionNumber == 1) {
                 // GRIB-863: GRIB1 cannot represent increments less than a millidegree
-                if (!angle_can_be_encoded(h, spec->iDirectionIncrementInDegrees) ||
-                    !angle_can_be_encoded(h, spec->jDirectionIncrementInDegrees)) {
+                bool iEncodable = true, jEncodable = true;
+                if ((*err = angle_can_be_encoded(h, spec->iDirectionIncrementInDegrees, &iEncodable)) != GRIB_SUCCESS ||
+                    (*err = angle_can_be_encoded(h, spec->jDirectionIncrementInDegrees, &jEncodable)) != GRIB_SUCCESS) {
+                    grib_handle_delete(h_sample);
+                    goto cleanup;
+                }
+                if (!iEncodable || !jEncodable) {
                     grib1_high_resolution_fix = true;
                 }
                 else {
@@ -2034,6 +2049,7 @@ static grib_handle* grib_util_set_spec_(grib_handle* h,
     // grib_write_message(h_sample,"geo.grib","w");
     // copy product and local sections from h to h_sample handle and store in h_out
     if ((h_out = grib_util_sections_copy(h, h_sample, GRIB_SECTION_PRODUCT | GRIB_SECTION_LOCAL, err)) == NULL) {
+        grib_handle_delete(h_sample);
         goto cleanup;
     }
 
@@ -2158,6 +2174,10 @@ static grib_handle* grib_util_set_spec_(grib_handle* h,
             if (editionNumber == 1) {
                 long numberOfGroups = 0;
                 grib_handle* htmp = grib_handle_clone(h_out);
+                if (!htmp) {
+                    *err = GRIB_DECODING_ERROR;
+                    goto cleanup;
+                }
 
                 slen = 17;
                 grib_set_string(htmp, "packingType", "grid_second_order", &slen);

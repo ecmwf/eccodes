@@ -86,6 +86,7 @@ list(APPEND test_c_bins
     codes_new_from_samples
     codes_dump_action_tree
     codes_set_samples_path
+    codes_missing_definitions
     codes_compare_keys
     codes_dump_content
     codes_codetable
@@ -119,6 +120,7 @@ foreach( tool ${test_c_bins} )
 endforeach()
 # codes_oss_scanner_api uses std::thread: with glibc < 2.34 pthread_create is in libpthread
 target_link_libraries( codes_oss_scanner_api Threads::Threads )
+target_link_libraries( codes_missing_definitions Threads::Threads )
 if( HAVE_ECCODES_THREADS OR HAVE_ECCODES_OMP_THREADS )
     # codes_oss_scanner_api dump_threads needs a thread-safe library
     target_compile_definitions( codes_oss_scanner_api PRIVATE ECCODES_OSS_SCANNER_THREADS )
@@ -148,6 +150,7 @@ if( HAVE_BUILD_TOOLS )
         bufr_dump_samples
         bufr_check_descriptors
         definitions
+        codes_missing_definitions
         grib2_version
         grib2_wmo_tables
         grib_accessors
