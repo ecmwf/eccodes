@@ -72,7 +72,7 @@ static bool is_expected(Expected expected, int err)
 static int num_errors = 0;
 static int num_fatals = 0;
 
-static void logging_procedure(const codes_context* c, int level, const char* message)
+static void logging_procedure(const codes_context* /*c*/, int level, const char* message)
 {
     if (level == CODES_LOG_ERROR)
         num_errors++;
@@ -761,7 +761,7 @@ static FILE* dump_from_log_out = NULL;
 static int log_depth = 0;
 static int deepest_log = 0;
 
-static void dumping_logging_procedure(const codes_context* c, int level, const char* message)
+static void dumping_logging_procedure(const codes_context* /*c*/, int level, const char* message)
 {
     if (level == CODES_LOG_DEBUG)
         return;
@@ -882,7 +882,7 @@ static long calling_read_stream(void* stream, void* buffer, long len)
     return read_stream(stream, buffer, len);
 }
 
-static void calling_print_procedure(const codes_context* c, void* descriptor, const char* message)
+static void calling_print_procedure(const codes_context* /*c*/, void* descriptor, const char* message)
 {
     use_library_in_callback();
     fputs(message, (FILE*)descriptor);
@@ -943,7 +943,7 @@ static bool missing_file_logged = false;
 static int calls_from_log = 0;
 static int successes_after_missing = 0;
 
-static void calling_logging_procedure(const codes_context* c, int level, const char* message)
+static void calling_logging_procedure(const codes_context* /*c*/, int level, const char* message)
 {
     static bool inside = false;
     if (level != CODES_LOG_DEBUG)

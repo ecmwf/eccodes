@@ -13,6 +13,7 @@
 #include <grib_api_internal.h>
 #include <tl/expected.hpp>
 #include <atomic>
+#include <type_traits>
 #include <utility>
 
 namespace eccodes
@@ -87,7 +88,7 @@ inline void discard_result(bufr_keys_iterator* i)
 // A function which returns nothing cannot say that it failed. Only one which works on a message is
 // not run, as it would write or change it. The others run: their outputs would be left unset
 template <typename... Args>
-inline constexpr bool takes_handle = (std::is_convertible_v<std::decay_t<Args>, const grib_handle*> || ...);
+inline constexpr bool takes_handle = std::disjunction_v<std::is_convertible<std::decay_t<Args>, const grib_handle*>...>;
 
 // ExceptionHandler is a template class that handles exceptions thrown by a function.
 // It catches specific exceptions and returns an expected value or an error status.
