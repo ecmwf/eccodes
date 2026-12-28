@@ -58,7 +58,7 @@ and this in its `Cargo.toml`:
 
 ```toml
 [build-dependencies]
-bindman-utils = "0.2"
+bindman-utils = "0.2.4"
 ```
 
 `cargo install` then copies the libraries to `lib/<name of the package>`, next to
