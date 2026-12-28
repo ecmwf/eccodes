@@ -11,12 +11,14 @@
 )]
 
 use std::collections::HashSet;
+use std::ffi::{CStr, CString, c_char};
 use std::path::{Path, PathBuf};
 
 use eccodes::{
-    AnyFile, BufrFile, Code, GribFile, GribMessage, GribMultiField, Index, Kind, LatLon, Message,
-    Reuse,
+    AnyFile, BufrFile, Code, GribFile, GribMessage, GribMultiField, Index, KeyType, Kind, LatLon,
+    Message, Reuse,
 };
+use eccodes_sys as sys;
 
 /// Path to an in-repo sample message.
 ///
@@ -964,5 +966,126 @@ fn errors_carry_their_context() -> eccodes::Result<()> {
         Some(Path::new("/nonexistent/eccodes-test.grib2"))
     );
     assert!(missing_file.io_error().is_some());
+    Ok(())
+}
+
+/// A GRIB sample with the MARS local section, `expver` set to "0001".
+fn with_expver(path: &Path) -> eccodes::Result<GribMessage> {
+    let mut message = first_message(path)?;
+    message.set("setLocalDefinition", 1_i64)?;
+    message.set("expver", "0001")?;
+    Ok(message)
+}
+
+/// The library reports the length of some keys without the NUL: the last
+/// character of those must not be lost.
+#[test]
+fn string_keys_keep_their_last_character() -> eccodes::Result<()> {
+    let (Some(grib1), Some(grib2)) = (sample("GRIB1.tmpl"), sample("GRIB2.tmpl")) else {
+        return Ok(());
+    };
+    let read = [
+        with_expver(&grib1)?.get::<String>("expver")?,
+        with_expver(&grib2)?.get::<String>("expver")?,
+    ];
+    assert_eq!(read, ["0001", "0001"]);
+    Ok(())
+}
+
+/// Compare `get::<String>` on every string key of the message in `bytes`
+/// with the text `codes_get_string` writes into a large, zeroed buffer.
+/// Returns the number of keys compared and the ones that differ.
+fn compare_string_keys(bytes: &[u8], unpack: bool) -> eccodes::Result<(usize, Vec<String>)> {
+    let mut message: Message = Message::from_bytes(bytes)?;
+    // A second handle on the same bytes, to ask the C library directly.
+    // SAFETY: a NULL context selects the default one; the library copies out
+    // of `bytes`.
+    let handle = unsafe {
+        sys::codes_handle_new_from_message_copy(
+            std::ptr::null_mut(),
+            bytes.as_ptr().cast(),
+            bytes.len(),
+        )
+    };
+    assert!(!handle.is_null());
+    if unpack {
+        message.set("unpack", 1_i64)?;
+        // SAFETY: valid handle and NUL-terminated key.
+        let status = unsafe { sys::codes_set_long(handle, c"unpack".as_ptr(), 1) };
+        assert_eq!(status, 0);
+    }
+
+    let mut compared = 0;
+    let mut differing = Vec::new();
+    for name in message.keys().skip_duplicates() {
+        let name = name?;
+        if message.key(&name).value_type().ok() != Some(KeyType::String) {
+            continue;
+        }
+        let key = CString::new(name.as_str())?;
+        let mut buffer = vec![0_u8; 65_536];
+        let mut len = buffer.len();
+        // SAFETY: valid handle, NUL-terminated key, `len` writable bytes.
+        let status = unsafe {
+            sys::codes_get_string(
+                handle,
+                key.as_ptr(),
+                buffer.as_mut_ptr().cast::<c_char>(),
+                &raw mut len,
+            )
+        };
+        let read = message.get::<String>(&name);
+        if status != 0 {
+            assert!(read.is_err(), "{name}: C fails with {status}, got {read:?}");
+            continue;
+        }
+        compared += 1;
+        let expected = CStr::from_bytes_until_nul(&buffer)
+            .expect("the text ends before the buffer does")
+            .to_bytes();
+        // Text that is not UTF-8, such as the all-ones bytes of a missing BUFR
+        // string, has no `String` form: reading it must fail.
+        if read.as_ref().ok().map(String::as_bytes)
+            != std::str::from_utf8(expected).ok().map(str::as_bytes)
+        {
+            differing.push(format!(
+                "{name}: {read:?}, expected {:?}",
+                String::from_utf8_lossy(expected)
+            ));
+        }
+    }
+    // SAFETY: allocated above, deleted once.
+    unsafe { sys::codes_handle_delete(handle) };
+    Ok((compared, differing))
+}
+
+/// Every string key of a few GRIB and BUFR samples reads as the C library
+/// writes it.
+#[test]
+fn string_keys_match_the_c_library() -> eccodes::Result<()> {
+    let mut differing = Vec::new();
+    let mut check = |label: &str, bytes: &[u8], unpack: bool| -> eccodes::Result<()> {
+        let (compared, different) = compare_string_keys(bytes, unpack)?;
+        assert!(compared > 0, "{label}: no string keys compared");
+        differing.extend(different.into_iter().map(|key| format!("{label}: {key}")));
+        Ok(())
+    };
+
+    for name in ["GRIB1.tmpl", "GRIB2.tmpl"] {
+        let Some(path) = sample(name) else {
+            return Ok(());
+        };
+        check(name, &std::fs::read(&path)?, false)?;
+        let local = with_expver(&path)?;
+        check(&format!("{name} + local"), local.as_bytes()?, false)?;
+    }
+    for name in ["BUFR3.tmpl", "BUFR4.tmpl"] {
+        let Some(path) = sample(name) else {
+            return Ok(());
+        };
+        check(name, &std::fs::read(&path)?, true)?;
+    }
+
+    assert!(differing.is_empty(), "{}", differing.join("\n"));
     Ok(())
 }

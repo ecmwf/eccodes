@@ -170,3 +170,19 @@ fn clone_diverges() -> eccodes::Result<()> {
     );
     Ok(())
 }
+
+/// A string data element comes back whole, its last character included.
+#[test]
+fn string_element_keeps_its_last_character() -> eccodes::Result<()> {
+    let mut message = BufrMessage::from_sample("BUFR4")?;
+    message.set("numberOfSubsets", 1_i64)?;
+    // 001015, stationOrSiteName.
+    message.set("unexpandedDescriptors", &[1_015_i64][..])?;
+    message.set("stationOrSiteName", "Reading")?;
+    message.set("pack", true)?;
+
+    let mut reread = BufrMessage::from_bytes(&message.to_vec()?)?;
+    reread.unpack()?;
+    assert_eq!(reread.get::<String>("stationOrSiteName")?, "Reading");
+    Ok(())
+}
