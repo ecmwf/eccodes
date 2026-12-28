@@ -185,4 +185,50 @@ echo "$output"
 [ "$output" = "version 2.37.0
 MEMFS false" ] || fail "unexpected answer with the old library"
 
+# The same when eccodes does not ask for the vendored build, but another
+# dependency of the program asks eccodes-sys for it. The features of eccodes-sys
+# are those of the program above, so its C library is not built again.
+mkdir -p "$tmp/sys-vendored/src"
+cat >"$tmp/sys-vendored/Cargo.toml" <<EOF
+[package]
+name = "check-sys-vendored"
+version = "0.0.0"
+edition = "2024"
+
+[dependencies]
+eccodes = { path = '$crates/eccodes', default-features = false }
+eccodes-sys = { path = '$crates/eccodes-sys', default-features = false, features = ["vendored", "aec", "eccodes-threads"] }
+
+[workspace]
+EOF
+cp "$tmp/program/Cargo.lock" "$tmp/sys-vendored/"
+cat >"$tmp/sys-vendored/src/main.rs" <<'EOF'
+use std::process::ExitCode;
+
+fn main() -> ExitCode {
+    match eccodes::GribMessage::from_sample("GRIB2") {
+        Ok(_) => {
+            println!("accepted samples");
+            ExitCode::SUCCESS
+        }
+        Err(err) => {
+            println!("rejected samples: {err}");
+            ExitCode::FAILURE
+        }
+    }
+}
+EOF
+(
+    cd "$tmp/sys-vendored"
+    CARGO_TARGET_DIR="$tmp/target" CARGO_BUILD_BUILD_DIR="$tmp/target" cargo build
+) || fail "the program that asks eccodes-sys for the vendored build does not build"
+status=0
+"$tmp/target/debug/check-sys-vendored" >"$tmp/output" || status=$?
+cat "$tmp/output"
+[ "$status" -eq 1 ] ||
+    fail "with eccodes-sys/vendored alone, the program used ecCodes $loaded from $library"
+for part in UnsuitableLibrary "$built" "$loaded" "$library"; do
+    grep -qF -- "$part" "$tmp/output" || fail "the error does not name: $part"
+done
+
 echo "check-wrong-library: OK"

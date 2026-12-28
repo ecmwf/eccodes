@@ -2,6 +2,8 @@ use std::env;
 use std::path::Path;
 
 fn main() {
+    println!("cargo:rustc-check-cfg=cfg(eccodes_vendored)");
+
     // Rpaths for this crate's own test/example binaries; apps have their own build.rs.
     bindman_utils::emit_rpaths();
 
@@ -14,8 +16,15 @@ fn main() {
         }
     }
 
+    // Whether the C library is built from source. eccodes-sys says it, as
+    // another dependency of a program can ask it for that. eccodes-sys up to
+    // 2.51.0 does not say it, and then only the feature of this crate tells.
+    let vendored = env::var("DEP_ECCODES_SYS_VENDORED").is_ok_and(|value| value == "1")
+        || env::var_os("CARGO_FEATURE_VENDORED").is_some();
     // docs.rs builds no C library, so there is no header to read.
-    if env::var_os("CARGO_FEATURE_VENDORED").is_some() && !bindman_utils::is_docs_rs() {
+    if vendored && !bindman_utils::is_docs_rs() {
+        // For the tests of this crate.
+        println!("cargo:rustc-cfg=eccodes_vendored");
         record_vendored_library();
     }
 }

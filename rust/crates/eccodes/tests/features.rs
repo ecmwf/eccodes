@@ -5,17 +5,7 @@
 
 use std::sync::{Arc, Mutex};
 
-use eccodes::{GribMessage, Library};
-
-/// Whether this is a vendored build with memfs, as `build.rs` was told.
-/// eccodes-sys up to 2.51.0 does not build it in.
-const MEMFS: bool = option_env!("ECCODES_RS_BUILT_MEMFS").is_some();
-
-#[test]
-#[cfg(feature = "vendored")]
-fn a_vendored_build_tells_that_it_has_memfs() {
-    assert_eq!(Library::has_feature("MEMFS"), MEMFS);
-}
+use eccodes::Library;
 
 #[test]
 fn an_unknown_feature_is_not_there_and_the_library_says_nothing() {
@@ -32,17 +22,31 @@ fn an_unknown_feature_is_not_there_and_the_library_says_nothing() {
     assert_eq!(*said.lock().expect("the log"), Vec::<String>::new());
 }
 
-#[test]
-#[cfg(feature = "vendored")]
-fn definitions_path_can_be_set_after_the_first_message() {
-    // `/MEMFS` is there only with memfs.
-    if !MEMFS {
-        return;
+/// The tests of a build that makes the C library, as `build.rs` tells.
+#[cfg(eccodes_vendored)]
+mod vendored {
+    use eccodes::{GribMessage, Library};
+
+    /// Whether the library was built with memfs. eccodes-sys up to 2.51.0 does
+    /// not build it in.
+    const MEMFS: bool = option_env!("ECCODES_RS_BUILT_MEMFS").is_some();
+
+    #[test]
+    fn a_vendored_build_tells_that_it_has_memfs() {
+        assert_eq!(Library::has_feature("MEMFS"), MEMFS);
     }
-    let first = GribMessage::from_sample("GRIB2").expect("the first message");
-    Library::set_definitions_path("/MEMFS/definitions").expect("set the definitions path");
-    let second = GribMessage::from_sample("GRIB2").expect("a message after it");
-    for message in [first, second] {
-        assert_eq!(message.get::<String>("shortName").expect("shortName"), "t");
+
+    #[test]
+    fn definitions_path_can_be_set_after_the_first_message() {
+        // `/MEMFS` is there only with memfs.
+        if !MEMFS {
+            return;
+        }
+        let first = GribMessage::from_sample("GRIB2").expect("the first message");
+        Library::set_definitions_path("/MEMFS/definitions").expect("set the definitions path");
+        let second = GribMessage::from_sample("GRIB2").expect("a message after it");
+        for message in [first, second] {
+            assert_eq!(message.get::<String>("shortName").expect("shortName"), "t");
+        }
     }
 }
