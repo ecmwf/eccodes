@@ -14,6 +14,7 @@ use crate::key::{Key, KeyElement, KeyForce, KeyGet, KeySet};
 use crate::keys::KeysQuery;
 use crate::kind::{Any, Bufr, Grib, Kind, MessageKind};
 use crate::library;
+use crate::multi;
 
 /// One message: a GRIB field, a BUFR observation set, a GTS bulletin.
 ///
@@ -118,6 +119,11 @@ impl<K: MessageKind> Message<K> {
     }
 
     /// Decode a message from its raw bytes, copying them.
+    ///
+    /// A GRIB message with several fields gives one message, with the keys of
+    /// its first field: [`field_count`](GribMessage::field_count) tells how
+    /// many it has, and [`Messages::multi_field`](crate::Messages::multi_field)
+    /// splits them.
     ///
     /// Fails with [`Code::InvalidMessage`] if the bytes do not hold the
     /// product this type is tagged with, or the library cannot create a message
@@ -464,6 +470,30 @@ impl GribMessage {
             .map(Self::from_raw)
             .ok_or_else(|| Error::from(Code::FileNotFound))
             .with_path(name)
+    }
+
+    /// How many fields this message holds, from the headers of its sections,
+    /// without decoding them.
+    ///
+    /// More than one only for a multi-field GRIB 2 message read as it is,
+    /// without [`multi_field`](crate::MessageFile::multi_field). Keys and
+    /// values are then those of its first field.
+    ///
+    /// Fails if the sections of the message are damaged or out of order.
+    ///
+    /// ```no_run
+    /// # fn main() -> eccodes::Result<()> {
+    /// for message in eccodes::GribFile::messages_from(std::io::stdin().lock()) {
+    ///     let fields = message?.field_count()?;
+    ///     if fields > 1 {
+    ///         println!("{fields} fields in one message");
+    ///     }
+    /// }
+    /// # Ok(())
+    /// # }
+    /// ```
+    pub fn field_count(&self) -> Result<usize> {
+        multi::field_count(self.as_bytes()?)
     }
 
     /// Forget the GRIB tag — free, since it is the same C object.

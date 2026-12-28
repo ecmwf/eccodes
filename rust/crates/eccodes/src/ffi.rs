@@ -203,7 +203,8 @@ impl<'src> ReadStream<'src> {
 /// The bytes of a message in memory from `malloc`, freed on drop.
 ///
 /// For a handle that reads them in place. The library writes into them through
-/// that handle, so this type gives out their address and never a reference.
+/// that handle, so this type gives out their address, and a reference only to
+/// bytes which no handle has.
 pub struct CBytes {
     ptr: NonNull<u8>,
     len: usize,
@@ -232,6 +233,19 @@ impl CBytes {
     /// The address and the number of the bytes.
     pub const fn as_raw_parts(&self) -> (*mut u8, usize) {
         (self.ptr.as_ptr(), self.len)
+    }
+
+    /// The bytes, while no handle has them.
+    ///
+    /// # Safety
+    ///
+    /// No handle may have been made over these bytes: the library writes into
+    /// them through it.
+    pub const unsafe fn as_slice(&self) -> &[u8] {
+        // SAFETY: `len` bytes at `ptr`, all written: copied in by `copy_of`, or
+        // read whole by the library, which else reports an error. Nothing
+        // writes them, by the caller's contract.
+        unsafe { std::slice::from_raw_parts(self.ptr.as_ptr(), self.len) }
     }
 }
 

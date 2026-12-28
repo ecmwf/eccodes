@@ -101,10 +101,10 @@ impl<K: MessageKind> MessageFile<K> {
     /// it a [`BufReader`](std::io::BufReader) around anything whose reads cost
     /// a syscall.
     ///
-    /// A multi-field GRIB message reads as the one message it is: the C
-    /// library keeps the state for splitting one into fields against the
-    /// `FILE*` it came from, so that is offered on files only — see
-    /// [`MessageFile::multi_field`].
+    /// A GRIB message with several fields comes as one message, with the keys
+    /// of its first field:
+    /// [`field_count`](crate::GribMessage::field_count) tells how many it has,
+    /// and [`Messages::multi_field`] splits them.
     ///
     /// ```no_run
     /// use eccodes::GribFile;
@@ -122,7 +122,7 @@ impl<K: MessageKind> MessageFile<K> {
     #[must_use]
     pub fn messages_from<'src>(reader: impl Read + 'src) -> Messages<'src, K> {
         Messages {
-            source: Source::Reader(ffi::ReadStream::new(reader)),
+            source: Source::Reader(ffi::ReadStream::new(reader), multi::Splitter::default()),
             fields: false,
             done: false,
             _kind: PhantomData,
@@ -272,10 +272,12 @@ impl<K: MessageKind> MessageFile<K> {
 impl MessageFile<Grib> {
     /// Read a multi-field GRIB message as one message per field.
     ///
-    /// A multi-field message repeats sections 4-8 per field. Off — the
-    /// default — such a message reads as the single message it is, keyed by
-    /// its first field; on, it reads as one message per field, and
+    /// A multi-field message repeats sections 4-7 per field, or more. Off —
+    /// the default — such a message reads as the single message it is, keyed
+    /// by its first field; on, it reads as one message per field, and
     /// [`count`](Self::count) counts fields.
+    /// [`field_count`](crate::GribMessage::field_count) tells how many fields
+    /// a message holds. For a reader, see [`Messages::multi_field`].
     ///
     /// ```no_run
     /// # fn main() -> eccodes::Result<()> {
@@ -344,8 +346,8 @@ impl<K: MessageKind> IntoIterator for &MessageFile<K> {
 pub struct Messages<'src, K: MessageKind = Any> {
     source: Source<'src>,
     /// One message per field, for the multi-field GRIB messages in the
-    /// source — set by [`MessageFile::multi_field`], off for every reader
-    /// built here.
+    /// source — set by [`MessageFile::multi_field`] or
+    /// [`Messages::multi_field`].
     fields: bool,
     done: bool,
     _kind: PhantomData<K>,
@@ -353,9 +355,42 @@ pub struct Messages<'src, K: MessageKind = Any> {
 
 enum Source<'src> {
     Stream(ffi::CFile),
-    Reader(ffi::ReadStream<'src>),
+    Reader(ffi::ReadStream<'src>, multi::Splitter),
     /// The source could not be opened; the error is yielded once, then taken.
     Failed(Option<Error>),
+}
+
+impl Messages<'_, Grib> {
+    /// Read a multi-field GRIB message as one message per field, as
+    /// [`MessageFile::multi_field`] does for a file.
+    ///
+    /// ```no_run
+    /// # fn main() -> eccodes::Result<()> {
+    /// let stdin = std::io::stdin().lock();
+    /// for field in eccodes::GribFile::messages_from(stdin).multi_field(true) {
+    ///     println!("{}", field?.get::<i64>("step")?);
+    /// }
+    /// # Ok(())
+    /// # }
+    /// ```
+    ///
+    /// Turned off between two fields, it leaves out the rest of that message.
+    ///
+    /// A reader checks the length and the order of the sections and gives an
+    /// error where they are wrong, also where reading a file would stop
+    /// without one.
+    #[must_use]
+    pub fn multi_field(mut self, enabled: bool) -> Self {
+        if self.fields && !enabled {
+            match &mut self.source {
+                Source::Stream(stream) => multi::forget(stream.as_ptr()),
+                Source::Reader(_, splitter) => *splitter = multi::Splitter::default(),
+                Source::Failed(_) => {}
+            }
+        }
+        self.fields = enabled;
+        self
+    }
 }
 
 impl<K: MessageKind> Messages<'_, K> {
@@ -381,6 +416,20 @@ impl<K: MessageKind> Messages<'_, K> {
             return Error::from_raw(status).err().map(Err);
         };
         Some(Ok(Message::from_raw(raw)))
+    }
+
+    /// The next field a reader yields, as a message of its own. Only GRIB
+    /// messages are split, and only [`Messages<Grib>`] can ask for it.
+    fn next_field_in_reader(
+        stream: &mut ffi::ReadStream<'_>,
+        splitter: &mut multi::Splitter,
+    ) -> Option<Result<Message<K>>> {
+        Some(
+            splitter
+                .next_field(stream)?
+                .and_then(Message::<Any>::from_c_bytes)
+                .map(Message::retag),
+        )
     }
 
     /// The next message a reader yields.
@@ -422,7 +471,10 @@ impl<K: MessageKind> Iterator for Messages<'_, K> {
         }
         let next = match &mut self.source {
             Source::Stream(stream) => Self::next_in_stream(stream, self.fields),
-            Source::Reader(stream) => Self::next_in_reader(stream),
+            Source::Reader(stream, splitter) if self.fields => {
+                Self::next_field_in_reader(stream, splitter)
+            }
+            Source::Reader(stream, _) => Self::next_in_reader(stream),
             Source::Failed(err) => err.take().map(Err),
         };
         if next.as_ref().is_none_or(Result::is_err) {
@@ -451,7 +503,7 @@ impl<K: MessageKind> fmt::Debug for Messages<'_, K> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let source = match self.source {
             Source::Stream(_) => "stream",
-            Source::Reader(_) => "reader",
+            Source::Reader(..) => "reader",
             Source::Failed(_) => "failed",
         };
         write!(
