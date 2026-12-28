@@ -22,7 +22,9 @@ cargo add eccodes
 A program that you install needs one line in its `build.rs`: see
 [Installing a program](crates/eccodes/README.md#installing-a-program).
 
-Building from source requires CMake, C and C++ compilers and Python 3. The
+Building from source requires CMake, C and C++ compilers and Python 3. It
+downloads ecbuild, libaec (CCSDS packing, feature `aec`), OpenJPEG (JPEG 2000
+packing, feature `jpg`) and, outside a checkout of the repository, ecCodes. The
 result contains the definitions and samples of ecCodes, which add about 40 MB
 to the installed size. To link against an existing ecCodes installation
 instead of building from source, use the `system` feature:

@@ -1,8 +1,9 @@
 # eccodes-example
 
 Small `eccodes` program. It prints the library version, reads the `GRIB2`
-sample, turns it into bytes and reads them back. If it succeeds, the program
-found its libraries, samples and definitions at runtime.
+sample, turns it into bytes and reads them back. It does the same with a
+JPEG 2000 message. If it succeeds, the program found its libraries, samples
+and definitions at runtime.
 
 ## Run
 
@@ -72,6 +73,7 @@ nothing, so it takes several minutes.
 
 The script installs the example into a temporary folder, deletes the build
 folder, moves the installation and runs the program without any `ECCODES_*` or
-`GRIB_*` variable. It fails if the program fails or loads another `libeccodes`,
-or if the build folder holds no ecCodes definitions.
+`GRIB_*` variable. It fails if the program fails, or does not load
+`libeccodes` and `libopenjp2` from the installation, or if the build folder
+holds no ecCodes definitions.
 It builds from nothing, so it takes several minutes.

@@ -41,21 +41,23 @@ done
 unset LD_LIBRARY_PATH DYLD_LIBRARY_PATH DYLD_FALLBACK_LIBRARY_PATH
 unset LD_PRELOAD DYLD_INSERT_LIBRARIES
 
-# The ecCodes libraries that the dynamic loader picks for the program, one path
-# a line. A path can hold spaces.
+# The ecCodes and OpenJPEG libraries that the dynamic loader picks for the
+# program, one path a line. A path can hold spaces.
 if [ "$(uname)" = Darwin ]; then
     loaded=$(DYLD_PRINT_LIBRARIES=1 "$program" 2>&1 >/dev/null |
-        sed -n 's|^[^/]*\(/.*/libeccodes[^/]*\.dylib\)$|\1|p')
+        sed -nE 's#^[^/]*(/.*/lib(eccodes|openjp2)[^/]*\.dylib)$#\1#p')
 else
     loaded=$(ldd "$program" |
-        sed -n 's/^[[:space:]]*libeccodes[^ ]* => \(.*\) (0x[0-9a-f]*)$/\1/p')
+        sed -nE 's/^[[:space:]]*lib(eccodes|openjp2)[^ ]* => (.*) \(0x[0-9a-f]*\)$/\2/p')
 fi
 echo "check-install: loaded libraries:"
 echo "$loaded"
 
 "$program" || fail "the installed program failed"
 
-[ -n "$loaded" ] || fail "no libeccodes is loaded"
+for name in libeccodes libopenjp2; do
+    echo "$loaded" | grep -q "/$name\.[^/]*\$" || fail "no $name is loaded"
+done
 while IFS= read -r library; do
     case "$library" in
     "$tmp/moved/"*) ;;

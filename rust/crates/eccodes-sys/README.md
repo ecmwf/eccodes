@@ -30,11 +30,11 @@ needs an external library) and that `vendored` switches `memfs` on.
 
 ### Build strategy (mutually exclusive)
 
-- `vendored` (default) - Clone and build ecCodes, ecbuild and (with `aec`)
-  libaec from source. The ecCodes tag cloned is the crate version; inside a
-  checkout of the ecCodes repository the in-tree sources are built instead,
-  so branch changes take effect without a network round-trip. It needs CMake,
-  C and C++ compilers and Python 3. It always switches `memfs` on.
+- `vendored` (default) - Clone and build ecCodes, ecbuild, (with `aec`)
+  libaec and (with `jpg`) OpenJPEG from source. The ecCodes tag cloned is the
+  crate version; inside a checkout of the ecCodes repository the in-tree sources
+  are built instead, so changes of a branch take effect without a new tag. It
+  needs CMake, C and C++ compilers and Python 3. It always switches `memfs` on.
 - `system` - Link against a system-installed ecCodes, located via CMake
   `find_package(eccodes)` (2.40.0 or newer). Honours `eccodes_DIR` and
   `CMAKE_PREFIX_PATH`. On Debian and Ubuntu the package is
@@ -60,7 +60,10 @@ strategy.
 
 ### Compression codecs
 
-- `jpg` (default) - JPEG 2000 packing.
+- `jpg` (default) - JPEG 2000 packing. `vendored` builds download
+  [OpenJPEG](https://github.com/uclouvain/openjpeg) 2.5.4 and build it from
+  source. They do not use an OpenJPEG or a JasPer of the machine. A `system`
+  build has what the installed ecCodes has.
 - `aec` (default) - Adaptive Entropy Coding, the CCSDS packing of operational
   ECMWF GRIB2; builds libaec from source.
 - `png` - PNG packing.

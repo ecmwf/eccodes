@@ -15,7 +15,7 @@ build        = "build.rs"
 links        = "eccodes_rs"
 
 [features]
-default = ["vendored", "aec"]
+default = ["vendored", "aec", "jpg"]
 
 # Build strategy (mutually exclusive) — pass-through to eccodes-sys.
 # `vendored` forces `threads` on: the `Send` impl on `Handle` relies on
@@ -25,6 +25,9 @@ vendored = ["eccodes-sys/vendored", "threads"]
 
 # CCSDS packing via libaec — the operational packing of ECMWF GRIB2.
 aec = ["eccodes-sys/aec"]
+
+# JPEG 2000 packing via OpenJPEG.
+jpg = ["eccodes-sys/jpg"]
 
 # Expose `Message::as_raw` and re-export `eccodes_sys`, for handing a message
 # to another C library built on eccodes.

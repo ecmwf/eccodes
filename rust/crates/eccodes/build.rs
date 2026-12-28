@@ -10,7 +10,7 @@ fn main() {
     // Where the libraries are, for the build script of a program that depends
     // only on this crate. Cargo tells it as `DEP_ECCODES_RS_ROOT` and so on,
     // which `bindman_utils::install_runtime_libs()` reads.
-    for key in ["root", "aec_root", "eckit_root"] {
+    for key in ["root", "aec_root", "openjpeg_root", "eckit_root"] {
         if let Ok(value) = env::var(format!("DEP_ECCODES_SYS_{}", key.to_ascii_uppercase())) {
             println!("cargo:{key}={value}");
         }

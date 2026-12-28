@@ -190,52 +190,143 @@ fn build_libaec_if_enabled(
         return None;
     }
     let aec_src = bindman_utils::git_clone(AEC_REPO, AEC_TAG, &src_dir.join("libaec"));
-    Some(build_libaec(build_dir, install_dir, &aec_src, num_jobs))
+    Some(build_shared_library(
+        "libaec",
+        &aec_src,
+        &[],
+        build_dir,
+        install_dir,
+        num_jobs,
+    ))
 }
 
+/// The release of `OpenJPEG` that is built, and the folder below `include` that it
+/// installs its header in.
 #[cfg(feature = "vendored")]
-fn build_libaec(build_dir: &Path, install_dir: &Path, aec_src: &Path, num_jobs: &str) -> PathBuf {
+const OPENJPEG_TAG: &str = "v2.5.4";
+#[cfg(feature = "vendored")]
+const OPENJPEG_HEADERS: &str = "openjpeg-2.5";
+
+/// The JPEG 2000 library of the feature `jpg`: the shared library alone, without
+/// its programs and tests.
+#[cfg(feature = "vendored")]
+fn build_openjpeg_if_enabled(
+    src_dir: &Path,
+    build_dir: &Path,
+    install_dir: &Path,
+    num_jobs: &str,
+) -> Option<PathBuf> {
+    const OPENJPEG_REPO: &str = "https://github.com/uclouvain/openjpeg.git";
+    if !cfg!(feature = "jpg") {
+        return None;
+    }
+    let openjpeg_src =
+        bindman_utils::git_clone(OPENJPEG_REPO, OPENJPEG_TAG, &src_dir.join("openjpeg"));
+    Some(build_shared_library(
+        "openjpeg",
+        &openjpeg_src,
+        &[
+            "-DBUILD_STATIC_LIBS=OFF",
+            "-DBUILD_CODEC=OFF",
+            "-DBUILD_TESTING=OFF",
+        ],
+        build_dir,
+        install_dir,
+        num_jobs,
+    ))
+}
+
+/// Build the `CMake` project in `source` as a shared library, install it and
+/// return its install prefix.
+#[cfg(feature = "vendored")]
+fn build_shared_library(
+    name: &str,
+    source: &Path,
+    options: &[&str],
+    build_dir: &Path,
+    install_dir: &Path,
+    num_jobs: &str,
+) -> PathBuf {
     use std::fs;
     use std::process::Command;
 
-    let aec_build_dir = build_dir.join("libaec");
-    let aec_install_dir = install_dir.join("libaec");
-    fs::create_dir_all(&aec_build_dir).expect("Failed to create libaec build directory");
+    let library_build_dir = build_dir.join(name);
+    let library_install_dir = install_dir.join(name);
+    fs::create_dir_all(&library_build_dir)
+        .unwrap_or_else(|err| panic!("Failed to create {name} build directory: {err}"));
 
-    let mut aec_cmd = Command::new("cmake");
-    aec_cmd
-        .current_dir(&aec_build_dir)
+    let mut cmd = Command::new("cmake");
+    cmd.current_dir(&library_build_dir)
         .arg(format!(
             "-DCMAKE_INSTALL_PREFIX={}",
-            aec_install_dir.display()
+            library_install_dir.display()
         ))
         .arg(format!(
             "-DCMAKE_BUILD_TYPE={}",
             bindman_utils::cmake_build_type()
         ))
-        .arg("-DBUILD_SHARED_LIBS=ON");
+        .arg("-DBUILD_SHARED_LIBS=ON")
+        .args(options);
 
     #[cfg(target_os = "macos")]
-    aec_cmd.arg("-DCMAKE_INSTALL_NAME_DIR=@rpath");
+    cmd.arg("-DCMAKE_INSTALL_NAME_DIR=@rpath");
 
-    aec_cmd.arg(aec_src);
-    bindman_utils::run_command(&mut aec_cmd, "cmake configure libaec");
+    cmd.arg(source);
+    bindman_utils::run_command(&mut cmd, &format!("cmake configure {name}"));
 
     bindman_utils::run_command(
         Command::new("cmake")
             .args(["--build", ".", "--parallel", num_jobs])
-            .current_dir(&aec_build_dir),
-        "cmake build libaec",
+            .current_dir(&library_build_dir),
+        &format!("cmake build {name}"),
     );
 
     bindman_utils::run_command(
         Command::new("cmake")
             .args(["--install", "."])
-            .current_dir(&aec_build_dir),
-        "cmake install libaec",
+            .current_dir(&library_build_dir),
+        &format!("cmake install {name}"),
     );
 
-    aec_install_dir
+    library_install_dir
+}
+
+/// Install prefixes of the codec libraries that are built beside ecCodes,
+/// `None` for one whose feature is off.
+#[cfg(feature = "vendored")]
+struct CodecDirs<'a> {
+    aec: Option<&'a Path>,
+    openjpeg: Option<&'a Path>,
+}
+
+/// The JPEG 2000 options of ecCodes.
+#[cfg(feature = "vendored")]
+fn set_jpeg_options(cmd: &mut std::process::Command, openjpeg_install_dir: Option<&Path>) {
+    cmd.arg(format!(
+        "-DENABLE_JPG={}",
+        bindman_utils::on_off(cfg!(feature = "jpg"))
+    ));
+    // JasPer would be taken from the machine when it has it.
+    cmd.arg("-DENABLE_JPG_LIBJASPER=OFF");
+    // The OpenJPEG of this build, whatever the machine has. `CMAKE_PREFIX_PATH`
+    // would not do: cmake/FindOpenJPEG.cmake looks in `OPENJPEG_PATH` and
+    // `OPENJPEG_DIR` first.
+    if let Some(p) = openjpeg_install_dir {
+        cmd.arg(format!(
+            "-DOPENJPEG_INCLUDE_DIR={}",
+            p.join("include").join(OPENJPEG_HEADERS).display()
+        ));
+        cmd.arg(format!(
+            "-DOPENJPEG_LIBRARY={}",
+            bindman_utils::resolve_lib_dir(p)
+                .join(format!(
+                    "{}openjp2{}",
+                    env::consts::DLL_PREFIX,
+                    env::consts::DLL_SUFFIX
+                ))
+                .display()
+        ));
+    }
 }
 
 #[cfg(feature = "vendored")]
@@ -245,7 +336,7 @@ fn build_eccodes_impl(
     eccodes_src: &Path,
     ecbuild_bin: &Path,
     eckit_root: Option<&str>,
-    aec_install_dir: Option<&Path>,
+    codecs: &CodecDirs,
     num_jobs: &str,
 ) -> PathBuf {
     use std::fs;
@@ -270,7 +361,9 @@ fn build_eccodes_impl(
     fs::create_dir_all(&eccodes_build_dir).expect("Failed to create eccodes build directory");
 
     // `CMake` skips the empty entry of a dependency that is not used.
-    let aec_root = aec_install_dir.map_or_else(String::new, |p| p.display().to_string());
+    let aec_root = codecs
+        .aec
+        .map_or_else(String::new, |p| p.display().to_string());
     let cmake_prefix_path = format!("{};{aec_root}", eckit_root.unwrap_or_default());
 
     let mut cmd = Command::new(ecbuild_bin);
@@ -311,10 +404,7 @@ fn build_eccodes_impl(
         "-DENABLE_AEC={}",
         bindman_utils::on_off(cfg!(feature = "aec"))
     ));
-    cmd.arg(format!(
-        "-DENABLE_JPG={}",
-        bindman_utils::on_off(cfg!(feature = "jpg"))
-    ));
+    set_jpeg_options(&mut cmd, codecs.openjpeg);
     cmd.arg(format!(
         "-DENABLE_PNG={}",
         bindman_utils::on_off(cfg!(feature = "png"))
@@ -377,18 +467,20 @@ fn build_eccodes_impl(
 /// (Linux) so the loader resolves them via rpath at runtime. The leaf binary
 /// is responsible for adding the rpath entries via `bindman_utils::emit_rpaths()`.
 #[cfg(feature = "vendored")]
-fn emit_link_directives(eccodes_install_dir: &Path, aec_install_dir: Option<&Path>) {
+fn emit_link_directives(eccodes_install_dir: &Path, codecs: &CodecDirs) {
     let eccodes_lib_dir = bindman_utils::resolve_lib_dir(eccodes_install_dir);
     println!(
         "cargo:rustc-link-search=native={}",
         eccodes_lib_dir.display()
     );
     println!("cargo:rustc-link-lib=dylib=eccodes");
-    if let Some(p) = aec_install_dir {
-        let aec_lib_dir = bindman_utils::resolve_lib_dir(p);
-        println!("cargo:rustc-link-search=native={}", aec_lib_dir.display());
-        println!("cargo:rustc-link-lib=dylib=aec");
-        println!("cargo:rustc-link-arg=-Wl,-rpath,{}", aec_lib_dir.display());
+    for (name, prefix) in [("aec", codecs.aec), ("openjp2", codecs.openjpeg)] {
+        if let Some(p) = prefix {
+            let lib_dir = bindman_utils::resolve_lib_dir(p);
+            println!("cargo:rustc-link-search=native={}", lib_dir.display());
+            println!("cargo:rustc-link-lib=dylib={name}");
+            println!("cargo:rustc-link-arg=-Wl,-rpath,{}", lib_dir.display());
+        }
     }
 
     // Rpaths for this crate's own test binaries only — `rustc-link-arg` does
@@ -414,11 +506,32 @@ fn emit_link_directives(eccodes_install_dir: &Path, aec_install_dir: Option<&Pat
     if cfg!(feature = "memfs") {
         println!("cargo:memfs=1");
     }
-    if let Some(p) = aec_install_dir {
+    if let Some(p) = codecs.aec {
         println!("cargo:aec_root={}", p.display());
+    }
+    if let Some(p) = codecs.openjpeg {
+        println!("cargo:openjpeg_root={}", p.display());
     }
     if let Some(eckit_root) = eckit_root() {
         println!("cargo:eckit_root={eckit_root}");
+    }
+}
+
+/// Stop when ecCodes was built without JPEG 2000. `CMake` only says so in a line
+/// of its output, and the program would fail when it meets such a message.
+#[cfg(feature = "vendored")]
+fn require_jpeg2000(eccodes_install_dir: &Path) {
+    let header = eccodes_install_dir.join("include/eccodes_config.h");
+    let text = std::fs::read_to_string(&header)
+        .unwrap_or_else(|err| panic!("cannot read {}: {err}", header.display()));
+    for name in ["HAVE_JPEG", "HAVE_LIBOPENJPEG"] {
+        assert!(
+            text.lines()
+                .any(|line| line.split_whitespace().eq(["#define", name, "1"])),
+            "the feature `jpg` asks for JPEG 2000, but ecCodes was built without it: \
+             {name} is not 1 in {}",
+            header.display()
+        );
     }
 }
 
@@ -524,6 +637,15 @@ fn build_vendored(out_dir: &Path) {
     // Build libaec (only when the `aec` feature is enabled)
     let aec_install_dir = build_libaec_if_enabled(&src_dir, &build_dir, &install_dir, &num_jobs);
 
+    // Build OpenJPEG (only when the `jpg` feature is enabled)
+    let openjpeg_install_dir =
+        build_openjpeg_if_enabled(&src_dir, &build_dir, &install_dir, &num_jobs);
+
+    let codecs = CodecDirs {
+        aec: aec_install_dir.as_deref(),
+        openjpeg: openjpeg_install_dir.as_deref(),
+    };
+
     // Build eccodes
     remove_generated_memfs(&build_dir);
     let eccodes_install_dir = build_eccodes_impl(
@@ -532,14 +654,17 @@ fn build_vendored(out_dir: &Path) {
         &eccodes_src,
         &ecbuild_bin,
         eckit_root.as_deref(),
-        aec_install_dir.as_deref(),
+        &codecs,
         &num_jobs,
     );
+    if cfg!(feature = "jpg") {
+        require_jpeg2000(&eccodes_install_dir);
+    }
 
     // Link directly against the install dir. The dylibs were built with
     // `@rpath` install names (macOS) / `$ORIGIN` rpath (Linux), so the leaf
     // binary's `bindman_utils::emit_rpaths()` is what resolves them at runtime.
-    emit_link_directives(&eccodes_install_dir, aec_install_dir.as_deref());
+    emit_link_directives(&eccodes_install_dir, &codecs);
 
     // Generate bindings
     generate_bindings(out_dir, &eccodes_install_dir.join("include"));
