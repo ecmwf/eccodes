@@ -87,6 +87,7 @@ list(APPEND test_c_bins
     codes_dump_action_tree
     codes_set_samples_path
     codes_missing_definitions
+    codes_missing_definitions_read_loop
     codes_compare_keys
     codes_dump_content
     codes_codetable
@@ -151,6 +152,7 @@ if( HAVE_BUILD_TOOLS )
         bufr_check_descriptors
         definitions
         codes_missing_definitions
+        codes_missing_definitions_read_loop
         grib2_version
         grib2_wmo_tables
         grib_accessors
