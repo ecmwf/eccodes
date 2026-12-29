@@ -98,6 +98,18 @@ impl Library {
         feature(name).unwrap_or(false)
     }
 
+    /// The licences of libaec and `OpenJPEG`. Empty in a `system` build.
+    ///
+    /// A `vendored` build makes these libraries for the features `aec` and
+    /// `jpg`. The licences ask that their texts come with every copy of the
+    /// built libraries. So every program with a `vendored` build holds both
+    /// texts, whatever its features are. Let it show them, for example with an
+    /// option `--licenses`.
+    #[must_use]
+    pub const fn third_party_licenses() -> &'static str {
+        THIRD_PARTY_LICENSES
+    }
+
     /// The commit the library was built from.
     #[must_use]
     pub fn git_sha1() -> &'static str {
@@ -161,6 +173,22 @@ impl Library {
         Ok(latitudes)
     }
 }
+
+/// See [`Library::third_party_licenses`]. The texts are those of the releases
+/// that eccodes-sys builds.
+///
+/// `#[used]` keeps them in a program that never shows them.
+#[used]
+static THIRD_PARTY_LICENSES: &str = if cfg!(eccodes_vendored) {
+    concat!(
+        "libaec\n\n",
+        include_str!("../licenses/libaec.txt"),
+        "\nOpenJPEG\n\n",
+        include_str!("../licenses/openjpeg.txt"),
+    )
+} else {
+    ""
+};
 
 /// `codes_get_features` of `eccodes.h`.
 type GetFeatures = unsafe extern "C" fn(*mut c_char, *mut libc::size_t, c_int) -> c_int;

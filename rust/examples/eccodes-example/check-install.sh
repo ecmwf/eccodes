@@ -67,4 +67,13 @@ done <<EOF
 $loaded
 EOF
 
+# The licences of libaec and OpenJPEG ask that their texts come with the libraries.
+# Every program holds them, also `version`, which uses next to nothing of ecCodes.
+for owner in "Mathis Rosenhauer" "Universite catholique de Louvain"; do
+    for name in eccodes-example grib_ls version; do
+        LC_ALL=C grep -aq "$owner" "$tmp/moved/bin/$name" ||
+            fail "$name does not hold the licence of $owner"
+    done
+done
+
 echo "check-install: OK"

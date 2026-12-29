@@ -101,6 +101,14 @@ folder. ecCodes looks there first, so the folder only needs the files that you
 changed. See the [`eccodes` README](https://crates.io/crates/eccodes) for how
 to do this in code.
 
+## Licences of other libraries
+
+A `vendored` build also makes libaec (feature `aec`) and OpenJPEG (feature `jpg`).
+If you give these libraries to others with your program, their licences (BSD,
+2 clauses) ask that you also give their texts. A program that uses the crate
+`eccodes` holds them already. With a program that uses only `eccodes-sys`, give the
+two files of the folder `licenses` of the crate `eccodes`.
+
 ## Copyright and License
 
 Copyright 1996- European Centre for Medium-Range Weather Forecasts (ECMWF).

@@ -22,6 +22,12 @@ fn an_unknown_feature_is_not_there_and_the_library_says_nothing() {
     assert_eq!(*said.lock().expect("the log"), Vec::<String>::new());
 }
 
+#[cfg(not(eccodes_vendored))]
+#[test]
+fn a_system_build_has_no_licences_of_other_libraries() {
+    assert_eq!(Library::third_party_licenses(), "");
+}
+
 /// The tests of a build that makes the C library, as `build.rs` tells.
 #[cfg(eccodes_vendored)]
 mod vendored {
@@ -30,6 +36,14 @@ mod vendored {
     /// Whether the library was built with memfs. eccodes-sys up to 2.51.0 does
     /// not build it in.
     const MEMFS: bool = option_env!("ECCODES_RS_BUILT_MEMFS").is_some();
+
+    #[test]
+    fn a_vendored_build_has_the_licences_of_the_libraries_that_it_makes() {
+        let licenses = Library::third_party_licenses();
+        for owner in ["Mathis Rosenhauer", "Universite catholique de Louvain"] {
+            assert!(licenses.contains(owner), "{owner}");
+        }
+    }
 
     #[test]
     fn a_vendored_build_tells_that_it_has_memfs() {

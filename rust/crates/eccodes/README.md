@@ -79,6 +79,22 @@ The check has limits:
 - `system` builds are not checked. `Library::version()` and
   `Library::has_feature("MEMFS")` tell a program what its library can do.
 
+## Licences of other libraries
+
+A `vendored` build also makes libaec (feature `aec`) and OpenJPEG (feature `jpg`).
+Both features are on by default. If you give these libraries to others with your
+program, their licences (BSD, 2 clauses) ask that you also give their texts. A
+program with a `vendored` build of this crate holds both texts, whatever its
+features are. `Library::third_party_licenses()` returns them, so that the program
+can also show them:
+
+```rust,no_run
+println!("{}", eccodes::Library::third_party_licenses());
+```
+
+A program that uses only `eccodes-sys` does not hold them. With such a program,
+give the files of the folder `licenses` of this crate.
+
 ## Definitions and samples
 
 ecCodes needs its definition and sample files to read and write messages. A
