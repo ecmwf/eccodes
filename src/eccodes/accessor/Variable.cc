@@ -256,6 +256,7 @@ int Variable::pack_string(const char* val, size_t* /*len*/)
     const grib_context* c = context_;
 
     grib_context_free(c, cval_);
+    cval_ = NULL;
     cval_ = grib_context_strdup(c, val);
     dval_ = atof(val);
     fval_ = atof(val);

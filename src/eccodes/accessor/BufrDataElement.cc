@@ -174,9 +174,10 @@ int BufrDataElement::pack_string_array(const char** v, size_t* len)
                              descriptors_->v[elementsDescriptorsIndex_->v[0]->v[idx]]->shortName, *len, numberOfSubsets_);
             return GRIB_ARRAY_TOO_SMALL;
         }
+        grib_sarray* newStrings = grib_sarray_new(*len, 1); /* First: there may be no memory */
         grib_sarray_delete_content(stringValues_->v[idx]); /* ECC-1172 */
         grib_sarray_delete(stringValues_->v[idx]);
-        stringValues_->v[idx] = grib_sarray_new(*len, 1);
+        stringValues_->v[idx] = newStrings;
         for (i = 0; i < *len; i++) {
             s = grib_context_strdup(c, v[i]);
             grib_sarray_push(stringValues_->v[idx], s);
@@ -312,9 +313,10 @@ int BufrDataElement::pack_string(const char* val, size_t* /*len*/)
     }
     if (idx < 0 || (size_t)idx >= stringValues_->n)
         return GRIB_INTERNAL_ERROR;
+    grib_sarray* newStrings = grib_sarray_new(1, 1);   /* First: there may be no memory */
     grib_sarray_delete_content(stringValues_->v[idx]); /* ECC-1172 */
     grib_sarray_delete(stringValues_->v[idx]);
-    stringValues_->v[idx] = grib_sarray_new(1, 1);
+    stringValues_->v[idx] = newStrings;
     s = grib_context_strdup(c, val);
     grib_sarray_push(stringValues_->v[idx], s);
 
@@ -390,8 +392,9 @@ int BufrDataElement::pack_double(const double* val, size_t* len)
                              descriptors_->v[elementsDescriptorsIndex_->v[0]->v[index_]]->shortName, count, numberOfSubsets_);
             return GRIB_ARRAY_TOO_SMALL;
         }
+        grib_darray* newValues = grib_darray_new(count, 1); /* First: there may be no memory */
         grib_darray_delete(numericValues_->v[index_]);
-        numericValues_->v[index_] = grib_darray_new(count, 1);
+        numericValues_->v[index_] = newValues;
 
         for (i = 0; i < count; i++)
             grib_darray_push(numericValues_->v[index_], val[i]);
@@ -419,8 +422,9 @@ int BufrDataElement::pack_long(const long* val, size_t* len)
                              descriptors_->v[elementsDescriptorsIndex_->v[0]->v[index_]]->shortName, count, numberOfSubsets_);
             return GRIB_ARRAY_TOO_SMALL;
         }
+        grib_darray* newValues = grib_darray_new(count, 1); /* First: there may be no memory */
         grib_darray_delete(numericValues_->v[index_]);
-        numericValues_->v[index_] = grib_darray_new(count, 1);
+        numericValues_->v[index_] = newValues;
 
         for (i = 0; i < count; i++) {
             grib_darray_push(numericValues_->v[index_], val[i] == GRIB_MISSING_LONG ? GRIB_MISSING_DOUBLE : val[i]);

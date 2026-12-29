@@ -765,6 +765,7 @@ static int parse(grib_context* gc, const char* filename)
 {
     int err = 0;
     eccodes::sync::LockGuard<eccodes::sync::Mutex> guard(mutex_parse);
+    const eccodes::ReadingDefinitions reading;
 #ifdef YYDEBUG
     {
         extern int grib_yydebug;

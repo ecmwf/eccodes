@@ -9,6 +9,7 @@ execute_process( COMMAND ${CMAKE_COMMAND} -E copy_if_different ${CMAKE_CURRENT_S
 ################################################
 list(APPEND test_c_bins
     codes_oss_scanner_api
+    codes_out_of_memory
     list_codetable_flagtable_keys
     wmo_read_bufr_from_file
     wmo_read_gts_from_file
@@ -153,6 +154,7 @@ if( HAVE_BUILD_TOOLS )
         definitions
         codes_missing_definitions
         codes_missing_definitions_read_loop
+        codes_out_of_memory
         grib2_version
         grib2_wmo_tables
         grib_accessors

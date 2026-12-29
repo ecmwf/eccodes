@@ -18,8 +18,6 @@ namespace eccodes::geo_iterator
 
 #define ITER "Regular Gaussian grid Geoiterator"
 
-/* Largest N which can be encoded in GRIB1 (2 octets). In GRIB2 it is 4 octets */
-#define MAX_GAUSSIAN_N 65535
 
 static void binary_search_gaussian_latitudes(const double xx[], const unsigned long n, double x, long* j);
 
@@ -56,7 +54,7 @@ int Gaussian::init(grib_handle* h, grib_arguments* args)
     start = laf;
 
     if (trunc <= 0 || trunc > MAX_GAUSSIAN_N) {
-        grib_context_log(h->context, GRIB_LOG_ERROR, "%s: Invalid grid: %s=%ld (should be between 1 and %d)",
+        grib_context_log(h->context, GRIB_LOG_ERROR, "%s: Invalid grid: %s=%ld (should be between 1 and %ld)",
                          ITER, numtrunc, trunc, MAX_GAUSSIAN_N);
         return GRIB_WRONG_GRID;
     }

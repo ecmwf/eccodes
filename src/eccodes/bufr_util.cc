@@ -78,6 +78,7 @@ static char** codes_bufr_copy_data_return_copied_keys_(grib_handle* hin, grib_ha
 
     while (codes_bufr_keys_iterator_next(kiter)) {
         char* name = codes_bufr_keys_iterator_get_name(kiter);
+        if (!name) break; /* No memory. The outermost function gives the error */
         // if the copy fails we want to keep copying without any errors.
         //   This is because the copy can be between structures that are not
         //   identical and we want to copy what can be copied and skip what
@@ -123,6 +124,7 @@ static int codes_bufr_copy_data_(grib_handle* hin, grib_handle* hout)
 
     while (codes_bufr_keys_iterator_next(kiter)) {
         char* name = codes_bufr_keys_iterator_get_name(kiter);
+        if (!name) break; /* No memory. The outermost function gives the error */
         // if the copy fails we want to keep copying without any error messages.
         //   This is because the copy can be between structures that are not
         //   identical and we want to copy what can be copied and skip what
