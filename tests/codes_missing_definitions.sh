@@ -330,7 +330,9 @@ check_tool tools_boot grib_get_data two.grib
 check_tool tools_boot grib_ls -B typeOfLevel two.grib
 
 # Second order packing needs a field which is not constant
-echo "set values={$(seq -s, 1 496)}; write;" >vary.rules
+# Not `seq -s,`: on macOS it ends with a comma
+numbers=$(awk 'BEGIN { for (i = 1; i < 496; ++i) printf "%d,", i; print 496 }')
+echo "set values={$numbers}; write;" >vary.rules
 ${tools_dir}/grib_filter -o varied.grib vary.rules two.grib
 check_tool broken_second_order grib_set -r -s packingType=grid_second_order varied.grib out.grib
 if [ $HAVE_PRODUCT_BUFR -eq 1 ]; then
