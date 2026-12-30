@@ -175,7 +175,7 @@ int BufrDataElement::pack_string_array(const char** v, size_t* len)
             return GRIB_ARRAY_TOO_SMALL;
         }
         grib_sarray* newStrings = grib_sarray_new(*len, 1); /* First: there may be no memory */
-        grib_sarray_delete_content(stringValues_->v[idx]); /* ECC-1172 */
+        grib_sarray_delete_content(stringValues_->v[idx]);  /* ECC-1172 */
         grib_sarray_delete(stringValues_->v[idx]);
         stringValues_->v[idx] = newStrings;
         for (i = 0; i < *len; i++) {
