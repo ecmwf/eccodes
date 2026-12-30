@@ -384,7 +384,7 @@ jobs:
 
   mars_client:
     name: mars-client
-    needs: [ci-approval, context, label-gate, validate, resolve, fdb]
+    needs: [ci-approval, context, label-gate, validate, resolve, fdb, mir]
     runs-on: ubuntu-latest
     steps:
       - id: mint
