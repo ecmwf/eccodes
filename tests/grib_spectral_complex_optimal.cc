@@ -26,6 +26,7 @@
 #undef NDEBUG
 #include <assert.h>
 #include <math.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -135,11 +136,11 @@ void repack(codes_handle* h, const char* file, int msg, const char* key, long va
 std::vector<double> synthetic_field(long J, unsigned long seed)
 {
     std::vector<double> v;
-    unsigned long rnd = seed;
+    uint64_t rnd = seed;
     for (long m = 0; m <= J; m++) {
         for (long n = m; n <= J; n++) {
             for (int k = 0; k < 2; k++) {
-                rnd = rnd * 6364136223846793005UL + 1442695040888963407UL;
+                rnd = rnd * 6364136223846793005ULL + 1442695040888963407ULL;
                 const double u = (double)(rnd >> 11) * 0x1p-53;
                 v.push_back((m == 0 && k == 1) ? 0.0 : (2 * u - 1) * pow(n + 1.0, -2.5));
             }

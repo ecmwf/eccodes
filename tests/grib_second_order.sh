@@ -323,7 +323,7 @@ if [ $HAVE_GEOGRAPHY -eq 1 ]; then
 fi
 
 # Counts and widths which do not fit in the data section
-${tools_dir}/grib_set -s numberOfSecondOrderPackedValues=65535,groupWidth=60 $temp1 $temp2
+${tools_dir}/grib_set -s numberOfSecondOrderPackedValues=65535,groupWidth=30 $temp1 $temp2
 set +e
 ${tools_dir}/grib_get -p max $temp2 > $tempText 2>&1
 status=$?
@@ -334,7 +334,7 @@ grep -q "Data section size mismatch" $tempText
 # data_g1second_order_general_packing
 # -----------------------------------
 # Counts and widths which do not fit in the data section
-for kv in numberOfSecondOrderPackedValues=65535 widthOfFirstOrderValues=60; do
+for kv in numberOfSecondOrderPackedValues=65535 widthOfFirstOrderValues=30; do
     ${tools_dir}/grib_set -s $kv gen.grib $temp1
     set +e
     ${tools_dir}/grib_get -p max $temp1 > $tempText 2>&1

@@ -14,6 +14,11 @@
 #include <stdlib.h>
 #include <string>
 
+#ifdef ECCODES_ON_WINDOWS
+    #include <fcntl.h>
+    #include <io.h>
+#endif
+
 #ifdef HAVE_ECKIT_GEO
     #include "eckit/runtime/Main.h"
 #endif
@@ -377,8 +382,12 @@ static int grib_tool_without_orderby(grib_runtime_options* options)
     while (infile != NULL && infile->name != NULL) {
         if (options->print_statistics && options->verbose && !options->json_output)
             fprintf(dump_file, "%s\n", infile->name);
-        if (strcmp(infile->name, "-") == 0)
+        if (strcmp(infile->name, "-") == 0) {
             infile->file = stdin;
+#ifdef ECCODES_ON_WINDOWS
+            _setmode(_fileno(stdin), _O_BINARY);
+#endif
+        }
         else
             infile->file = fopen(infile->name, "rb");
         if (!infile->file) {

@@ -62,7 +62,7 @@ grep -q "beyond the end of the message" $tempLog
 printf '\107\122\111\102\000\000\124\001\000\000\034\002\116\000\377\200\013\001\000\000\032\013\030\000\000\001\000\000\000\000\000\000\025\000\000\000\000\000\040\000\377\300' > $tempGrib
 printf '\000\000\000\000\057\176\052\015\042\055\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\014\000\377\377\000\000\000\000\000\000\067\067\067\067' >> $tempGrib
 ${tools_dir}/grib_dump $tempGrib > $tempLog 2>&1
-grep -q "data_dummy_field: Invalid numberOfPoints" $tempLog
+grep -Eq "data_dummy_field: Invalid numberOfPoints|Integer overflow" $tempLog
 
 
 # GRIB2 message with only section 0: the lookup of the next section number

@@ -53,7 +53,13 @@ void Variable::init(const long length, grib_arguments* args)
                 break;
 
             case GRIB_TYPE_LONG:
-                expression->evaluate_long(hand, &l);
+                if (expression->evaluate_long(hand, &l) == GRIB_OUT_OF_RANGE) {
+                    // The result does not fit in a long (e.g., a product of keys from the message):
+                    // keep it as a double instead of a wrapped value
+                    expression->evaluate_double(hand, &d);
+                    pack_double(&d, &len);
+                    break;
+                }
                 pack_long(&l, &len);
                 break;
 

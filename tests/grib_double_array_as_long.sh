@@ -24,14 +24,14 @@ for sample in regular_ll_sfc_grib1 regular_ll_sfc_grib2; do
     ${tools_dir}/grib_set -d 2.7 ${samp_dir}/${sample}.tmpl $tempGrib
 
     echo 'print "[values:i!1]";' > $tempFilt
-    ${tools_dir}/grib_filter $tempFilt $tempGrib | tr -s ' \n' '\n' > $tempOut
+    ${tools_dir}/grib_filter $tempFilt $tempGrib | tr -s ' \r\n' '\n' > $tempOut
     [ "$(sort -u $tempOut)" = "2" ]
     [ $(wc -l < $tempOut) -eq 496 ]
 done
 
 # Hybrid level coefficients: 92 of A, then 92 of B, the last of which is 1
 echo 'print "[pv:i!1]";' > $tempFilt
-${tools_dir}/grib_filter $tempFilt ${samp_dir}/sh_ml_grib2.tmpl | tr -s ' \n' '\n' > $tempOut
+${tools_dir}/grib_filter $tempFilt ${samp_dir}/sh_ml_grib2.tmpl | tr -s ' \r\n' '\n' > $tempOut
 [ $(wc -l < $tempOut) -eq 184 ]
 [ "$(tail -1 $tempOut)" = "1" ]
 
