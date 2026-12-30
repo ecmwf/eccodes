@@ -135,6 +135,7 @@ int Nearest::grib_nearest_find_generic(
 
         if (*out_lats)
             grib_context_free(h->context, *out_lats);
+        *out_lats = NULL;
         *out_lats = (double*)grib_context_malloc(h->context, nvalues * sizeof(double));
         if (!*out_lats) {
             free(neighbours);
@@ -143,6 +144,7 @@ int Nearest::grib_nearest_find_generic(
 
         if (*out_lons)
             grib_context_free(h->context, *out_lons);
+        *out_lons = NULL;
         *out_lons = (double*)grib_context_malloc(h->context, nvalues * sizeof(double));
         if (!*out_lons) {
             free(neighbours);

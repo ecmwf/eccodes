@@ -301,8 +301,9 @@ int GaussianReduced::init(grib_handle* h, grib_arguments* args)
 
     if ((ret = grib_get_long_internal(h, sorder, &order)) != GRIB_SUCCESS)
         return ret;
-    if (order == 0) {
-        grib_context_log(h->context, GRIB_LOG_ERROR, "%s: Invalid grid: N cannot be 0!", ITER);
+    if (order <= 0 || order > MAX_GAUSSIAN_N) {
+        grib_context_log(h->context, GRIB_LOG_ERROR, "%s: Invalid grid: %s=%ld (should be between 1 and %ld)",
+                         ITER, sorder, order, MAX_GAUSSIAN_N);
         return GRIB_WRONG_GRID;
     }
     if ((ret = grib_get_long_internal(h, snj, &nj)) != GRIB_SUCCESS)

@@ -341,6 +341,7 @@ int SmartTable::get_table_codes()
     }
     if (tableCodes_)
         grib_context_free(context_, tableCodes_);
+    tableCodes_ = NULL;
     tableCodes_ = (long*)grib_context_malloc_clear(context_, count * sizeof(long));
     j = 0;
     for (i = 0; i < size; i++) {

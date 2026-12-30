@@ -30,6 +30,7 @@ int TransientDarray::pack_double(const double* val, size_t* len)
 {
     if (arr_)
         grib_darray_delete(arr_);
+    arr_ = NULL;
     arr_ = grib_darray_new(*len, 10);
 
     for (size_t i = 0; i < *len; i++)
@@ -42,6 +43,7 @@ int TransientDarray::pack_long(const long* val, size_t* len)
 {
     if (arr_)
         grib_darray_delete(arr_);
+    arr_ = NULL;
     arr_ = grib_darray_new(*len, 10);
 
     for (size_t i = 0; i < *len; i++)

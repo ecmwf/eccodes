@@ -49,7 +49,13 @@ eccodes::geo_iterator::Iterator* grib_iterator_factory(grib_handle* h, grib_argu
             it->flags_ = flags;
 
             // No global lock: init() only works on the new iterator and the caller's handle
-            *error = it->init(h, args);
+            try {
+                *error = it->init(h, args);
+            }
+            catch (...) {
+                gribIteratorDelete(it);
+                throw;
+            }
 
             if (*error == GRIB_SUCCESS)
                 return it;

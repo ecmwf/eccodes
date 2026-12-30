@@ -43,7 +43,13 @@ eccodes::geo_nearest::Nearest* grib_nearest_factory(grib_handle* h, grib_argumen
             eccodes::geo_nearest::Nearest* creator = *(table[i].nearest);
             eccodes::geo_nearest::Nearest* it = creator->create();
 
-            *error = it->init(h, args);
+            try {
+                *error = it->init(h, args);
+            }
+            catch (...) {
+                gribNearestDelete(it);
+                throw;
+            }
 
             if (*error == GRIB_SUCCESS)
                 return it;

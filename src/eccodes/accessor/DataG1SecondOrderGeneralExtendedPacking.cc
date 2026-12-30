@@ -420,6 +420,7 @@ int DataG1SecondOrderGeneralExtendedPacking::unpack(double* dvalues, float* fval
         if (dvalues_) {
             if (numberOfValues != dsize_) {
                 grib_context_free(context_, dvalues_);
+                dvalues_ = NULL;
                 dvalues_ = (double*)grib_context_malloc_clear(context_, sizeof(double) * numberOfValues);
             }
         }
@@ -442,6 +443,7 @@ int DataG1SecondOrderGeneralExtendedPacking::unpack(double* dvalues, float* fval
         if (fvalues_) {
             if (numberOfValues != fsize_) {
                 grib_context_free(context_, fvalues_);
+                fvalues_ = NULL;
                 fvalues_ = (float*)grib_context_malloc_clear(context_, sizeof(float) * numberOfValues);
             }
         }

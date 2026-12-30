@@ -641,6 +641,10 @@ static int grib_fieldset_add_(grib_fieldset* set, const char* filename)
     if (!file || !file->handle)
         return err;
 
+    // The file stays open if reading it was interrupted, e.g. because there was no memory
+    if (fseeko(file->handle, 0, SEEK_SET) != 0)
+        return GRIB_IO_PROBLEM;
+
     while ((h = grib_handle_new_from_file(c, file->handle, &ret)) != NULL || ret != GRIB_SUCCESS) {
         if (!h) return ret;
 

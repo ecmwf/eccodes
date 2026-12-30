@@ -217,14 +217,17 @@ grib_accessor* grib_keys_iterator_get_accessor(grib_keys_iterator* kiter)
 
 static int grib_keys_iterator_delete_(grib_keys_iterator* kiter)
 {
+    int err = GRIB_SUCCESS;
     if (kiter) {
+        // grib_keys_iterator_next can only say that there is no other key
+        if (kiter->incomplete) err = GRIB_OUT_OF_MEMORY;
         if (kiter->seen)
             grib_trie_delete(kiter->seen);
         if (kiter->name_space)
             grib_context_free(kiter->handle->context, kiter->name_space);
         grib_context_free(kiter->handle->context, kiter);
     }
-    return 0;
+    return err;
 }
 
 // C-API: Ensure all exceptions are converted to error codes
