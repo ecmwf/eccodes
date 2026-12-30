@@ -188,10 +188,12 @@ int Reduced::find_global(grib_handle* h,
         lats_count_ = n;
 
         if (lats_) grib_context_free(h->context, lats_);
+        lats_ = NULL;
         lats_ = (double*)grib_context_malloc(h->context, lats_count_ * sizeof(double));
         if (!lats_) return GRIB_OUT_OF_MEMORY;
 
         if (lons_) grib_context_free(h->context, lons_);
+        lons_ = NULL;
         lons_ = (double*)grib_context_malloc(h->context, values_count_ * sizeof(double));
         if (!lons_) return GRIB_OUT_OF_MEMORY;
 

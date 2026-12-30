@@ -11,6 +11,7 @@
 
 #include "accessor/Accessor.h"
 #include "grib_api_internal.h"
+#include "ExceptionHandler.h"
 #include "sync/Mutex.h"
 
 static eccodes::sync::Mutex mutex;
@@ -24,14 +25,21 @@ grib_section* grib_create_root_section(const grib_context* context, grib_handle*
         eccodes::sync::LockGuard<eccodes::sync::Mutex> lock(mutex);
         if (h->context->grib_reader == NULL) {
             if ((fpath = grib_context_full_defs_path(h->context, "boot.def")) == NULL) {
-                grib_context_log(h->context, GRIB_LOG_FATAL,
+                eccodes::definitions_missing = true; /* Before logging: the logging procedure is user code */
+                grib_context_log(h->context, GRIB_LOG_ERROR,
                                  "Unable to find boot.def. Context path=%s\n"
                                  "\nPossible causes:\n"
                                  "- The software is not correctly installed\n"
                                  "- The environment variable ECCODES_DEFINITION_PATH is defined but incorrect\n",
                                  context->grib_definition_files_path);
+                grib_context_free(context, s);
+                return NULL;
             }
-            grib_parse_file(h->context, fpath);
+            if (!grib_parse_file(h->context, fpath) && codes_access(fpath, R_OK) != 0) {
+                eccodes::definitions_missing = true; /* Found, but it cannot be read */
+                grib_context_free(context, s);
+                return NULL;
+            }
         }
     }
 

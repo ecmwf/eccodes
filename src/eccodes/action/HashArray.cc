@@ -176,17 +176,17 @@ grib_hash_array_value* HashArray::get_hash_array_impl(grib_handle* h)
     grib_context_log(h->context, GRIB_LOG_DEBUG,
                      "Loading hash_array %s from %s", name_, full);
 
-    h->context->hash_array[id] = c;
     if (c) {
         grib_trie* index = grib_trie_new(context);
-        while (c) {
-            c->index = index;
-            grib_trie_insert_no_replace(index, c->name, c);
-            c = c->next;
+        for (grib_hash_array_value* value = c; value; value = value->next) {
+            value->index = index;
+            grib_trie_insert_no_replace(index, value->name, value);
         }
     }
+    // Last: only a complete entry may be shared, as there may be no memory for the index
+    h->context->hash_array[id] = c;
 
-    return h->context->hash_array[id];
+    return c;
 }
 
 const char* HashArray::get_hash_array_full_path()

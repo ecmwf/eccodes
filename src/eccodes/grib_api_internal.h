@@ -177,6 +177,11 @@ extern int pthread_mutexattr_settype(pthread_mutexattr_t* attr, int type);
 // definitions), of gridSpec (of pl arrays, longer), and the longest, of buffers of the strings of any key (e.g.
 // evaluated, set, compared, printed or dumped)
 constexpr size_t GRIB_STRING_LENGTH = 1024;
+
+// Largest Gaussian number N which can be encoded in GRIB1 (2 octets). In GRIB2 it is 4 octets.
+// The time to compute the Gaussian latitudes grows with the square of N
+constexpr long MAX_GAUSSIAN_N = 65535;
+
 constexpr size_t GRIB_STRING_LENGTH_GRIDSPEC = 10 * 1024;
 constexpr size_t GRIB_STRING_LENGTH_MAX =
     GRIB_STRING_LENGTH_GRIDSPEC > GRIB_STRING_LENGTH ? GRIB_STRING_LENGTH_GRIDSPEC : GRIB_STRING_LENGTH;
@@ -560,6 +565,7 @@ struct grib_handle
     char* gts_header;
     size_t gts_header_len;
     int trie_invalid;
+    int incomplete; /** A change was interrupted: no memory. It can only be deleted (see ExceptionHandler.h) */
 #ifdef __cplusplus
     eccodes::AccessorStore accessor_store;
 #else
@@ -933,6 +939,7 @@ struct grib_index
     int count;
     ProductKind product_kind;
     int unpack_bufr; /* Only meaningful for product_kind of BUFR */
+    int incomplete;  /* As in grib_handle */
 };
 
 /* header compute */
@@ -986,6 +993,7 @@ struct grib_keys_iterator
     grib_accessor** attributes;
     char* prefix;
     grib_trie* seen;
+    int incomplete; /* As in grib_handle: there may be more keys. Told when it is deleted */
 };
 
 /* BUFR-specific keys iterator */
@@ -1003,6 +1011,7 @@ struct bufr_keys_iterator
     grib_accessor** attributes;
     char* prefix;
     grib_trie* seen;
+    int incomplete; /* As in grib_handle: there may be more keys. Told when it is deleted */
 };
 
 /* --------- md5 --------*/

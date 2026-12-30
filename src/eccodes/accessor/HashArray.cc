@@ -44,6 +44,7 @@ int HashArray::pack_long(const long* val, size_t* /*len*/)
     snprintf(s, sizeof(s), "%ld", *val);
     if (key_)
         grib_context_free(context_, key_);
+    key_ = NULL;
     key_ = grib_context_strdup(context_, s);
     ha_ = 0;
     return GRIB_SUCCESS;

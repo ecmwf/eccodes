@@ -363,12 +363,16 @@ int BufrDataArray::get_descriptors()
 
     numberOfDescriptors = grib_bufr_descriptors_array_used_size(expanded_);
     if (canBeMissing_) grib_context_free(c, canBeMissing_);
+    canBeMissing_ = NULL;
     canBeMissing_ = (int*)grib_context_malloc_clear(c, numberOfDescriptors * sizeof(int));
     if (nokeys_) grib_context_free(c, nokeys_);
+    nokeys_ = NULL;
     nokeys_ = (int*)grib_context_malloc_clear(c, numberOfDescriptors * sizeof(int));
     if (refOverrides_) grib_context_free(c, refOverrides_);
+    refOverrides_ = NULL;
     refOverrides_ = (long*)grib_context_malloc_clear(c, numberOfDescriptors * sizeof(long));
     if (hasRefOverride_) grib_context_free(c, hasRefOverride_);
+    hasRefOverride_ = NULL;
     hasRefOverride_ = (int*)grib_context_malloc_clear(c, numberOfDescriptors * sizeof(int));
     for (i = 0; i < numberOfDescriptors; i++)
         canBeMissing_[i] = grib_bufr_descriptor_can_be_missing(expanded_->v[i]);
@@ -2766,6 +2770,7 @@ void BufrDataArray::set_input_replications(grib_handle* h)
     if (grib_get_size(h, "inputDelayedDescriptorReplicationFactor", &nInputReplications) == 0 && nInputReplications != 0) {
         if (inputReplications_)
             grib_context_free(h->context, inputReplications_);
+        inputReplications_ = NULL;
         inputReplications_ = (long*)grib_context_malloc_clear(h->context, sizeof(long) * nInputReplications);
         grib_get_long_array(h, "inputDelayedDescriptorReplicationFactor", inputReplications_, &nInputReplications);
         /* default-> no input replications*/
@@ -2777,6 +2782,7 @@ void BufrDataArray::set_input_replications(grib_handle* h)
     if (grib_get_size(h, "inputExtendedDelayedDescriptorReplicationFactor", &nInputExtendedReplications) == 0 && nInputExtendedReplications != 0) {
         if (inputExtendedReplications_)
             grib_context_free(h->context, inputExtendedReplications_);
+        inputExtendedReplications_ = NULL;
         inputExtendedReplications_ = (long*)grib_context_malloc_clear(h->context, sizeof(long) * nInputExtendedReplications);
         grib_get_long_array(h, "inputExtendedDelayedDescriptorReplicationFactor", inputExtendedReplications_, &nInputExtendedReplications);
         /* default-> no input replications*/
@@ -2788,6 +2794,7 @@ void BufrDataArray::set_input_replications(grib_handle* h)
     if (grib_get_size(h, "inputShortDelayedDescriptorReplicationFactor", &nInputShortReplications) == 0 && nInputShortReplications != 0) {
         if (inputShortReplications_)
             grib_context_free(h->context, inputShortReplications_);
+        inputShortReplications_ = NULL;
         inputShortReplications_ = (long*)grib_context_malloc_clear(h->context, sizeof(long) * nInputShortReplications);
         grib_get_long_array(h, "inputShortDelayedDescriptorReplicationFactor", inputShortReplications_, &nInputShortReplications);
         /* default-> no input replications*/
@@ -2806,6 +2813,7 @@ void BufrDataArray::set_input_bitmap(grib_handle* h)
     if (grib_get_size(h, "inputDataPresentIndicator", &nInputBitmap) == 0 && nInputBitmap != 0) {
         if (inputBitmap_)
             grib_context_free(h->context, inputBitmap_);
+        inputBitmap_ = NULL;
         inputBitmap_ = (double*)grib_context_malloc_clear(h->context, sizeof(double) * nInputBitmap);
         grib_get_double_array(h, "inputDataPresentIndicator", inputBitmap_, &nInputBitmap);
         /* default-> no input bitmap*/
@@ -2835,8 +2843,10 @@ int BufrDataArray::process_elements(int flag, long onlySubset, long startSubset,
 
     /* The data section is decoded only once. If that failed, the arrays of values
      * are incomplete and must not be used, so keep returning the error */
-    if (do_decode_)
+    if (do_decode_) {
+        decode_error_ = GRIB_OUT_OF_MEMORY; /* Stays if there is no memory (an exception) */
         decode_error_ = process_elements_helper(flag, onlySubset, startSubset, endSubset);
+    }
 
     return decode_error_;
 }
@@ -2956,6 +2966,7 @@ int BufrDataArray::process_elements_helper(int flag, long onlySubset, long start
         delete_keys(); /* The data keys point to the arrays deleted here */
         grib_vdarray_delete_content(numericValues_);
         grib_vdarray_delete(numericValues_);
+        numericValues_ = NULL;
         /*printf("dbg process_elements: clear %p\n", (void*)(stringValues_ ));*/
         grib_vsarray_delete_content(stringValues_);
         grib_vsarray_delete(stringValues_);
@@ -2969,6 +2980,7 @@ int BufrDataArray::process_elements_helper(int flag, long onlySubset, long start
         if (elementsDescriptorsIndex_) {
             grib_viarray_delete_content(elementsDescriptorsIndex_);
             grib_viarray_delete(elementsDescriptorsIndex_);
+            elementsDescriptorsIndex_ = NULL;
         }
         elementsDescriptorsIndex_ = grib_viarray_new(100, 100);
         numberOfDecodedSubsets_ = numberOfSubsets_;
@@ -2982,6 +2994,7 @@ int BufrDataArray::process_elements_helper(int flag, long onlySubset, long start
         if (err) return err;
         if (refValList_)
             grib_context_free(c, refValList_);
+        refValList_ = NULL;
         if (refValListSize_ > 0) {
             refValList_ = (long*)grib_context_malloc_clear(c, refValListSize_ * sizeof(long));
             err = grib_get_long_array(get_enclosing_handle(), OVERRIDDEN_REFERENCE_VALUES_KEY, refValList_, &refValListSize_);

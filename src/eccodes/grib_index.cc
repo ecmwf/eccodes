@@ -770,7 +770,7 @@ static void grib_index_delete_(grib_index* index)
 // C-API: Ensure all exceptions are converted to error codes
 void grib_index_delete(grib_index* index)
 {
-    auto result = eccodes::handleExceptions(grib_index_delete_, index);
+    auto result = eccodes::handleExceptionsAlways(grib_index_delete_, index);
     return eccodes::logErrorAndReturnValue(result);
 }
 
@@ -1514,6 +1514,8 @@ grib_index* grib_index_new_from_file(grib_context* c, const char* filename, cons
 
 static int grib_index_get_size_(const grib_index* index, const char* key, size_t* size)
 {
+    if (!index)
+        return GRIB_NULL_INDEX;
     grib_index_key* k = index->keys;
     while (k && strcmp(k->name, key))
         k = k->next;

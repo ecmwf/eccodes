@@ -519,7 +519,7 @@ void grib_fieldset_delete_order_by_(grib_context* c, grib_order_by* order_by)
 
 void grib_fieldset_delete_order_by(grib_context* c, grib_order_by* order_by)
 {
-    auto result = eccodes::handleExceptions(grib_fieldset_delete_order_by_, c, order_by);
+    auto result = eccodes::handleExceptionsAlways(grib_fieldset_delete_order_by_, c, order_by);
     eccodes::logErrorAndReturnValue(result);
 }
 
@@ -615,7 +615,7 @@ static void grib_fieldset_delete_(grib_fieldset* set)
 // C-API: Ensure all exceptions are converted to error codes
 void grib_fieldset_delete(grib_fieldset* set)
 {
-    auto result = eccodes::handleExceptions(grib_fieldset_delete_, set);
+    auto result = eccodes::handleExceptionsAlways(grib_fieldset_delete_, set);
     eccodes::logErrorAndReturnValue(result);
 }
 
@@ -640,6 +640,10 @@ static int grib_fieldset_add_(grib_fieldset* set, const char* filename)
     file = grib_file_open(filename, "r", &err);
     if (!file || !file->handle)
         return err;
+
+    // The file stays open if reading it was interrupted, e.g. because there was no memory
+    if (fseeko(file->handle, 0, SEEK_SET) != 0)
+        return GRIB_IO_PROBLEM;
 
     while ((h = grib_handle_new_from_file(c, file->handle, &ret)) != NULL || ret != GRIB_SUCCESS) {
         if (!h) return ret;
@@ -731,13 +735,20 @@ static grib_handle* grib_fieldset_next_handle_(grib_fieldset* set, int* err)
 // C-API: Ensure all exceptions are converted to error codes
 grib_handle* grib_fieldset_next_handle(grib_fieldset* set, int* err)
 {
-    auto result = eccodes::handleExceptions(grib_fieldset_next_handle_, set, err);
+    auto result = eccodes::handleExceptionsReading(grib_fieldset_next_handle_, set, err);
     return eccodes::updateErrorAndReturnValue(result, err);
 }
 
-int grib_fieldset_count(const grib_fieldset* set)
+static int grib_fieldset_count_(const grib_fieldset* set)
 {
     return set->size;
+}
+
+// C-API: Ensure all exceptions are converted to error codes
+int grib_fieldset_count(const grib_fieldset* set)
+{
+    auto result = eccodes::handleExceptions(grib_fieldset_count_, set);
+    return eccodes::getCount(result);
 }
 
 grib_handle* grib_fieldset_retrieve(grib_fieldset* set, int i, int* err)
