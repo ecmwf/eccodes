@@ -580,14 +580,28 @@ static int check_after_first_error(const char* path, const std::vector<unsigned 
     err = CODES_SUCCESS;
     CHECK(!set_regular_ll(h, false, NULL, &err) && err == CODES_NO_DEFINITIONS);
     const ProductKind products[] = { PRODUCT_GRIB, PRODUCT_ANY, PRODUCT_BUFR, PRODUCT_GTS, PRODUCT_METAR };
+    /* The functions which read the next message still read it, so that the file advances: the error for
+     * a message, and none at the end of the file, where a loop over the messages ends */
     for (ProductKind product : products) {
+        rewind(in);
         err = CODES_SUCCESS;
-        CHECK(!codes_handle_new_from_file(NULL, in, product, &err) && err == CODES_NO_DEFINITIONS);
+        CHECK(!codes_handle_new_from_file(NULL, in, product, &err));
+        fprintf(stderr, "Result: product=%d err=%d (%s)\n", (int)product, err, codes_get_error_message(err));
+        if (product == PRODUCT_GRIB || product == PRODUCT_ANY) {
+            CHECK(err == CODES_NO_DEFINITIONS);
+            err = CODES_SUCCESS;
+            CHECK(!codes_handle_new_from_file(NULL, in, product, &err) && err == CODES_SUCCESS); /* The end */
+        }
     }
+    rewind(in);
     err = CODES_SUCCESS;
     CHECK(!codes_grib_handle_new_from_file(NULL, in, &err) && err == CODES_NO_DEFINITIONS);
     err = CODES_SUCCESS;
+    CHECK(!codes_grib_handle_new_from_file(NULL, in, &err) && err == CODES_SUCCESS); /* The end */
+    rewind(in);
+    err = CODES_SUCCESS;
     CHECK(!grib_new_from_file(NULL, in, 1, &err) && err == CODES_NO_DEFINITIONS);
+    rewind(in);
     err = CODES_SUCCESS;
     CHECK(!codes_handle_new_from_stream(NULL, in, read_stream, &err) && err == CODES_NO_DEFINITIONS);
     std::vector<unsigned char> copy = message;

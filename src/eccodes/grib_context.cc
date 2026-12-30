@@ -132,6 +132,11 @@ static size_t default_write(const grib_context* /*c*/, const void* ptr, size_t s
     return fwrite(ptr, 1, size, (FILE*)stream);
 }
 
+bool eccodes::definitions_are_missing()
+{
+    return definitions_missing;
+}
+
 size_t grib_context_read(const grib_context* c, void* ptr, size_t size, void* stream)
 {
     if (!c) c = grib_context_get_default();

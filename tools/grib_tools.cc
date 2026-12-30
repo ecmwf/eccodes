@@ -9,6 +9,7 @@
  */
 
 #include "grib_tools.h"
+#include "ExceptionHandler.h"
 
 #include <stdlib.h>
 #include <string>
@@ -217,11 +218,13 @@ int grib_tool(int argc, char** argv)
     return ret;
 }
 
-// A missing definition file stops the library for good: every later call fails in the same way,
-// also a read, so a loop which goes on after an error would not end
+// A missing definition file stops the library for good: every later call fails in the same way.
+// The tool ends at the read which reports it, or after the loop over the messages when the file was
+// found missing during the last one
 static void exit_if_no_definitions(int err)
 {
-    if (err == GRIB_NO_DEFINITIONS) {
+    if (err == GRIB_NO_DEFINITIONS || eccodes::definitions_are_missing()) {
+        err = GRIB_NO_DEFINITIONS;
         fprintf(stderr, "%s: ERROR: %s\n", tool_name, grib_get_error_message(err));
         exit(err);
     }
@@ -315,6 +318,7 @@ static int grib_tool_with_orderby(grib_runtime_options* options)
 
         grib_handle_delete(h);
     }
+    exit_if_no_definitions(GRIB_SUCCESS);
 
     if (set->size == 0) fprintf(stderr, "%s: No messages found in fieldset\n", tool_name);
     grib_tool_finalise_action(options);
@@ -456,6 +460,7 @@ static int grib_tool_without_orderby(grib_runtime_options* options)
 
             grib_handle_delete(h);
         }
+        exit_if_no_definitions(GRIB_SUCCESS);
 
         grib_print_file_statistics(options, infile);
 
@@ -614,7 +619,7 @@ static int grib_tool_index(grib_runtime_options* options)
         k2 = k2->next;
     }
 
-    navigate(options->index2->fields, options);
+    exit_if_no_definitions(navigate(options->index2->fields, options));
 
     grib_context_free(c, options->index2->current);
 
@@ -710,6 +715,7 @@ static int grib_tool_onlyfiles(grib_runtime_options* options)
         if (err) return err;
         infile = infile->next;
     }
+    exit_if_no_definitions(GRIB_SUCCESS);
 
     err = grib_tool_finalise_action(options);
 
