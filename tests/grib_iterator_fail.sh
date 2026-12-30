@@ -143,8 +143,24 @@ ECCODES_ECKIT_GEO=0 ${tools_dir}/grib_get_data $tempGrib > $tempText 2>&1
 status=$?
 set -e
 [ $status -ne 0 ]
-grep -q "Invalid grid: N=2147483652" $tempText
+grep -Eq "Invalid grid: N=(2147483652|2147483647)" $tempText
 grep -q "Grid description is wrong or inconsistent" $tempText
+
+
+# Reduced Gaussian grid: N too large. Its Gaussian latitudes would take tens of GB, and years to compute
+${tools_dir}/grib_set -s N=2147483652 $samp_dir/reduced_gg_pl_32_grib2.tmpl $tempGrib
+set +e
+ECCODES_ECKIT_GEO=0 ${tools_dir}/grib_get_data $tempGrib > $tempText 2>&1
+status=$?
+set -e
+[ $status -ne 0 ]
+grep -q "Invalid grid: N=2147483652" $tempText
+set +e
+${tools_dir}/grib_get -p global $tempGrib > $tempText 2>&1
+status=$?
+set -e
+[ $status -ne 0 ]
+grep -q "N=2147483652 should be between 1 and 65535" $tempText
 
 
 # Regular Gaussian: first latitude north of all the Gaussian latitudes

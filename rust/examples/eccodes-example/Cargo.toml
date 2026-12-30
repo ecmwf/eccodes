@@ -14,8 +14,7 @@ vendored = ["eccodes/vendored"]
 system   = ["eccodes/system"]
 
 [dependencies]
-eccodes     = { path = "../../crates/eccodes", default-features = false }
-eccodes-sys = { path = "../../crates/eccodes-sys", default-features = false }
+eccodes = { path = "../../crates/eccodes", default-features = false, features = ["aec"] }
 
 [build-dependencies]
 bindman-utils.workspace = true

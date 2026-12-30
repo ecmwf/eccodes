@@ -811,7 +811,7 @@ static int grib_is_defined_(const grib_handle* h, const char* name)
 int grib_is_defined(const grib_handle* h, const char* name)
 {
     auto result = eccodes::handleExceptions(grib_is_defined_, h, name);
-    return eccodes::getErrorCode(result);
+    return eccodes::getCount(result);
 }
 
 int grib_set_flag(grib_handle* h, const char* name, unsigned long flag)
@@ -2354,7 +2354,7 @@ int grib_values_check(grib_handle* h, grib_values* values, int count)
     return eccodes::getErrorCode(errors);
 }
 
-int codes_copy_key(grib_handle* h1, grib_handle* h2, const char* key, int type)
+static int codes_copy_key_(grib_handle* h1, grib_handle* h2, const char* key, int type)
 {
     double d;
     double* ad;
@@ -2439,6 +2439,13 @@ int codes_copy_key(grib_handle* h1, grib_handle* h2, const char* key, int type)
         default:
             return GRIB_INVALID_TYPE;
     }
+}
+
+// C-API: Ensure all exceptions are converted to error codes
+int codes_copy_key(grib_handle* h1, grib_handle* h2, const char* key, int type)
+{
+    auto result = eccodes::handleExceptions(codes_copy_key_, h1, h2, key, type);
+    return eccodes::getErrorCode(result);
 }
 
 int codes_compare_key(grib_handle* h1, grib_handle* h2, const char* key, int /*compare_flags*/)

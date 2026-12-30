@@ -4,16 +4,16 @@ use std::ffi::c_void;
 use std::fmt;
 use std::io::Write;
 use std::marker::PhantomData;
-use std::mem::ManuallyDrop;
 use std::ptr::{self, NonNull};
 
 use eccodes_sys as sys;
 
 use crate::error::{Code, Error, ErrorContext, Result, check};
-use crate::ffi;
+use crate::ffi::{self, CBytes};
 use crate::key::{Key, KeyElement, KeyForce, KeyGet, KeySet};
 use crate::keys::KeysQuery;
 use crate::kind::{Any, Bufr, Grib, Kind, MessageKind};
+use crate::library;
 
 /// One message: a GRIB field, a BUFR observation set, a GTS bulletin.
 ///
@@ -39,8 +39,34 @@ use crate::kind::{Any, Bufr, Grib, Kind, MessageKind};
 /// # }
 /// ```
 pub struct Message<K: MessageKind = Any> {
-    raw: NonNull<sys::codes_handle>,
+    handle: Handle,
     _kind: PhantomData<K>,
+}
+
+/// A `codes_handle` and, when the library reads memory of ours, that memory.
+///
+/// SAFETY: a handle made over `CBytes` reads them in place, and writes into them
+/// while the message fits; a message that outgrows them moves to memory of the
+/// library, which never frees ours. So they must live as long as the handle.
+/// That holds by construction: the two are one value, and `drop` deletes the
+/// handle before the fields are dropped.
+struct Handle {
+    raw: NonNull<sys::codes_handle>,
+    /// `None` when the library owns the memory of the handle.
+    _bytes: Option<CBytes>,
+}
+
+// SAFETY: the sole owner of its C object and of `_bytes`; the C library lets a
+// handle move between threads.
+unsafe impl Send for Handle {}
+
+impl Drop for Handle {
+    fn drop(&mut self) {
+        // SAFETY: a valid handle owned by us, deleted exactly once, with
+        // `_bytes` still allocated; the return code carries nothing actionable
+        // during destruction.
+        unsafe { sys::codes_handle_delete(self.raw.as_ptr()) };
+    }
 }
 
 /// A GRIB message — [`Message<Grib>`].
@@ -49,53 +75,62 @@ pub type GribMessage = Message<Grib>;
 /// A BUFR message — [`Message<Bufr>`].
 pub type BufrMessage = Message<Bufr>;
 
-// SAFETY: a message owns its C object exclusively, and the C library lets a
-// handle move between threads. Deliberately not `Sync`: handles cache decoded
-// accessors internally, so even a `&self` call mutates them.
+// SAFETY: a message is its `Handle`, which can move between threads; `K` is
+// only a tag. Deliberately not `Sync`: handles cache decoded accessors
+// internally, so even a `&self` call mutates them.
 unsafe impl<K: MessageKind> Send for Message<K> {}
 
-impl<K: MessageKind> Drop for Message<K> {
-    fn drop(&mut self) {
-        // SAFETY: a valid handle owned by us, freed exactly once; the return
-        // code carries nothing actionable during destruction.
-        unsafe { sys::codes_handle_delete(self.raw.as_ptr()) };
-    }
-}
-
 impl<K: MessageKind> Message<K> {
+    /// A message over a handle whose memory the library owns.
     pub(crate) const fn from_raw(raw: NonNull<sys::codes_handle>) -> Self {
         Self {
-            raw,
+            handle: Handle { raw, _bytes: None },
             _kind: PhantomData,
         }
     }
 
+    /// The message in `bytes`, which it keeps and the library reads in place.
+    pub(crate) fn from_c_bytes(bytes: CBytes) -> Result<Self> {
+        library::check_loaded()?;
+        let (data, len) = bytes.as_raw_parts();
+        // SAFETY: a NULL context selects the default one; `data` are `len`
+        // bytes the handle may read and write, and `Handle` keeps them for as
+        // long as it has the handle.
+        let raw = unsafe {
+            sys::codes_handle_new_from_message(
+                ptr::null_mut(),
+                data.cast_const().cast::<c_void>(),
+                len,
+            )
+        };
+        let raw = NonNull::new(raw).ok_or_else(|| Error::from(Code::InvalidMessage))?;
+        Ok(Self {
+            handle: Handle {
+                raw,
+                _bytes: Some(bytes),
+            },
+            _kind: PhantomData,
+        })
+    }
+
     pub(crate) const fn as_ptr(&self) -> *mut sys::codes_handle {
-        self.raw.as_ptr()
+        self.handle.raw.as_ptr()
     }
 
     /// Decode a message from its raw bytes, copying them.
     ///
     /// Fails with [`Code::InvalidMessage`] if the bytes do not hold the
-    /// product this type is tagged with.
+    /// product this type is tagged with, or the library cannot create a message
+    /// from them.
     pub fn from_bytes(bytes: &[u8]) -> Result<Self> {
-        if let Some(expected) = K::EXPECTED
-            && Kind::from_bytes(bytes) != expected
+        if bytes.is_empty()
+            || K::EXPECTED.is_some_and(|expected| Kind::from_bytes(bytes) != expected)
         {
             return Err(Error::from(Code::InvalidMessage));
         }
-        // SAFETY: a NULL context selects the default one; `bytes` is valid for
-        // its own length and the library copies out of it before returning.
-        let raw = unsafe {
-            sys::codes_handle_new_from_message_copy(
-                ptr::null_mut(),
-                bytes.as_ptr().cast::<c_void>(),
-                bytes.len(),
-            )
-        };
-        NonNull::new(raw)
-            .map(Self::from_raw)
-            .ok_or_else(|| Error::from(Code::InvalidMessage))
+        // Not `codes_handle_new_from_message_copy`: inside ecCodes it
+        // dereferences NULL for a message that cannot be created.
+        Self::from_c_bytes(CBytes::copy_of(bytes)?)
     }
 
     /// The product this message actually holds, from its framing.
@@ -198,6 +233,10 @@ impl<K: MessageKind> Message<K> {
     // ---- the message itself ----
 
     /// The message's raw bytes, borrowed from the message.
+    ///
+    /// Never more than the library holds for the message. A damaged message,
+    /// or a BUFR message made one of edition 2, can claim more (its
+    /// `totalLength` key); these are then the bytes it has.
     pub fn as_bytes(&self) -> Result<&[u8]> {
         let mut bytes: *const c_void = ptr::null();
         let mut len: usize = 0;
@@ -209,10 +248,53 @@ impl<K: MessageKind> Message<K> {
         if bytes.is_null() {
             return Err(Error::from(Code::NullPointer));
         }
-        // SAFETY: the library handed us `len` readable bytes it owns; the
-        // `&self` borrow keeps the message, and therefore that buffer, alive
-        // for as long as the slice.
+        // From 2.51.0 on ecCodes does this itself.
+        let len = self.held_fewer_than(len)?.unwrap_or(len);
+        // SAFETY: the library holds at least `len` bytes at `bytes`, just
+        // checked; the `&self` borrow keeps the message, and therefore that
+        // memory, alive for as long as the slice.
         Ok(unsafe { std::slice::from_raw_parts(bytes.cast::<u8>(), len) })
+    }
+
+    /// `Some(count)` if the library holds only `count` bytes for this message,
+    /// fewer than `len`.
+    ///
+    /// The length the library gives is the message's `totalLength`, which
+    /// ecCodes before 2.51.0 does not compare with the memory the message has,
+    /// be it ours or the library's: a damaged message claims more, and so does
+    /// a BUFR message after its edition is set to 2. `codes_get_message_copy`
+    /// goes by the memory: it refuses a buffer that is too small for that and
+    /// copies nothing, and otherwise says how much it copied. So it is offered
+    /// room for one byte less than `len`, in steps, as `len` can be more than
+    /// there is memory.
+    fn held_fewer_than(&self, len: usize) -> Result<Option<usize>> {
+        /// The room offered first, and the most for a short message.
+        const FIRST: usize = 1 << 20;
+
+        let Some(most) = len.checked_sub(1) else {
+            return Ok(None);
+        };
+        // Never read, and not even touched when the answer is no.
+        let mut spare = Vec::<u8>::new();
+        let mut room = most.min(FIRST);
+        loop {
+            // Only a message about as long as `room` gets here with it.
+            spare
+                .try_reserve_exact(room)
+                .map_err(|_| Error::from(Code::OutOfMemory))?;
+            let mut held = room;
+            let copied = check!(sys::codes_get_message_copy(
+                self.as_ptr(),
+                spare.as_mut_ptr().cast::<c_void>(),
+                &raw mut held,
+            ));
+            match copied {
+                Ok(()) => return Ok(Some(held)),
+                Err(err) if err.code() != Some(Code::BufferTooSmall) => return Err(err),
+                Err(_) if room == most => return Ok(None),
+                Err(_) => room = most.min(room.saturating_mul(16)),
+            }
+        }
     }
 
     /// The message's raw bytes, copied out.
@@ -228,11 +310,10 @@ impl<K: MessageKind> Message<K> {
         Ok(buf)
     }
 
-    /// The message's size in bytes.
+    /// The message's size in bytes: the length of
+    /// [`as_bytes`](Self::as_bytes).
     pub fn byte_len(&self) -> Result<usize> {
-        let mut len: usize = 0;
-        check!(sys::codes_get_message_size(self.as_ptr(), &raw mut len))?;
-        Ok(len)
+        Ok(self.as_bytes()?.len())
     }
 
     /// Where this message started in the file it was read from.
@@ -286,10 +367,11 @@ impl<K: MessageKind> Message<K> {
 
     /// Re-tag this message as another product, keeping the same C object.
     pub(crate) fn retag<T: MessageKind>(self) -> Message<T> {
-        // The handle moves out of `self` without running its destructor: the
-        // new tag takes over ownership of the same C object.
-        let this = ManuallyDrop::new(self);
-        Message::from_raw(this.raw)
+        // The handle moves, with its memory, into a value of the new tag.
+        Message {
+            handle: self.handle,
+            _kind: PhantomData,
+        }
     }
 
     /// The underlying `codes_handle`, for handing this message to another
@@ -300,7 +382,7 @@ impl<K: MessageKind> Message<K> {
     #[cfg(feature = "raw")]
     #[must_use]
     pub const fn as_raw(&self) -> *mut sys::codes_handle {
-        self.raw.as_ptr()
+        self.handle.raw.as_ptr()
     }
 }
 
@@ -317,6 +399,7 @@ impl Message<Any> {
     /// Build a message from one of the library's samples, e.g. `"GRIB2"` or
     /// `"BUFR4"` — see [`Library::samples_path`](crate::Library::samples_path).
     pub fn from_sample(name: impl AsRef<str>) -> Result<Self> {
+        library::check_loaded()?;
         let name = name.as_ref();
         let cname = ffi::cstring(name)?;
         // SAFETY: a NULL context selects the default one; `cname` is
@@ -370,6 +453,7 @@ impl Message<Any> {
 impl GribMessage {
     /// Build a GRIB message from a sample, e.g. `"GRIB2"`.
     pub fn from_sample(name: impl AsRef<str>) -> Result<Self> {
+        library::check_loaded()?;
         let name = name.as_ref();
         let cname = ffi::cstring(name)?;
         // SAFETY: a NULL context selects the default one; `cname` is
@@ -392,6 +476,7 @@ impl GribMessage {
 impl BufrMessage {
     /// Build a BUFR message from a sample, e.g. `"BUFR4"`.
     pub fn from_sample(name: impl AsRef<str>) -> Result<Self> {
+        library::check_loaded()?;
         let name = name.as_ref();
         let cname = ffi::cstring(name)?;
         // SAFETY: a NULL context selects the default one; `cname` is

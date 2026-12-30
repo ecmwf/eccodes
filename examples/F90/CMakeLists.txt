@@ -4,6 +4,7 @@
 configure_file( include.ctest.sh.in  include.ctest.sh  @ONLY )
 
 list( APPEND test_bins
+    codes_missing_definitions
     bufr_attributes
     bufr_clone
     bufr_copy_data
@@ -88,6 +89,7 @@ endforeach()
 ####################
 if( HAVE_BUILD_TOOLS )
     list( APPEND tests_sanity
+          codes_missing_definitions
           codes_ecc-1392
           codes_datetime_julian
           codes_set_paths
@@ -162,6 +164,7 @@ if( HAVE_BUILD_TOOLS )
 else()
     # No command line tools
     list( APPEND tests_sanity
+          codes_missing_definitions
           grib_set_pv
           grib_set_data
           grib_set_data_force

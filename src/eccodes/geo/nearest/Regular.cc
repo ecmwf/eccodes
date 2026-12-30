@@ -148,6 +148,7 @@ int Regular::find(grib_handle* h,
 
         if (lats_)
             grib_context_free(c, lats_);
+        lats_ = NULL;
         lats_ = (double*)grib_context_malloc(c, lats_count_ * sizeof(double));
         if (!lats_) {
             grib_iterator_delete(iter);
@@ -156,6 +157,7 @@ int Regular::find(grib_handle* h,
 
         if (lons_)
             grib_context_free(c, lons_);
+        lons_ = NULL;
         lons_ = (double*)grib_context_malloc(c, lons_count_ * sizeof(double));
         if (!lons_) {
             grib_iterator_delete(iter);

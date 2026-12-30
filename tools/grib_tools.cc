@@ -9,9 +9,15 @@
  */
 
 #include "grib_tools.h"
+#include "ExceptionHandler.h"
 
 #include <stdlib.h>
 #include <string>
+
+#ifdef ECCODES_ON_WINDOWS
+    #include <fcntl.h>
+    #include <io.h>
+#endif
 
 #ifdef HAVE_ECKIT_GEO
     #include "eckit/runtime/Main.h"
@@ -217,6 +223,18 @@ int grib_tool(int argc, char** argv)
     return ret;
 }
 
+// A missing definition file stops the library for good: every later call fails in the same way.
+// The tool ends at the read which reports it, or after the loop over the messages when the file was
+// found missing during the last one
+static void exit_if_no_definitions(int err)
+{
+    if (err == GRIB_NO_DEFINITIONS || eccodes::definitions_are_missing()) {
+        err = GRIB_NO_DEFINITIONS;
+        fprintf(stderr, "%s: ERROR: %s\n", tool_name, grib_get_error_message(err));
+        exit(err);
+    }
+}
+
 static int grib_tool_with_orderby(grib_runtime_options* options)
 {
     int err = 0;
@@ -260,6 +278,7 @@ static int grib_tool_with_orderby(grib_runtime_options* options)
     grib_context_set_handle_file_count(c, 0);  /* ECC-873 */
     grib_context_set_handle_total_count(c, 0); /* ECC-873 */
     while (!options->skip_all && ((h = grib_fieldset_next_handle(set, &err)) != NULL || err != GRIB_SUCCESS)) {
+        exit_if_no_definitions(err);
         options->handle_count++;
         grib_context_set_handle_file_count(c, options->handle_count);  /* ECC-873 */
         grib_context_set_handle_total_count(c, options->handle_count); /* ECC-873 */
@@ -304,6 +323,7 @@ static int grib_tool_with_orderby(grib_runtime_options* options)
 
         grib_handle_delete(h);
     }
+    exit_if_no_definitions(GRIB_SUCCESS);
 
     if (set->size == 0) fprintf(stderr, "%s: No messages found in fieldset\n", tool_name);
     grib_tool_finalise_action(options);
@@ -362,8 +382,12 @@ static int grib_tool_without_orderby(grib_runtime_options* options)
     while (infile != NULL && infile->name != NULL) {
         if (options->print_statistics && options->verbose && !options->json_output)
             fprintf(dump_file, "%s\n", infile->name);
-        if (strcmp(infile->name, "-") == 0)
+        if (strcmp(infile->name, "-") == 0) {
             infile->file = stdin;
+#ifdef ECCODES_ON_WINDOWS
+            _setmode(_fileno(stdin), _O_BINARY);
+#endif
+        }
         else
             infile->file = fopen(infile->name, "rb");
         if (!infile->file) {
@@ -394,6 +418,7 @@ static int grib_tool_without_orderby(grib_runtime_options* options)
         while (!options->skip_all && ((h = grib_handle_new_from_file_x(c, infile->file, options->mode,
                                                                        options->headers_only, &err)) != NULL ||
                                       err != GRIB_SUCCESS)) {
+            exit_if_no_definitions(err);
             infile->handle_count++;
             options->handle_count++;
 
@@ -444,6 +469,7 @@ static int grib_tool_without_orderby(grib_runtime_options* options)
 
             grib_handle_delete(h);
         }
+        exit_if_no_definitions(GRIB_SUCCESS);
 
         grib_print_file_statistics(options, infile);
 
@@ -602,7 +628,7 @@ static int grib_tool_index(grib_runtime_options* options)
         k2 = k2->next;
     }
 
-    navigate(options->index2->fields, options);
+    exit_if_no_definitions(navigate(options->index2->fields, options));
 
     grib_context_free(c, options->index2->current);
 
@@ -698,6 +724,7 @@ static int grib_tool_onlyfiles(grib_runtime_options* options)
         if (err) return err;
         infile = infile->next;
     }
+    exit_if_no_definitions(GRIB_SUCCESS);
 
     err = grib_tool_finalise_action(options);
 

@@ -34,9 +34,11 @@ files="spectral_complex.grib1 spherical_model_level.grib1 spherical_model_level.
 
 # Bits per value (odd ones included), the best-precision scaling, a decimal scale factor, another
 # sub-truncation and the conversion between editions
-settings="bitsPerValue=16 bitsPerValue=1 bitsPerValue=7 bitsPerValue=13 bitsPerValue=24 bitsPerValue=32
+settings="bitsPerValue=16 bitsPerValue=1 bitsPerValue=7 bitsPerValue=13 bitsPerValue=24
           optimizeScaleFactor=1,bitsPerValue=16 decimalScaleFactor=2 subSetJ=10,subSetK=10,subSetM=10
           edition=2 edition=1"
+# At most 31 bits per value where long has 32 bits
+[ $ECCODES_ON_WINDOWS -eq 1 ] || settings="$settings bitsPerValue=32"
 
 for f in $files; do
     for s in $settings; do

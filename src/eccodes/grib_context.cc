@@ -14,11 +14,14 @@
 #include <errno.h>
 #include <stdarg.h>
 #include <stdlib.h>
+#include <new>
 
 #ifndef ECCODES_ON_WINDOWS
     #include <unistd.h>
 #else
     #include <fcntl.h> /* Windows: for _O_BINARY */
+    #include <io.h>    /* _fileno */
+    #include <sys/stat.h>
 #endif
 
 #ifdef ENABLE_FLOATING_POINT_EXCEPTIONS
@@ -65,22 +68,14 @@ static void default_buffer_free(const grib_context* /*c*/, void* p)
     free(p);
 }
 
-static void* default_buffer_malloc(const grib_context* c, size_t size)
+static void* default_buffer_malloc(const grib_context* /*c*/, size_t size)
 {
-    void* ret = malloc(size);
-    if (!ret) {
-        grib_context_log(c, GRIB_LOG_FATAL, "%s: error allocating %zu bytes", __func__, size);
-    }
-    return ret;
+    return malloc(size);
 }
 
-static void* default_buffer_realloc(const grib_context* c, void* p, size_t size)
+static void* default_buffer_realloc(const grib_context* /*c*/, void* p, size_t size)
 {
-    void* ret = realloc(p, size);
-    if (!ret) {
-        grib_context_log(c, GRIB_LOG_FATAL, "%s: error allocating %zu bytes", __func__, size);
-    }
-    return ret;
+    return realloc(p, size);
 }
 
 static void default_free(const grib_context* /*c*/, void* p)
@@ -88,22 +83,14 @@ static void default_free(const grib_context* /*c*/, void* p)
     free(p);
 }
 
-static void* default_malloc(const grib_context* c, size_t size)
+static void* default_malloc(const grib_context* /*c*/, size_t size)
 {
-    void* ret = malloc(size);
-    if (!ret) {
-        grib_context_log(c, GRIB_LOG_FATAL, "%s: error allocating %zu bytes", __func__, size);
-    }
-    return ret;
+    return malloc(size);
 }
 
-static void* default_realloc(const grib_context* c, void* p, size_t size)
+static void* default_realloc(const grib_context* /*c*/, void* p, size_t size)
 {
-    void* ret = realloc(p, size);
-    if (!ret) {
-        grib_context_log(c, GRIB_LOG_FATAL, "%s: error allocating %zu bytes", __func__, size);
-    }
-    return ret;
+    return realloc(p, size);
 }
 #endif
 
@@ -114,6 +101,13 @@ static size_t default_read(const grib_context* /*c*/, void* ptr, size_t size, vo
 
 static off_t default_tell(const grib_context* /*c*/, void* stream)
 {
+#ifdef ECCODES_ON_WINDOWS
+    // The Windows C runtime reports a position for pipes and lets fseek "succeed" on them,
+    // discarding buffered data. Report them as not seekable, as ftello does elsewhere
+    struct _stat64 st;
+    if (_fstat64(_fileno((FILE*)stream), &st) != 0 || (st.st_mode & _S_IFMT) != _S_IFREG)
+        return -1;
+#endif
     return ftello((FILE*)stream);
 }
 
@@ -132,21 +126,29 @@ static size_t default_write(const grib_context* /*c*/, const void* ptr, size_t s
     return fwrite(ptr, 1, size, (FILE*)stream);
 }
 
+bool eccodes::definitions_are_missing()
+{
+    return definitions_missing;
+}
+
 size_t grib_context_read(const grib_context* c, void* ptr, size_t size, void* stream)
 {
     if (!c) c = grib_context_get_default();
+    const eccodes::UserCallback callback; /* The procedures of grib_context_set_data_accessing_proc */
     return c->read(c, ptr, size, stream);
 }
 
 off_t grib_context_tell(const grib_context* c, void* stream)
 {
     if (!c) c = grib_context_get_default();
+    const eccodes::UserCallback callback;
     return c->tell(c, stream);
 }
 
 int grib_context_seek(const grib_context* c, off_t offset, int whence, void* stream)
 {
     if (!c) c = grib_context_get_default();
+    const eccodes::UserCallback callback;
     return c->seek(c, offset, whence, stream);
 }
 
@@ -549,7 +551,7 @@ static grib_context* grib_context_get_default_()
 // C-API: Ensure all exceptions are converted to error codes
 grib_context* grib_context_get_default()
 {
-    auto result = eccodes::handleExceptions(grib_context_get_default_);
+    auto result = eccodes::handleExceptionsAlways(grib_context_get_default_);
     return eccodes::logErrorAndReturnValue(result);
 }
 
@@ -618,6 +620,7 @@ static int init_definition_files_dir(grib_context* c)
     char path[ECC_PATH_MAXLEN];
     char* p = NULL;
     char* lasts = NULL;
+    grib_string_list* first = NULL; /* Stored in the context when it is complete: there may be no memory */
     grib_string_list* next = NULL;
 
     if (!c) c = grib_context_get_default();
@@ -640,8 +643,8 @@ static int init_definition_files_dir(grib_context* c)
 
     if (*p != ECC_PATH_DELIMITER_CHAR) {
         /* No delimiter found so this is a single directory */
-        c->grib_definition_files_dir = (grib_string_list*)grib_context_malloc_clear_persistent(c, sizeof(grib_string_list));
-        c->grib_definition_files_dir->value = codes_resolve_path(c, path);
+        first = (grib_string_list*)grib_context_malloc_clear_persistent(c, sizeof(grib_string_list));
+        first->value = codes_resolve_path(c, path);
     }
     else {
         /* Definitions path contains multiple directories */
@@ -653,14 +656,15 @@ static int init_definition_files_dir(grib_context* c)
                 next = next->next;
             }
             else {
-                c->grib_definition_files_dir = (grib_string_list*)grib_context_malloc_clear_persistent(c, sizeof(grib_string_list));
-                next = c->grib_definition_files_dir;
+                first = (grib_string_list*)grib_context_malloc_clear_persistent(c, sizeof(grib_string_list));
+                next = first;
             }
             next->value = codes_resolve_path(c, dir);
             dir = strtok_r(NULL, ECC_PATH_DELIMITER_STR, &lasts);
         }
     }
 
+    c->grib_definition_files_dir = first;
     return err;
 }
 
@@ -840,7 +844,7 @@ static void grib_context_delete_(grib_context* c)
 // C-API: Ensure all exceptions are converted to error codes
 void grib_context_delete(grib_context* c)
 {
-    auto result = eccodes::handleExceptions(grib_context_delete_, c);
+    auto result = eccodes::handleExceptionsAlways(grib_context_delete_, c);
     return eccodes::logErrorAndReturnValue(result);
 }
 
@@ -872,7 +876,7 @@ static void grib_context_set_definitions_path_(grib_context* c, const char* path
 // C-API: Ensure all exceptions are converted to error codes
 void grib_context_set_definitions_path(grib_context* c, const char* path)
 {
-    auto result = eccodes::handleExceptions(grib_context_set_definitions_path_, c, path);
+    auto result = eccodes::handleExceptionsAlways(grib_context_set_definitions_path_, c, path);
     return eccodes::logErrorAndReturnValue(result);
 }
 
@@ -891,7 +895,7 @@ static void grib_context_set_samples_path_(grib_context* c, const char* path)
 // C-API: Ensure all exceptions are converted to error codes
 void grib_context_set_samples_path(grib_context* c, const char* path)
 {
-    auto result = eccodes::handleExceptions(grib_context_set_samples_path_, c, path);
+    auto result = eccodes::handleExceptionsAlways(grib_context_set_samples_path_, c, path);
     return eccodes::logErrorAndReturnValue(result);
 }
 
@@ -920,6 +924,26 @@ void* grib_context_malloc_clear_persistent(const grib_context* c, size_t size)
     return p;
 }
 
+// The size of a request for memory can come from a message, so a failure must not end the process. Most of
+// the callers do not check for NULL: the exception ends the work on the message where it stands, and the
+// functions of the C-API convert it to GRIB_OUT_OF_MEMORY (see ExceptionHandler.h).
+// Before memory of an object is freed and requested again, set the pointer to NULL: the object lives on.
+// Persistent memory is different: it is for the definitions, which are shared, and its failure is fatal
+[[noreturn]] static void out_of_memory(const grib_context* c, const char* func, size_t size)
+{
+    eccodes::memory_failed = true;
+    if (eccodes::reading_definitions) {
+        eccodes::definitions_missing = true; /* Before logging: the logging procedure is user code */
+        grib_context_log(c, GRIB_LOG_ERROR,
+                         "%s: error allocating %zu bytes while reading the definitions. "
+                         "No message can be handled any more",
+                         func, size);
+        throw std::bad_alloc();
+    }
+    grib_context_log(c, GRIB_LOG_ERROR, "%s: error allocating %zu bytes", func, size);
+    throw std::bad_alloc();
+}
+
 void* grib_context_malloc(const grib_context* c, size_t size)
 {
     void* p = NULL;
@@ -929,7 +953,7 @@ void* grib_context_malloc(const grib_context* c, size_t size)
     else
         p = c->alloc_mem(c, size);
     if (!p) {
-        grib_context_log(c, GRIB_LOG_FATAL, "%s: error allocating %zu bytes", __func__, size);
+        out_of_memory(c, __func__, size);
     }
     return p;
 }
@@ -938,10 +962,10 @@ void* grib_context_realloc(const grib_context* c, void* p, size_t size)
 {
     void* q;
     if (!c) c = grib_context_get_default();
+    if (size == 0) size = 1; /* With 0, realloc may free the memory and return NULL */
     q = c->realloc_mem(c, p, size);
     if (!q) {
-        grib_context_log(c, GRIB_LOG_FATAL, "%s: error allocating %zu bytes", __func__, size);
-        return NULL;
+        out_of_memory(c, __func__, size);
     }
     return q;
 }
@@ -974,8 +998,7 @@ void* grib_context_buffer_malloc(const grib_context* c, size_t size)
     else
         p = c->alloc_buffer_mem(c, size);
     if (!p) {
-        grib_context_log(c, GRIB_LOG_FATAL, "%s: error allocating %zu bytes", __func__, size);
-        return NULL;
+        out_of_memory(c, __func__, size);
     }
     return p;
 }
@@ -989,10 +1012,10 @@ void grib_context_buffer_free(const grib_context* c, void* p)
 
 void* grib_context_buffer_realloc(const grib_context* c, void* p, size_t size)
 {
+    if (size == 0) size = 1; /* With 0, realloc may free the memory and return NULL */
     void* q = c->realloc_buffer_mem(c, p, size);
     if (!q) {
-        grib_context_log(c, GRIB_LOG_FATAL, "%s: error allocating %zu bytes", __func__, size);
-        return NULL;
+        out_of_memory(c, __func__, size);
     }
     return q;
 }
@@ -1046,8 +1069,10 @@ void grib_context_log(const grib_context* c, int level, const char* fmt, ...)
             // }
         }
 
-        if (c->output_log)
+        if (c->output_log) {
+            const eccodes::UserCallback callback; /* What the logging procedure calls is checked */
             c->output_log(c, level, msg);
+        }
     }
 }
 
@@ -1059,6 +1084,7 @@ void grib_context_print(const grib_context* c, void* descriptor, const char* fmt
     va_start(list, fmt);
     vsnprintf(msg, sizeof(msg), fmt, list);
     va_end(list);
+    const eccodes::UserCallback callback; /* What the printing procedure calls is checked */
     c->print(c, descriptor, msg);
 }
 
@@ -1187,6 +1213,7 @@ void codes_assertion_failed(const char* message, const char* file, int line)
     else {
         char buffer[10240] = { 0 };
         snprintf(buffer, sizeof(buffer), "ecCodes assertion failed: `%s' in %s:%d", message, file, line);
+        const eccodes::UserCallback callback; /* What the assertion procedure calls is checked */
         assertion(buffer);
     }
 }

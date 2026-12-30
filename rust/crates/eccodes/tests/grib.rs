@@ -10,13 +10,16 @@
     clippy::float_cmp
 )]
 
+use std::cell::Cell;
 use std::collections::HashSet;
+use std::ffi::{CStr, CString, c_char};
 use std::path::{Path, PathBuf};
 
 use eccodes::{
-    AnyFile, BufrFile, Code, GribFile, GribMessage, GribMultiField, Index, Kind, LatLon, Message,
-    Reuse,
+    AnyFile, BufrFile, Code, GribFile, GribMessage, GribMultiField, Index, KeyType, Kind, LatLon,
+    Message, Reuse,
 };
+use eccodes_sys as sys;
 
 /// Path to an in-repo sample message.
 ///
@@ -889,6 +892,386 @@ fn a_failing_reader_reports_its_error() {
     assert!(messages.next().is_none(), "a failed reader is done");
 }
 
+/// The messages a reader yields own their bytes: each stays whole after the
+/// next one is read and after the reader is gone, and can be written to. Bytes
+/// between messages are passed over.
+#[test]
+fn reader_messages_own_their_bytes() -> eccodes::Result<()> {
+    let (Some(grib_path), Some(bufr_path)) = (sample("GRIB2.tmpl"), sample("BUFR4.tmpl")) else {
+        return Ok(());
+    };
+    let grib = std::fs::read(grib_path)?;
+    let bufr = std::fs::read(bufr_path)?;
+    let stream = [b"before", &grib[..], b"between", &bufr, &grib, b"after"].concat();
+
+    let messages = AnyFile::messages_from(&stream[..]).collect::<eccodes::Result<Vec<_>>>()?;
+    let bytes = messages
+        .iter()
+        .map(Message::to_vec)
+        .collect::<eccodes::Result<Vec<_>>>()?;
+    assert_eq!(bytes, [grib.clone(), bufr, grib.clone()]);
+
+    // A ramp makes the message longer than the bytes it was read from.
+    let mut message = GribFile::messages_from(&grib[..])
+        .next()
+        .expect("the sample holds a message")?;
+    let ramp = set_ramp(&mut message)?;
+    assert_eq!(message.values()?.len(), ramp.len());
+    assert!(message.to_vec()?.len() > grib.len());
+    Ok(())
+}
+
+/// Nothing to read, bytes that hold no message, and messages of other products
+/// only: each is the end of the stream, and no error.
+#[test]
+fn reader_ends_without_an_error_when_there_is_no_message() -> eccodes::Result<()> {
+    for bytes in [&b""[..], b"no message here", b"GRI"] {
+        assert!(AnyFile::messages_from(bytes).next().is_none(), "{bytes:?}");
+    }
+    // Where the bytes are the whole message, there is no end to reach.
+    let err = <Message>::from_bytes(b"").expect_err("no bytes hold no message");
+    assert_eq!(err.code(), Some(Code::InvalidMessage));
+    let Some(bufr_path) = sample("BUFR4.tmpl") else {
+        return Ok(());
+    };
+    let bufr = std::fs::read(bufr_path)?;
+    assert!(GribFile::messages_from(&bufr[..]).next().is_none());
+    Ok(())
+}
+
+/// A stream that ends inside a message is an error, wherever the end falls:
+/// in the indicator section, in the body or in the closing `7777`.
+#[test]
+fn reader_reports_a_stream_that_ends_inside_a_message() -> eccodes::Result<()> {
+    let Some(path) = sample("GRIB2.tmpl") else {
+        return Ok(());
+    };
+    let grib = std::fs::read(path)?;
+
+    // The indicator section is read piece by piece, the rest in one go, and
+    // the two report the end differently.
+    for (cut, code) in [
+        (4, Code::PrematureEndOfFile),
+        (7, Code::PrematureEndOfFile),
+        (12, Code::PrematureEndOfFile),
+        (16, Code::PrematureEndOfFile),
+        (grib.len() / 2, Code::IoProblem),
+        (grib.len() - 1, Code::IoProblem),
+    ] {
+        let stream = [&grib[..], &grib[..cut]].concat();
+        let mut messages = GribFile::messages_from(&stream[..]);
+        messages.next().expect("the whole message comes first")?;
+        let err = messages
+            .next()
+            .expect("a message cut short is not the end of the stream")
+            .expect_err("a message cut short is not a message");
+        assert_eq!(err.code(), Some(code), "cut at {cut}: {err}");
+        assert!(messages.next().is_none(), "a failed stream is done");
+    }
+    Ok(())
+}
+
+/// The reader's failure inside a message is reported, not a short message.
+#[test]
+fn reader_failure_inside_a_message_comes_first() -> eccodes::Result<()> {
+    struct Broken;
+
+    impl std::io::Read for Broken {
+        fn read(&mut self, _buf: &mut [u8]) -> std::io::Result<usize> {
+            Err(std::io::Error::from(std::io::ErrorKind::ConnectionReset))
+        }
+    }
+
+    let Some(path) = sample("GRIB2.tmpl") else {
+        return Ok(());
+    };
+    let grib = std::fs::read(path)?;
+
+    for cut in [7, 16, grib.len() / 2, grib.len() - 1] {
+        let mut messages = GribFile::messages_from(std::io::Read::chain(&grib[..cut], Broken));
+        let err = messages
+            .next()
+            .expect("the failure is reported, not swallowed")
+            .expect_err("half a message is not a message");
+        assert_eq!(
+            err.io_error().map(std::io::Error::kind),
+            Some(std::io::ErrorKind::ConnectionReset),
+            "cut at {cut}: {err}"
+        );
+        assert!(messages.next().is_none(), "a failed reader is done");
+    }
+    Ok(())
+}
+
+/// A message read from memory writes into that memory while it fits, and moves
+/// to memory of the library when it outgrows it. Either way it can be changed,
+/// written out and read back.
+#[test]
+fn messages_read_from_memory_can_change_length() -> eccodes::Result<()> {
+    let Some(path) = sample("GRIB2.tmpl") else {
+        return Ok(());
+    };
+    // A packed field, so that there is something to make shorter.
+    let mut packed = first_message(&path)?;
+    let ramp = set_ramp(&mut packed)?;
+    let source = packed.to_vec()?;
+
+    let from_reader = GribFile::messages_from(&source[..])
+        .next()
+        .expect("the bytes hold a message")?;
+    let from_bytes = GribMessage::from_bytes(&source)?;
+
+    for (name, mut message) in [("reader", from_reader), ("bytes", from_bytes)] {
+        // In place: the length stays.
+        message.set("centre", "ecmf")?;
+        assert_eq!(message.byte_len()?, source.len(), "{name}");
+
+        // Shorter, still in the same memory.
+        message.set("bitsPerValue", 8_i64)?;
+        message.set_values(&ramp)?;
+        assert!(message.byte_len()? < source.len(), "{name}");
+
+        // Longer than that memory: a local section, more points, another
+        // packing.
+        message.set("setLocalDefinition", 1_i64)?;
+        message.set("localDefinitionNumber", 1_i64)?;
+        let ni: i64 = message.get("Ni")?;
+        let nj: i64 = message.get("Nj")?;
+        message.set("Ni", 2 * ni)?;
+        message.set("numberOfDataPoints", 2 * ni * nj)?;
+        let values: Vec<f64> = (0..2 * ramp.len()).map(|i| i as f64 * 0.25).collect();
+        message.set("bitsPerValue", 24_i64)?;
+        message.set_values(&values)?;
+        message.set("packingType", "grid_ccsds")?;
+        assert!(message.byte_len()? > source.len(), "{name}");
+
+        let written = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("{name}.grib2"));
+        message.write_to(std::fs::File::create(&written)?)?;
+        drop(message);
+
+        let message = first_message(&written)?;
+        assert_eq!(message.get::<String>("centre")?, "ecmf", "{name}");
+        assert_eq!(message.get::<i64>("localDefinitionNumber")?, 1, "{name}");
+        assert_eq!(message.get::<String>("packingType")?, "grid_ccsds");
+        let read = message.values()?;
+        assert_eq!(read.len(), values.len(), "{name}");
+        for (read, set) in read.iter().zip(&values) {
+            assert!((read - set).abs() < 1e-3, "{name}: {read} for {set}");
+        }
+    }
+    Ok(())
+}
+
+/// A message keeps the memory it was read from through a change of kind and a
+/// move to another thread, and its clones do not depend on it.
+#[test]
+fn messages_keep_their_memory_wherever_they_go() -> eccodes::Result<()> {
+    let Some(path) = sample("GRIB2.tmpl") else {
+        return Ok(());
+    };
+    let bytes = std::fs::read(path)?;
+
+    let from_reader = AnyFile::messages_from(&bytes[..])
+        .next()
+        .expect("the sample holds a message")?;
+    let from_bytes = <Message>::from_bytes(&bytes)?;
+
+    for message in [from_reader, from_bytes] {
+        let message = message
+            .try_into_bufr()
+            .expect_err("a GRIB message")
+            .into_message();
+        let message = message.try_into_grib().expect("a GRIB message").into_any();
+        let clone = message.try_clone()?;
+        let headers = message.try_clone_headers_only()?;
+
+        // Read and dropped on the other thread.
+        let sent = std::thread::spawn(move || message.to_vec())
+            .join()
+            .expect("the thread ends")?;
+        assert_eq!(sent, bytes);
+        assert_eq!(clone.to_vec()?, bytes);
+        assert_eq!(headers.get::<i64>("edition")?, 2);
+    }
+    Ok(())
+}
+
+/// The C library hands the reader's callback memory it has not initialised.
+/// The reader is given zeros there, and nothing that was in it before.
+#[test]
+fn reader_is_given_zeroed_memory() -> eccodes::Result<()> {
+    struct Looking<'a> {
+        rest: &'a [u8],
+        saw_other: &'a Cell<bool>,
+    }
+
+    impl std::io::Read for Looking<'_> {
+        fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+            if buf.iter().any(|&byte| byte != 0) {
+                self.saw_other.set(true);
+            }
+            // A little at a time, as from a socket.
+            let count = buf.len().min(self.rest.len()).min(1000);
+            buf[..count].copy_from_slice(&self.rest[..count]);
+            self.rest = &self.rest[count..];
+            Ok(count)
+        }
+    }
+
+    let Some(path) = sample("GRIB2.tmpl") else {
+        return Ok(());
+    };
+    // Far longer than what one read is given.
+    let mut message = first_message(&path)?;
+    message.set("Ni", 400)?;
+    message.set("Nj", 300)?;
+    message.set("numberOfDataPoints", 400 * 300)?;
+    message.set("bitsPerValue", 16_i64)?;
+    let values: Vec<f64> = (0..400 * 300).map(|i| f64::from(i % 1000)).collect();
+    message.set_values(&values)?;
+    let bytes = message.to_vec()?;
+    assert!(bytes.len() > 200_000);
+
+    let stream = [&bytes[..], &bytes, &bytes].concat();
+    let saw_other = Cell::new(false);
+    let mut count = 0;
+    // Each message is dropped before the next is read, so that the library is
+    // likely to be given the same memory again.
+    for message in GribFile::messages_from(Looking {
+        rest: &stream,
+        saw_other: &saw_other,
+    }) {
+        assert!(message?.to_vec()? == bytes, "message {count} differs");
+        count += 1;
+    }
+    assert_eq!(count, 3);
+    assert!(
+        !saw_other.get(),
+        "the reader saw memory that was not zeroed"
+    );
+    Ok(())
+}
+
+/// The length the library asks for comes from the message's header. Memory is
+/// prepared only as far as the reader delivers, however much that claims.
+#[test]
+fn reader_is_asked_for_a_little_at_a_time() {
+    struct Short<'a> {
+        rest: &'a [u8],
+        largest: &'a Cell<usize>,
+    }
+
+    impl std::io::Read for Short<'_> {
+        fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+            self.largest.set(self.largest.get().max(buf.len()));
+            std::io::Read::read(&mut self.rest, buf)
+        }
+    }
+
+    // A GRIB 2 indicator section that claims 256 MiB, and nothing after it.
+    let header = b"GRIB\0\0\0\x02\0\0\0\0\x10\0\0\0";
+    let largest = Cell::new(0);
+    let mut messages = GribFile::messages_from(Short {
+        rest: header,
+        largest: &largest,
+    });
+    let err = messages
+        .next()
+        .expect("a message cut short is not the end of the stream")
+        .expect_err("there is no message");
+    assert!(err.code().is_some(), "{err}");
+    assert!(messages.next().is_none());
+    assert!(
+        largest.get() <= 1 << 20,
+        "a buffer of {} bytes",
+        largest.get()
+    );
+}
+
+/// A reader that says it read more than it was given room for is broken, and
+/// its count is not believed.
+#[test]
+fn reader_that_claims_too_much_is_an_error() {
+    struct Boasting;
+
+    impl std::io::Read for Boasting {
+        fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+            Ok(buf.len() + 1)
+        }
+    }
+
+    let mut messages = GribFile::messages_from(Boasting);
+    let err = messages
+        .next()
+        .expect("the failure is reported")
+        .expect_err("there is no message");
+    assert_eq!(
+        err.io_error().map(std::io::Error::kind),
+        Some(std::io::ErrorKind::InvalidData),
+        "{err}"
+    );
+    assert!(messages.next().is_none());
+}
+
+/// A message can claim a `totalLength` beyond the memory it has, or a negative
+/// one. ecCodes before 2.51.0 gives that claim as the message's size; from
+/// 2.51.0 on it gives the bytes it has. So does this crate, with either.
+#[test]
+fn a_total_length_beyond_the_message_is_not_followed() -> eccodes::Result<()> {
+    let Some(path) = sample("GRIB2.tmpl") else {
+        return Ok(());
+    };
+    let good = std::fs::read(path)?;
+
+    // Octets 9 to 16 hold the length. These claim 4096 bytes too many, far
+    // more than any memory holds, and a negative length.
+    for (at, bit) in [(14, 0x10), (8, 0x10), (8, 0x80)] {
+        let mut bytes = good.clone();
+        bytes[at] |= bit;
+
+        let message = GribMessage::from_bytes(&bytes)?;
+        assert_eq!(message.kind()?, Kind::Grib);
+        assert_eq!(message.byte_len()?, bytes.len());
+        let mut written = Vec::new();
+        message.write_to(&mut written)?;
+        for read in [message.as_bytes()?.to_vec(), message.to_vec()?, written] {
+            assert!(read == bytes, "{} bytes of {}", read.len(), bytes.len());
+        }
+    }
+    Ok(())
+}
+
+/// The C library appends a message to a multi-field one by the length the
+/// message claims, so a message that claims more than it has is refused.
+#[test]
+fn multi_field_refuses_a_message_that_claims_more_than_it_has() -> eccodes::Result<()> {
+    let Some(path) = sample("GRIB2.tmpl") else {
+        return Ok(());
+    };
+    let bytes = std::fs::read(path)?;
+    let mut damaged = bytes.clone();
+    damaged[14] |= 0x10;
+    let good = GribMessage::from_bytes(&bytes)?;
+    let damaged = GribMessage::from_bytes(&damaged)?;
+
+    let mut multi = GribMultiField::new()?;
+    // As the first field, which is copied whole, and as a later one.
+    for _ in 0..2 {
+        let err = multi
+            .push(&damaged)
+            .expect_err("the message claims more than it has");
+        assert_eq!(err.code(), Some(Code::InvalidMessage), "{err}");
+        multi.push(&good)?;
+    }
+
+    // What was refused left nothing behind.
+    let mut without = GribMultiField::new()?;
+    without.push(&good)?;
+    without.push(&good)?;
+    assert!(multi.to_vec()? == without.to_vec()?);
+    Ok(())
+}
+
 /// `count` reports zero for a file that holds no message of its product —
 /// the C call reports that as an error, and the crate maps it. This pins the
 /// other half: a file that is broken rather than empty must still fail.
@@ -964,5 +1347,126 @@ fn errors_carry_their_context() -> eccodes::Result<()> {
         Some(Path::new("/nonexistent/eccodes-test.grib2"))
     );
     assert!(missing_file.io_error().is_some());
+    Ok(())
+}
+
+/// A GRIB sample with the MARS local section, `expver` set to "0001".
+fn with_expver(path: &Path) -> eccodes::Result<GribMessage> {
+    let mut message = first_message(path)?;
+    message.set("setLocalDefinition", 1_i64)?;
+    message.set("expver", "0001")?;
+    Ok(message)
+}
+
+/// The library reports the length of some keys without the NUL: the last
+/// character of those must not be lost.
+#[test]
+fn string_keys_keep_their_last_character() -> eccodes::Result<()> {
+    let (Some(grib1), Some(grib2)) = (sample("GRIB1.tmpl"), sample("GRIB2.tmpl")) else {
+        return Ok(());
+    };
+    let read = [
+        with_expver(&grib1)?.get::<String>("expver")?,
+        with_expver(&grib2)?.get::<String>("expver")?,
+    ];
+    assert_eq!(read, ["0001", "0001"]);
+    Ok(())
+}
+
+/// Compare `get::<String>` on every string key of the message in `bytes`
+/// with the text `codes_get_string` writes into a large, zeroed buffer.
+/// Returns the number of keys compared and the ones that differ.
+fn compare_string_keys(bytes: &[u8], unpack: bool) -> eccodes::Result<(usize, Vec<String>)> {
+    let mut message: Message = Message::from_bytes(bytes)?;
+    // A second handle on the same bytes, to ask the C library directly.
+    // SAFETY: a NULL context selects the default one; the library copies out
+    // of `bytes`.
+    let handle = unsafe {
+        sys::codes_handle_new_from_message_copy(
+            std::ptr::null_mut(),
+            bytes.as_ptr().cast(),
+            bytes.len(),
+        )
+    };
+    assert!(!handle.is_null());
+    if unpack {
+        message.set("unpack", 1_i64)?;
+        // SAFETY: valid handle and NUL-terminated key.
+        let status = unsafe { sys::codes_set_long(handle, c"unpack".as_ptr(), 1) };
+        assert_eq!(status, 0);
+    }
+
+    let mut compared = 0;
+    let mut differing = Vec::new();
+    for name in message.keys().skip_duplicates() {
+        let name = name?;
+        if message.key(&name).value_type().ok() != Some(KeyType::String) {
+            continue;
+        }
+        let key = CString::new(name.as_str())?;
+        let mut buffer = vec![0_u8; 65_536];
+        let mut len = buffer.len();
+        // SAFETY: valid handle, NUL-terminated key, `len` writable bytes.
+        let status = unsafe {
+            sys::codes_get_string(
+                handle,
+                key.as_ptr(),
+                buffer.as_mut_ptr().cast::<c_char>(),
+                &raw mut len,
+            )
+        };
+        let read = message.get::<String>(&name);
+        if status != 0 {
+            assert!(read.is_err(), "{name}: C fails with {status}, got {read:?}");
+            continue;
+        }
+        compared += 1;
+        let expected = CStr::from_bytes_until_nul(&buffer)
+            .expect("the text ends before the buffer does")
+            .to_bytes();
+        // Text that is not UTF-8, such as the all-ones bytes of a missing BUFR
+        // string, has no `String` form: reading it must fail.
+        if read.as_ref().ok().map(String::as_bytes)
+            != std::str::from_utf8(expected).ok().map(str::as_bytes)
+        {
+            differing.push(format!(
+                "{name}: {read:?}, expected {:?}",
+                String::from_utf8_lossy(expected)
+            ));
+        }
+    }
+    // SAFETY: allocated above, deleted once.
+    unsafe { sys::codes_handle_delete(handle) };
+    Ok((compared, differing))
+}
+
+/// Every string key of a few GRIB and BUFR samples reads as the C library
+/// writes it.
+#[test]
+fn string_keys_match_the_c_library() -> eccodes::Result<()> {
+    let mut differing = Vec::new();
+    let mut check = |label: &str, bytes: &[u8], unpack: bool| -> eccodes::Result<()> {
+        let (compared, different) = compare_string_keys(bytes, unpack)?;
+        assert!(compared > 0, "{label}: no string keys compared");
+        differing.extend(different.into_iter().map(|key| format!("{label}: {key}")));
+        Ok(())
+    };
+
+    for name in ["GRIB1.tmpl", "GRIB2.tmpl"] {
+        let Some(path) = sample(name) else {
+            return Ok(());
+        };
+        check(name, &std::fs::read(&path)?, false)?;
+        let local = with_expver(&path)?;
+        check(&format!("{name} + local"), local.as_bytes()?, false)?;
+    }
+    for name in ["BUFR3.tmpl", "BUFR4.tmpl"] {
+        let Some(path) = sample(name) else {
+            return Ok(());
+        };
+        check(name, &std::fs::read(&path)?, true)?;
+    }
+
+    assert!(differing.is_empty(), "{}", differing.join("\n"));
     Ok(())
 }

@@ -107,7 +107,7 @@ static int grib_iterator_has_next_(grib_iterator* i)
 int grib_iterator_has_next(grib_iterator* i)
 {
     auto result = eccodes::handleExceptions(grib_iterator_has_next_, i);
-    return eccodes::getErrorCode(result);
+    return eccodes::getCount(result);
 }
 
 static int grib_iterator_next_(grib_iterator* i, double* lat, double* lon, double* value)
@@ -119,7 +119,7 @@ static int grib_iterator_next_(grib_iterator* i, double* lat, double* lon, doubl
 int grib_iterator_next(grib_iterator* i, double* lat, double* lon, double* value)
 {
     auto result = eccodes::handleExceptions(grib_iterator_next_, i, lat, lon, value);
-    return eccodes::getErrorCode(result);
+    return eccodes::getCount(result);
 }
 
 static int grib_iterator_previous_(grib_iterator* i, double* lat, double* lon, double* value)
@@ -131,7 +131,7 @@ static int grib_iterator_previous_(grib_iterator* i, double* lat, double* lon, d
 int grib_iterator_previous(grib_iterator* i, double* lat, double* lon, double* value)
 {
     auto result = eccodes::handleExceptions(grib_iterator_previous_, i, lat, lon, value);
-    return eccodes::getErrorCode(result);
+    return eccodes::getCount(result);
 }
 
 #if defined(HAVE_GEOGRAPHY)
@@ -213,7 +213,7 @@ static int grib_iterator_delete_(grib_iterator* i)
 // C-API: Ensure all exceptions are converted to error codes
 int grib_iterator_delete(grib_iterator* i)
 {
-    auto result = eccodes::handleExceptions(grib_iterator_delete_, i);
+    auto result = eccodes::handleExceptionsAlways(grib_iterator_delete_, i);
     return eccodes::getErrorCode(result);
 }
 

@@ -185,17 +185,17 @@ grib_concept_value* Concept::get_concept_impl(grib_handle* h)
                          "Loading concept %s from %s", name_, full);
     }
 
-    h->context->concepts[id] = c;
     if (c) {
         grib_trie* index = grib_trie_new(context);
-        while (c) {
-            c->index = index;
-            grib_trie_insert_no_replace(index, c->name, c);
-            c = c->next;
+        for (grib_concept_value* value = c; value; value = value->next) {
+            value->index = index;
+            grib_trie_insert_no_replace(index, value->name, value);
         }
     }
+    // Last: only a complete entry may be shared, as there may be no memory for the index
+    h->context->concepts[id] = c;
 
-    return h->context->concepts[id];
+    return c;
 }
 
 

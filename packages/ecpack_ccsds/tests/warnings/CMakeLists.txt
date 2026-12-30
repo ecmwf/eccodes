@@ -12,7 +12,9 @@ elseif(CMAKE_CXX_COMPILER_ID STREQUAL "Intel")
 elseif(CMAKE_CXX_COMPILER_ID MATCHES "^(NVHPC|PGI)$")
   set(ecpack_ccsds_warning_flags -Werror)
 elseif(MSVC)
-  set(ecpack_ccsds_warning_flags /W4 /WX)
+  # Without conversions (4244, 4245, 4267) and shadowing (4458), as for the other compilers, and
+  # unreachable code (4702): false positives after inlining
+  set(ecpack_ccsds_warning_flags /W4 /WX /wd4244 /wd4245 /wd4267 /wd4458 /wd4702)
 else()
   return()
 endif()

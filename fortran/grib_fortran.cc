@@ -1602,7 +1602,7 @@ int any_f_new_from_file_(int* fid, int* gid)
         }
         else {
             *gid = -1;
-            return GRIB_END_OF_FILE;
+            return err == GRIB_NO_DEFINITIONS ? err : GRIB_END_OF_FILE;
         }
     }
     *gid = -1;
@@ -1625,7 +1625,7 @@ int bufr_f_new_from_file_(int* fid, int* gid)
         }
         else {
             *gid = -1;
-            return GRIB_END_OF_FILE;
+            return err == GRIB_NO_DEFINITIONS ? err : GRIB_END_OF_FILE;
         }
     }
 
@@ -1649,7 +1649,7 @@ int grib_f_new_from_file_(int* fid, int* gid)
         }
         else {
             *gid = -1;
-            return GRIB_END_OF_FILE;
+            return err == GRIB_NO_DEFINITIONS ? err : GRIB_END_OF_FILE;
         }
     }
 
@@ -1673,7 +1673,7 @@ int grib_f_headers_only_new_from_file_(int* fid, int* gid)
         }
         else {
             *gid = -1;
-            return GRIB_END_OF_FILE;
+            return err == GRIB_NO_DEFINITIONS ? err : GRIB_END_OF_FILE;
         }
     }
 
@@ -1696,7 +1696,7 @@ int grib_f_new_from_index_(int* index_id, int* gid)
         }
         else {
             *gid = -1;
-            return GRIB_END_OF_INDEX;
+            return err == GRIB_NO_DEFINITIONS ? err : GRIB_END_OF_INDEX;
         }
     }
 
@@ -1721,7 +1721,7 @@ int grib_f_index_new_from_file_(char* file, char* keys, int* gid, int lfile, int
         }
         else {
             *gid = -1;
-            return GRIB_END_OF_FILE;
+            return err == GRIB_NO_DEFINITIONS ? err : GRIB_END_OF_FILE;
         }
     }
 
@@ -1759,7 +1759,7 @@ int grib_f_index_read_(char* file, int* gid, int lfile)
         }
         else {
             *gid = -1;
-            return GRIB_END_OF_FILE;
+            return err == GRIB_NO_DEFINITIONS ? err : GRIB_END_OF_FILE;
         }
     }
 

@@ -10,6 +10,9 @@ categories   .workspace = true
 description  = "Safe Rust wrapper for ECMWF's eccodes (GRIB/BUFR)"
 readme       = "README.md"
 build        = "build.rs"
+# So that the build script of a program sees where the libraries are
+# (`DEP_ECCODES_RS_*_ROOT`, see build.rs) without depending on eccodes-sys.
+links        = "eccodes_rs"
 
 [features]
 default = ["vendored", "aec"]

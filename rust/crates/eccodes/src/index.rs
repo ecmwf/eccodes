@@ -29,6 +29,7 @@ use eccodes_sys as sys;
 
 use crate::error::{Code, Error, ErrorContext, Result, check};
 use crate::ffi;
+use crate::library;
 use crate::message::Message;
 use crate::multi;
 
@@ -50,6 +51,7 @@ impl Index {
         I: IntoIterator<Item = S>,
         S: AsRef<str>,
     {
+        library::check_loaded()?;
         let ckeys = ffi::cstring(&join_keys(keys))?;
         let mut status = 0;
         // SAFETY: a NULL context selects the default one; `ckeys` is a
@@ -67,6 +69,7 @@ impl Index {
         I: IntoIterator<Item = S>,
         S: AsRef<str>,
     {
+        library::check_loaded()?;
         let path = path.as_ref();
         let cpath = ffi::cpath(path)?;
         let ckeys = ffi::cstring(&join_keys(keys))?;
@@ -91,6 +94,7 @@ impl Index {
 
     /// Load an index written by [`save`](Self::save).
     pub fn open(path: impl AsRef<Path>) -> Result<Self> {
+        library::check_loaded()?;
         let path = path.as_ref();
         let cpath = ffi::cpath(path)?;
         let mut status = 0;

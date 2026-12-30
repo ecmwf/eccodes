@@ -247,7 +247,7 @@ set -e
 grep -q "Index is corrupted" $tempOut
 
 # Index file with a field whose file id is not in the list of files
-printf '\007GRBIDX1\377\377\011/dev/null\000\000\000\377\011shortName\003\377\001z\000\000\377\377\377\177' > $tempIndex1
+printf '\007GRBIDX1\377\377\010utils.sh\000\000\000\377\011shortName\003\377\001z\000\000\377\377\377\177' > $tempIndex1
 printf '\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000' >> $tempIndex1
 set +e
 ${tools_dir}/grib_dump $tempIndex1 > $tempOut 2>&1

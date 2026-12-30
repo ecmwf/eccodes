@@ -88,8 +88,9 @@ int GlobalGaussian::unpack_long(long* val, size_t* /*len*/)
     dlonfirst = ((double)lonfirst) / factor;
     dlonlast = ((double)lonlast) / factor;
 
-    if (N == 0) {
-        grib_context_log(c, GRIB_LOG_ERROR, "Key %s (unpack_long): N cannot be 0!", name_);
+    if (N <= 0 || N > MAX_GAUSSIAN_N) {
+        grib_context_log(c, GRIB_LOG_ERROR, "Key %s (unpack_long): N=%ld should be between 1 and %ld!",
+                         name_, N, MAX_GAUSSIAN_N);
         return GRIB_WRONG_GRID;
     }
 
@@ -171,6 +172,11 @@ int GlobalGaussian::pack_long(const long* val, size_t* /*len*/)
         return ret;
     if (N == 0)
         return ret;
+    if (N < 0 || N > MAX_GAUSSIAN_N) {
+        grib_context_log(c, GRIB_LOG_ERROR, "Key %s (pack_long): N=%ld should be between 1 and %ld!",
+                         name_, N, MAX_GAUSSIAN_N);
+        return GRIB_WRONG_GRID;
+    }
 
     if ((ret = grib_get_long_internal(h, Ni_, &Ni)) != GRIB_SUCCESS)
         return ret;

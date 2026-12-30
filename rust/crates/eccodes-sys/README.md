@@ -15,24 +15,36 @@ cargo add eccodes-sys
 
 The crate version tracks the ecCodes release it builds.
 
+## Installing a program
+
+The build script of a program that uses this crate must call
+`bindman_utils::install_runtime_libs()`, so that an installed program finds the
+libraries of a `vendored` build. This crate does not check at run time which
+library is loaded; the [`eccodes`](https://crates.io/crates/eccodes) crate does.
+
 ## Cargo build features
 
 These flags control what the underlying ecCodes C library is compiled with.
-Defaults mirror the ecCodes CMake defaults, except that `netcdf` and `memfs`
-are off — they need external libraries or extra setup.
+Defaults mirror the ecCodes CMake defaults, except that `netcdf` is off (it
+needs an external library) and that `vendored` switches `memfs` on.
 
 ### Build strategy (mutually exclusive)
 
 - `vendored` (default) - Clone and build ecCodes, ecbuild and (with `aec`)
   libaec from source. The ecCodes tag cloned is the crate version; inside a
   checkout of the ecCodes repository the in-tree sources are built instead,
-  so branch changes take effect without a network round-trip.
+  so branch changes take effect without a network round-trip. It needs CMake,
+  C and C++ compilers and Python 3. It always switches `memfs` on.
 - `system` - Link against a system-installed ecCodes, located via CMake
-  `find_package(eccodes)` (2.34.0 or newer). Honours `ECCODES_DIR` and
-  `CMAKE_PREFIX_PATH`.
+  `find_package(eccodes)` (2.40.0 or newer). Honours `eccodes_DIR` and
+  `CMAKE_PREFIX_PATH`. On Debian and Ubuntu the package is
+  `libeccodes-dev`, new enough from Debian 13 and Ubuntu 26.04 on. The binding
+  `codes_handle_new_from_stream` is there only with ecCodes 2.46.0 or newer.
 
-Either way, eckit comes from [`eckit-sys`](https://crates.io/crates/eckit-sys),
-which follows the same strategy.
+ecCodes needs eckit only with the feature `eckit-geo`. Without that feature,
+eckit is not built or searched for. With it, eckit comes from
+[`eckit-sys`](https://crates.io/crates/eckit-sys), which follows the same
+strategy.
 
 ### Format support (on by default)
 
@@ -43,7 +55,8 @@ which follows the same strategy.
 
 - `geography` (default) - Geoiterator and nearest-neighbour support.
 - `eckit-geo` - Use the `eckit::geo` Geoiterator backend (implies
-  `geography`, and eckit's `eckit-geo`, `eckit-codec`, `eckit-spec`).
+  `geography`, and eckit's `eckit-geo`, `eckit-codec`, `eckit-spec`). This is
+  the only feature that needs eckit.
 
 ### Compression codecs
 
@@ -55,8 +68,8 @@ which follows the same strategy.
 ### Optional
 
 - `netcdf` - NetCDF support; requires a system NetCDF.
-- `memfs` - Bake `definitions/` and `samples/` into `libeccodes` rather than
-  copying them next to the build output.
+- `memfs` - Build `definitions/` and `samples/` into the library. Always on in
+  `vendored` builds; no effect on `system` builds.
 
 ### Threading (mutually exclusive, off by default)
 
@@ -65,18 +78,25 @@ which follows the same strategy.
 
 ## Environment variables
 
-- `ECCODES_DIR` - Install prefix of an ecCodes build, used by `system` mode.
+- `eccodes_DIR` - Install prefix of an ecCodes build, used by `system` mode.
+  CMake reads the variable in this spelling only; `ECCODES_DIR` is ignored.
 - `CMAKE_PREFIX_PATH` - Additional CMake search paths.
 - `DOCS_RS` - When set, the native build is skipped and the bindings are
   generated from the headers under `docs-headers/` (for docs.rs).
 
-## Runtime resources
+## Definitions and samples
 
-Unless built with `memfs`, `libeccodes` reads its `definitions/` and
-`samples/` from disk. The build copies both next to the build output, in
-`eccodes_resources/`; a leaf binary resolves them through
-`bindman_utils::emit_rpaths()` and the `codes_context_set_*_path` calls
-wrapped by `eccodes::Library`.
+A `vendored` build contains the `definitions/` and `samples/` of ecCodes, in
+the library `libeccodes_memfs`. An installed program does not need the build
+folder for them. They add about 40 MB to the installed size. The definitions
+also stay in the build folder, for packages that build on ecCodes.
+
+A `system` build uses what the installed ecCodes provides.
+
+To use your own definitions, set `ECCODES_EXTRA_DEFINITION_PATH` to their
+folder. ecCodes looks there first, so the folder only needs the files that you
+changed. See the [`eccodes` README](https://crates.io/crates/eccodes) for how
+to do this in code.
 
 ## Copyright and License
 

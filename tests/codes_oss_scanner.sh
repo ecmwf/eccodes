@@ -359,8 +359,8 @@ printf 'UUUUUUUUUUUUUUUUUU\000\000\013\000\200\002D\271}n\0007777' >> $tempIn
 # (the longest string length) and is printed as it is, with nothing after it
 expect_no_crash ${tools_dir}/grib_get -p bitmap $tempIn
 [ $_status -eq 0 ]
-[ `tr -d '\n' < $tempText | wc -c` -eq 1024 ]
-[ `tr -d 'U\n' < $tempText | wc -c` -eq 0 ]
+[ `tr -d '\r\n' < $tempText | wc -c` -eq 1024 ]
+[ `tr -d 'U\r\n' < $tempText | wc -c` -eq 0 ]
 
 # ANT-2026-UI25T391: BUFR delayed replication without a replication factor
 # ------------------------------------------------------------------------

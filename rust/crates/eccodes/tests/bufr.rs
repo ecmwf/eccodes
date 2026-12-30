@@ -154,6 +154,74 @@ fn missing_expansion_and_attributes() -> eccodes::Result<()> {
     Ok(())
 }
 
+/// A BUFR message read from memory, by a reader or from bytes, can be changed
+/// in place, unpacked, made longer, packed again and read back.
+#[test]
+fn messages_read_from_memory_can_change_length() -> eccodes::Result<()> {
+    let bytes = dated_message(2026, Some(8), Some(11))?.to_vec()?;
+    let from_reader = BufrFile::messages_from(&bytes[..])
+        .next()
+        .expect("the bytes hold a message")?;
+    let from_bytes = BufrMessage::from_bytes(&bytes)?;
+
+    for mut message in [from_reader, from_bytes] {
+        // In place: a header key.
+        message.set("bufrHeaderCentre", 80_i64)?;
+        message.unpack()?;
+        // Longer than the memory it was read from: three dates instead of one.
+        message.set(
+            "unexpandedDescriptors",
+            &[301_011_i64, 301_011, 301_011][..],
+        )?;
+        message.set("#1#year", 2024_i64)?;
+        message.set("#3#year", 2027_i64)?;
+        message.set("pack", true)?;
+        let written = message.to_vec()?;
+        assert!(written.len() > bytes.len());
+        drop(message);
+
+        let mut message = BufrMessage::from_bytes(&written)?;
+        assert_eq!(message.get::<i64>("bufrHeaderCentre")?, 80);
+        message.unpack()?;
+        assert_eq!(message.get::<i64>("#1#year")?, 2024);
+        assert_eq!(message.get::<i64>("#3#year")?, 2027);
+    }
+    Ok(())
+}
+
+/// Making a BUFR message one of edition 2 leaves ecCodes with a `totalLength`
+/// that counts what it copied twice, beyond the memory the message has, be that
+/// memory ours or the library's. It is not followed: the message is the bytes it
+/// has, and no more.
+#[test]
+fn a_length_counted_twice_is_not_followed() -> eccodes::Result<()> {
+    let Some(path) = sample("BUFR4.tmpl") else {
+        return Ok(());
+    };
+    // In memory of the library, read from a file, and in memory of ours.
+    let from_file = BufrFile::open(&path)?
+        .messages()?
+        .next()
+        .expect("BUFR4.tmpl is not empty")?;
+    let from_bytes = BufrMessage::from_bytes(&std::fs::read(&path)?)?;
+
+    for mut message in [from_file, from_bytes] {
+        message.set("edition", 2_i64)?;
+        assert_eq!(message.kind()?, Kind::Bufr);
+
+        // Four bytes shorter than the message of edition 4.
+        let bytes = message.as_bytes()?.to_vec();
+        assert_eq!(bytes.len(), 227);
+        assert!(bytes.starts_with(b"BUFR") && bytes.ends_with(b"7777"));
+        assert_eq!(message.byte_len()?, bytes.len());
+        assert_eq!(message.to_vec()?, bytes);
+        let mut written = Vec::new();
+        message.write_to(&mut written)?;
+        assert_eq!(written, bytes);
+    }
+    Ok(())
+}
+
 /// Port of `examples/C/bufr_clone.c`: clones of a BUFR message diverge
 /// independently.
 #[test]
@@ -168,5 +236,21 @@ fn clone_diverges() -> eccodes::Result<()> {
         clone.get::<i64>("bufrHeaderCentre")?,
         "clone mutation leaked into the original"
     );
+    Ok(())
+}
+
+/// A string data element comes back whole, its last character included.
+#[test]
+fn string_element_keeps_its_last_character() -> eccodes::Result<()> {
+    let mut message = BufrMessage::from_sample("BUFR4")?;
+    message.set("numberOfSubsets", 1_i64)?;
+    // 001015, stationOrSiteName.
+    message.set("unexpandedDescriptors", &[1_015_i64][..])?;
+    message.set("stationOrSiteName", "Reading")?;
+    message.set("pack", true)?;
+
+    let mut reread = BufrMessage::from_bytes(&message.to_vec()?)?;
+    reread.unpack()?;
+    assert_eq!(reread.get::<String>("stationOrSiteName")?, "Reading");
     Ok(())
 }

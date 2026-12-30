@@ -10,7 +10,10 @@
 
 #include "DataG1SecondOrderGeneralExtendedPacking.h"
 #include "grib_scaling.h"
+#include <algorithm>
+#include <climits>
 #include <cmath>
+#include <cstdint>
 
 namespace eccodes::accessor
 {
@@ -18,7 +21,7 @@ namespace eccodes::accessor
 #define MAX_NUMBER_OF_GROUPS 65534
 #define EFDEBUG              0
 
-static const unsigned long nbits[64] = {
+static const uint64_t nbits[64] = {
     0x1, 0x2, 0x4, 0x8,
     0x10, 0x20, 0x40, 0x80,
     0x100, 0x200, 0x400, 0x800,
@@ -39,7 +42,7 @@ static const unsigned long nbits[64] = {
 
 static int number_of_bits(grib_handle* h, unsigned long x, long* result)
 {
-    const unsigned long* n = nbits;
+    const uint64_t* n = nbits;
     const int count = sizeof(nbits) / sizeof(nbits[0]);
     *result = 0;
     while (x >= *n) {
@@ -122,7 +125,7 @@ int DataG1SecondOrderGeneralExtendedPacking::value_count(long* count)
     // unpack() decodes groupLengths[i] values for each group into an array of 'count' elements,
     // so each length must be non-negative and the total must not overflow (also when multiplied by sizeof(double)).
     // Point counts are 4-octet fields, so a larger total cannot be valid either
-    const long maxNumberOfCodedValues = (long)UINT32_MAX - orderOfSPD;
+    const long maxNumberOfCodedValues = (long)std::min<int64_t>(UINT32_MAX, LONG_MAX) - orderOfSPD;
     for (i = 0; i < numberOfGroups; i++) {
         if (groupLengths[i] < 0 || groupLengths[i] > maxNumberOfCodedValues - numberOfCodedValues) {
             grib_context_log(context_, GRIB_LOG_ERROR,
@@ -420,6 +423,7 @@ int DataG1SecondOrderGeneralExtendedPacking::unpack(double* dvalues, float* fval
         if (dvalues_) {
             if (numberOfValues != dsize_) {
                 grib_context_free(context_, dvalues_);
+                dvalues_ = NULL;
                 dvalues_ = (double*)grib_context_malloc_clear(context_, sizeof(double) * numberOfValues);
             }
         }
@@ -442,6 +446,7 @@ int DataG1SecondOrderGeneralExtendedPacking::unpack(double* dvalues, float* fval
         if (fvalues_) {
             if (numberOfValues != fsize_) {
                 grib_context_free(context_, fvalues_);
+                fvalues_ = NULL;
                 fvalues_ = (float*)grib_context_malloc_clear(context_, sizeof(float) * numberOfValues);
             }
         }

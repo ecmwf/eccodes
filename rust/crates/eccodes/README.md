@@ -30,7 +30,76 @@ cargo add eccodes
 ```
 
 The default `vendored` feature builds the ecCodes C library from source,
-which requires CMake and a C compiler.
+which requires CMake, C and C++ compilers and Python 3.
+
+To use an installed ecCodes instead, take the `system` feature:
+
+```sh
+cargo add eccodes --no-default-features --features system
+```
+
+It needs ecCodes 2.40.0 or newer. On Debian and Ubuntu the package is
+`libeccodes-dev`, new enough from Debian 13 and Ubuntu 26.04 on. eckit is not
+needed. Only the feature `eckit-geo` of `eccodes-sys` needs it.
+
+## Installing a program
+
+A `vendored` build makes ecCodes as shared libraries in the build folder. A
+program that you install must take them along. Put this in the `build.rs` of the
+program:
+
+```rust,ignore
+fn main() {
+    bindman_utils::install_runtime_libs();
+}
+```
+
+and this in its `Cargo.toml`:
+
+```toml
+[build-dependencies]
+bindman-utils = "0.2.4"
+```
+
+`cargo install` then copies the libraries to `lib/<name of the package>`, next to
+the `bin` folder, and the program loads them from there. To install to another
+folder, set `CARGO_INSTALL_ROOT`; build scripts do not see `--root`.
+`cargo install --debug` does not copy the libraries.
+
+Without this, the program may load another ecCodes that is installed on the
+system. A `vendored` build notices it at its first message, index or
+`GribMultiField`, and returns an error if that library is older than the one of
+the build, or lacks its built-in definitions and samples (memfs).
+
+The check has limits:
+
+- Programs that use only `eccodes-sys` are not checked.
+- `LD_LIBRARY_PATH` (on macOS `DYLD_LIBRARY_PATH`) can still select another
+  library. It is accepted only when it is new enough and has memfs.
+- `system` builds are not checked. `Library::version()` and
+  `Library::has_feature("MEMFS")` tell a program what its library can do.
+
+## Definitions and samples
+
+ecCodes needs its definition and sample files to read and write messages. A
+`vendored` build contains them in the library `libeccodes_memfs`, so an
+installed program does not need the build folder for them. They add about
+40 MB to the installed size. A `system` build uses what the installed ecCodes
+provides.
+
+Versions of `eccodes-sys` up to 2.51.0 do not have them built in. If your
+`Cargo.lock` holds one of these, run `cargo update -p eccodes-sys`.
+
+To use your own definitions, put the changed files in a folder. Then do one of
+these:
+
+- Set `ECCODES_EXTRA_DEFINITION_PATH` to the folder. ecCodes looks there
+  first.
+- In a `vendored` build, call this before you read the first message:
+  `Library::set_definitions_path("/my/definitions:/MEMFS/definitions")`.
+
+`set_definitions_path` replaces the whole list of folders. Without
+`/MEMFS/definitions` at the end, the built-in definitions are no longer found.
 
 ## Usage
 
@@ -55,7 +124,8 @@ fn main() -> eccodes::Result<()> {
 
 - `vendored` (default) - Build the ecCodes C library from source (forwards
   `eccodes-sys/vendored`). Forces `threads` on: the `Send` impl on messages
-  relies on `libeccodes` locking its global context internally.
+  relies on `libeccodes` locking its global context internally. `memfs` is
+  always on too.
 - `system` - Link against a system-installed ecCodes (forwards
   `eccodes-sys/system`). `threads` is a no-op here — it is on you to link a
   library built with it.

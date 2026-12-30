@@ -130,7 +130,8 @@ void ExpandedDescriptors::__expand(bufr_descriptors_array* unexpanded, bufr_desc
 #endif
             /*this is to get the sequence elements of the sequence unexpanded[i] */
             *err = grib_set_long(hand, sequence_, u->code);
-            *err = grib_get_size(hand, sequence_, &size);
+            if (!*err)
+                *err = grib_get_size(hand, sequence_, &size);
             grib_bufr_descriptor_delete(u);
             if (*err)
                 goto cleanup;
@@ -515,6 +516,7 @@ int ExpandedDescriptors::expand()
         return expanded_ ? GRIB_SUCCESS : GRIB_DECODING_ERROR;
     }
     do_expand_ = 0;
+    expanded_ = NULL; /* The descriptors of an earlier expansion belong to the context */
     if (rank_ != 0) {
         err = expandedAccessor_->expand();
         expanded_ = ((ExpandedDescriptors*)expandedAccessor_)->expanded_;

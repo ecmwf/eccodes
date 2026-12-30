@@ -43,6 +43,7 @@ use crate::error::{Code, Error, ErrorContext, Result, check};
 use crate::ffi;
 use crate::index::Index;
 use crate::kind::{Any, Bufr, Grib, MessageKind, product_of};
+use crate::library;
 use crate::message::Message;
 use crate::multi;
 
@@ -361,6 +362,9 @@ impl<K: MessageKind> Messages<'_, K> {
     /// The next message in a stream (`codes_handle_new_from_file`), or its
     /// next field when `fields` is set.
     fn next_in_stream(stream: &ffi::CFile, fields: bool) -> Option<Result<Message<K>>> {
+        if let Err(err) = library::check_loaded() {
+            return Some(Err(err));
+        }
         let mut status: c_int = 0;
         // SAFETY: a NULL context selects the default one; the stream is open,
         // and the status out-pointer addresses a local.
@@ -379,34 +383,23 @@ impl<K: MessageKind> Messages<'_, K> {
         Some(Ok(Message::from_raw(raw)))
     }
 
-    /// The next message a reader yields (`codes_handle_new_from_stream`).
+    /// The next message a reader yields.
     ///
-    /// The C reader takes no product: it decodes whatever framing comes next,
-    /// so messages of other products are skipped here, leaving the same
-    /// stream of messages a file of this product would yield.
+    /// The C reader takes no product: it frames whatever comes next, so
+    /// messages of other products are skipped here, leaving the same stream of
+    /// messages a file of this product would yield.
+    ///
+    /// These are the two steps of `codes_handle_new_from_stream`, which
+    /// ecCodes has only since 2.46.0.
     fn next_in_reader(stream: &mut ffi::ReadStream<'_>) -> Option<Result<Message<K>>> {
         loop {
-            let mut status: c_int = 0;
-            // SAFETY: a NULL context selects the default one; `stream` is
-            // borrowed for the call, and `read_stream` is its own callback.
-            let raw = unsafe {
-                sys::codes_handle_new_from_stream(
-                    ptr::null_mut(),
-                    stream.as_data(),
-                    Some(ffi::read_stream),
-                    &raw mut status,
-                )
+            let message = match stream
+                .next_message()?
+                .and_then(Message::<Any>::from_c_bytes)
+            {
+                Ok(message) => message,
+                Err(err) => return Some(Err(err)),
             };
-            let Some(raw) = NonNull::new(raw) else {
-                // The reader's own failure is reported to C as the end of the
-                // stream, and says more than the status does.
-                return stream
-                    .take_failure()
-                    .or_else(|| Error::from_raw(status).err())
-                    .map(Err);
-            };
-
-            let message = Message::<Any>::from_raw(raw);
             let Some(expected) = K::EXPECTED else {
                 return Some(Ok(message.retag()));
             };

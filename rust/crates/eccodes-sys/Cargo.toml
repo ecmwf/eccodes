@@ -13,13 +13,16 @@ links        = "eccodes_sys"
 build        = "build.rs"
 
 [features]
-# Defaults mirror eccodes CMake defaults except `vendored`, `netcdf`,
-# and `memfs` — which require extra setup or external libs.
+# Defaults mirror eccodes CMake defaults except `vendored`, `memfs` (which
+# `vendored` switches on) and `netcdf` (which requires an external library).
 default = ["product-grib", "product-bufr", "geography", "aec", "jpg", "vendored"]
 
 # Build strategy (mutually exclusive)
-system   = ["eckit-sys/system"]
-vendored = ["eckit-sys/vendored"]
+# `vendored` forces `memfs` on: without it the library would look for its
+# definitions and samples in the build folder, which an installed program
+# outlives.
+system   = ["eckit-sys?/system"]
+vendored = ["eckit-sys?/vendored", "memfs"]
 
 # Format support (CMake default: ON)
 product-grib = []
@@ -27,8 +30,9 @@ product-bufr = []
 
 # Geospatial (CMake default: ON)
 geography = []
-# eckit::geo Geoiterator backend (CMake default OFF); eckit gates ECKIT_GEO on CODEC+SPEC
-eckit-geo = ["geography", "eckit-sys/eckit-geo", "eckit-sys/eckit-codec", "eckit-sys/eckit-spec"]
+# eckit::geo Geoiterator backend (CMake default OFF); eckit gates ECKIT_GEO on CODEC+SPEC.
+# Only this feature needs eckit.
+eckit-geo = ["geography", "dep:eckit-sys", "eckit-sys/eckit-geo", "eckit-sys/eckit-codec", "eckit-sys/eckit-spec"]
 
 # Compression codecs
 aec = []   # CMake default ON
@@ -44,10 +48,9 @@ eccodes-threads     = []
 eccodes-omp-threads = []
 
 [dependencies]
-eckit-sys.workspace = true
+eckit-sys = { workspace = true, optional = true }
 
 [build-dependencies]
 bindman-utils.workspace = true
 bindgen  = "0.72"
-fs_extra = "1.3"
 syn      = { version = "2", features = ["full"] }

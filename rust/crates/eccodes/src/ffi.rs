@@ -18,6 +18,18 @@ use eccodes_sys as sys;
 
 use crate::error::{Code, Error, ErrorContext, Result};
 
+// A public function of `grib_api.h`, declared here and not in `eccodes-sys`:
+// its releases up to 2.51.0 have no binding for it, and this crate should still
+// compile with one of those in a lock file.
+unsafe extern "C" {
+    fn wmo_read_any_from_stream_malloc(
+        stream_data: *mut c_void,
+        stream_proc: Option<unsafe extern "C" fn(*mut c_void, *mut c_void, c_long) -> c_long>,
+        size: *mut libc::size_t,
+        err: *mut c_int,
+    ) -> *mut c_void;
+}
+
 /// A NUL-terminated copy of `text`, for the C API.
 pub fn cstring(text: &str) -> Result<CString> {
     Ok(CString::new(text)?)
@@ -131,7 +143,7 @@ impl Drop for CFile {
 
 /// A Rust reader the C library can pull messages out of.
 ///
-/// `codes_handle_new_from_stream` reads through a callback and an opaque
+/// `wmo_read_any_from_stream_malloc` reads through a callback and an opaque
 /// pointer rather than a `FILE*`, which is what lets a message come from a
 /// socket, a pipe or a buffer. This holds the reader that callback pulls
 /// from, together with the I/O failure it hit — the C signature has nowhere
@@ -152,18 +164,82 @@ impl<'src> ReadStream<'src> {
         }
     }
 
-    /// The `stream_data` pointer to hand to the C reader, alongside
-    /// [`read_stream`].
-    pub const fn as_data(&mut self) -> *mut c_void {
-        (&raw mut *self).cast::<c_void>()
+    /// The bytes of the next message in the reader, whatever its product
+    /// (`wmo_read_any_from_stream_malloc`), or `None` at the end of the stream.
+    pub fn next_message(&mut self) -> Option<Result<CBytes>> {
+        let mut len: libc::size_t = 0;
+        let mut status: c_int = 0;
+        // SAFETY: `self` is borrowed for the call and is the stream that
+        // `read_stream` expects; the out-pointers address locals.
+        let buffer = unsafe {
+            wmo_read_any_from_stream_malloc(
+                (&raw mut *self).cast::<c_void>(),
+                Some(read_stream),
+                &raw mut len,
+                &raw mut status,
+            )
+        };
+        // Owned at once: the library can hand a buffer over and still fail.
+        let bytes = NonNull::new(buffer.cast::<u8>()).map(|ptr| CBytes { ptr, len });
+
+        let failed = match (Error::from_raw(status).err(), bytes) {
+            (None, Some(bytes)) => return Some(Ok(bytes)),
+            (failed, _) => failed,
+        };
+        // The end of the stream with nothing of a message read is no error.
+        let ended = status == sys::CODES_END_OF_FILE && len == 0;
+        // The reader's own failure is reported to C as the end of the stream,
+        // and says more than the status does.
+        self.failure
+            .take()
+            .map(Error::from)
+            .or_else(|| {
+                (!ended).then(|| failed.unwrap_or_else(|| Error::from(Code::InternalError)))
+            })
+            .map(Err)
+    }
+}
+
+/// The bytes of a message in memory from `malloc`, freed on drop.
+///
+/// For a handle that reads them in place. The library writes into them through
+/// that handle, so this type gives out their address and never a reference.
+pub struct CBytes {
+    ptr: NonNull<u8>,
+    len: usize,
+}
+
+// SAFETY: the sole owner of memory from `malloc`, which any thread can free.
+unsafe impl Send for CBytes {}
+
+impl CBytes {
+    /// A copy of `bytes`.
+    pub fn copy_of(bytes: &[u8]) -> Result<Self> {
+        // SAFETY: `malloc` has no preconditions.
+        let ptr = unsafe { libc::malloc(bytes.len()) };
+        let ptr = NonNull::new(ptr.cast::<u8>()).ok_or_else(|| Error::from(Code::OutOfMemory))?;
+        // SAFETY: a new allocation of `bytes.len()` bytes, apart from `bytes`.
+        unsafe {
+            ptr.as_ptr()
+                .copy_from_nonoverlapping(bytes.as_ptr(), bytes.len());
+        }
+        Ok(Self {
+            ptr,
+            len: bytes.len(),
+        })
     }
 
-    /// The I/O failure the reader hit, taken out of the stream.
-    ///
-    /// The callback reports one as the end of the stream, so a read that
-    /// stopped early asks here for the reason before believing it.
-    pub fn take_failure(&mut self) -> Option<Error> {
-        self.failure.take().map(Error::from)
+    /// The address and the number of the bytes.
+    pub const fn as_raw_parts(&self) -> (*mut u8, usize) {
+        (self.ptr.as_ptr(), self.len)
+    }
+}
+
+impl Drop for CBytes {
+    fn drop(&mut self) {
+        // SAFETY: allocated by the library with malloc and owned by us; freed
+        // exactly once.
+        unsafe { libc::free(self.ptr.as_ptr().cast::<c_void>()) };
     }
 }
 
@@ -179,27 +255,51 @@ impl<'src> ReadStream<'src> {
 ///
 /// `data` must point to a live [`ReadStream`] that outlives the call, and
 /// `buffer` must be writable for `len` bytes — what the C reader passes back
-/// from `codes_handle_new_from_stream`.
+/// from `wmo_read_any_from_stream_malloc`. The bytes need not be initialised.
 pub unsafe extern "C" fn read_stream(
     data: *mut c_void,
     buffer: *mut c_void,
     len: c_long,
 ) -> c_long {
+    /// How far ahead of the reader the buffer is zeroed.
+    const PART: usize = 64 * 1024;
+
     let Ok(wanted) = usize::try_from(len) else {
         return -1;
     };
-    // SAFETY: the caller's contract — a live stream, and a buffer of `len`
-    // writable bytes. The borrow ends with this call, so the lifetime the
-    // pointer is read back at cannot outlive the reader it names.
+    // SAFETY: the caller's contract — a live stream. The borrow ends with this
+    // call, so the lifetime the pointer is read back at cannot outlive the
+    // reader it names.
     let stream = unsafe { &mut *data.cast::<ReadStream<'_>>() };
-    // SAFETY: as above.
-    let buf = unsafe { std::slice::from_raw_parts_mut(buffer.cast::<u8>(), wanted) };
+    let buffer = buffer.cast::<u8>();
 
+    // The library has not initialised the buffer, and `read` may look at what
+    // it is given, so a part is zeroed before a slice is made of it. `len`
+    // comes from the message's header and can be far more than the reader has,
+    // so parts are prepared only as the reader delivers.
+    let mut zeroed = 0;
     let mut filled = 0;
     while filled < wanted {
-        match stream.reader.read(&mut buf[filled..]) {
+        if filled == zeroed {
+            let part = PART.min(wanted - zeroed);
+            // SAFETY: `zeroed + part` is at most `wanted`, the size of the buffer.
+            unsafe { buffer.add(zeroed).write_bytes(0, part) };
+            zeroed += part;
+        }
+        let room = zeroed - filled;
+        // SAFETY: `filled..zeroed` lies in the buffer and is initialised.
+        let free = unsafe { std::slice::from_raw_parts_mut(buffer.add(filled), room) };
+        match stream.reader.read(free) {
             Ok(0) => break,
-            Ok(read) => filled += read,
+            Ok(read) if read <= room => filled += read,
+            // A broken reader: nothing says what it did write.
+            Ok(read) => {
+                stream.failure = Some(std::io::Error::new(
+                    ErrorKind::InvalidData,
+                    format!("the reader reported {read} bytes for a buffer of {room}"),
+                ));
+                return -1;
+            }
             Err(err) if err.kind() == ErrorKind::Interrupted => {}
             Err(err) => {
                 stream.failure = Some(err);

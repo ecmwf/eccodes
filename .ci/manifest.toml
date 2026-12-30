@@ -421,13 +421,7 @@ compiler-inputs = ["cxx-compiler", "rust-compiler"]
 [[packages.eccodes-rust.deps]]
 package = "eccodes"
 options-input = "options"
-
-[[packages.eccodes-rust.deps]]
-repo = "ecmwf/eckit"
-package = "eckit"
-ref = "develop"
-compiler-inputs = ["cxx-compiler"]
-crates = ["eckit-sys"]
+unless = { options = "vendored" }
 
 [matrix.rust]
 packages = ["eccodes-rust"]
@@ -442,9 +436,17 @@ cxx-compiler = "g++-13"
 c-compiler = "gcc-13"
 container = "eccr.ecmwf.int/public-ci-images/ubuntu24.04-gcc13-gfortran13-boost-qt6-rust1.90"
 platform = "ubuntu-24.04"
+options = ""
 
 [[matrix.rust.include]]
 rust-compiler = "rust-1.90"
+
+# The vendored build, installed as a user gets it, which is otherwise only built when the
+# crates are published. It builds ecCodes from source, so it takes no prebuilt deps.
+[[matrix.rust.include]]
+rust-compiler = "rust-1.90"
+options = "vendored"
+job-script = "./.ci/rust-vendored.sh.j2"
 
 # Publishing the crates, only from publish-crates.yml: no patches and the default features, as a
 # crates.io user gets them, so the -sys crates build their C++ from the release tags.
