@@ -186,6 +186,13 @@ grib_handle* grib_new_handle(grib_context* c)
     return g;
 }
 
+/* A missing definition file was logged when it was found, not again for each message */
+static void log_no_handle(const grib_context* c, const char* function)
+{
+    if (!eccodes::definitions_missing)
+        grib_context_log(c, GRIB_LOG_ERROR, "%s: Cannot create handle", function);
+}
+
 static grib_handle* grib_handle_create(grib_handle* gl, grib_context* c, const void* data, size_t buflen)
 {
     grib_action* next = NULL;
@@ -197,7 +204,7 @@ static grib_handle* grib_handle_create(grib_handle* gl, grib_context* c, const v
     gl->trie_invalid = 0;
     gl->buffer = grib_new_buffer(gl->context, (const unsigned char*)data, buflen);
 
-    if (gl->buffer == NULL) {
+    if (gl->buffer == NULL || eccodes::definitions_missing) { /* Missing: no other attempt, no other log */
         grib_handle_delete(gl);
         return NULL;
     }
@@ -520,7 +527,7 @@ static grib_handle* codes_handle_new_from_file_(grib_context* c, FILE* f, Produc
 // C-API: Ensure all exceptions are converted to error codes
 grib_handle* codes_handle_new_from_file(grib_context* c, FILE* f, ProductKind product, int* error)
 {
-    auto result = eccodes::handleExceptions(codes_handle_new_from_file_, c, f, product, error);
+    auto result = eccodes::handleExceptionsReading(codes_handle_new_from_file_, c, f, product, error);
     return eccodes::updateErrorAndReturnValue(result, error);
 }
 
@@ -558,7 +565,7 @@ grib_handle* grib_handle_new_from_stream_(grib_context* c, void* stream_data, lo
 // C-API: Ensure all exceptions are converted to error codes
 grib_handle* grib_handle_new_from_stream(grib_context* c, void* stream_data, long (*stream_proc)(void*, void* buffer, long len), int* error)
 {
-    auto result = eccodes::handleExceptions(grib_handle_new_from_stream_, c, stream_data, stream_proc, error);
+    auto result = eccodes::handleExceptionsReading(grib_handle_new_from_stream_, c, stream_data, stream_proc, error);
     return eccodes::updateErrorAndReturnValue(result, error);
 }
 
@@ -776,7 +783,7 @@ static grib_handle* grib_handle_new_from_file_(grib_context* c, FILE* f, int* er
 // C-API: Ensure all exceptions are converted to error codes
 grib_handle* grib_handle_new_from_file(grib_context* c, FILE* f, int* error)
 {
-    auto result = eccodes::handleExceptions(grib_handle_new_from_file_, c, f, error);
+    auto result = eccodes::handleExceptionsReading(grib_handle_new_from_file_, c, f, error);
     return eccodes::updateErrorAndReturnValue(result, error);
 }
 
@@ -928,7 +935,7 @@ static grib_handle* grib_handle_new_multi(grib_context* c, unsigned char** data,
     gl = grib_handle_new_from_message(c, message, olen);
     if (!gl) {
         *error = GRIB_DECODING_ERROR;
-        grib_context_log(c, GRIB_LOG_ERROR, "%s: Cannot create handle", __func__);
+        log_no_handle(c, __func__);
         grib_context_free(c, message);
         return NULL;
     }
@@ -1115,7 +1122,7 @@ static grib_handle* grib_handle_new_from_file_multi(grib_context* c, FILE* f, in
     gl = grib_handle_new_from_message(c, data, olen);
     if (!gl) {
         *error = GRIB_DECODING_ERROR;
-        grib_context_log(c, GRIB_LOG_ERROR, "%s: Cannot create handle", __func__);
+        log_no_handle(c, __func__);
         grib_context_free(c, data);
         grib_context_free(c, save_gts_header);
         return NULL;
@@ -1174,7 +1181,7 @@ static grib_handle* grib_new_from_file_(grib_context* c, FILE* f, int headers_on
 // C-API: Ensure all exceptions are converted to error codes
 grib_handle* grib_new_from_file(grib_context* c, FILE* f, int headers_only, int* error)
 {
-    auto result = eccodes::handleExceptions(grib_new_from_file_, c, f, headers_only, error);
+    auto result = eccodes::handleExceptionsReading(grib_new_from_file_, c, f, headers_only, error);
     return eccodes::updateErrorAndReturnValue(result, error);
 }
 
@@ -1203,7 +1210,7 @@ static grib_handle* gts_new_from_file_(grib_context* c, FILE* f, int* error)
 
     if (!gl) {
         *error = GRIB_DECODING_ERROR;
-        grib_context_log(c, GRIB_LOG_ERROR, "%s: Cannot create handle", __func__);
+        log_no_handle(c, __func__);
         grib_context_free(c, data);
         return NULL;
     }
@@ -1222,7 +1229,7 @@ static grib_handle* gts_new_from_file_(grib_context* c, FILE* f, int* error)
 // C-API: Ensure all exceptions are converted to error codes
 grib_handle* gts_new_from_file(grib_context* c, FILE* f, int* error)
 {
-    auto result = eccodes::handleExceptions(gts_new_from_file_, c, f, error);
+    auto result = eccodes::handleExceptionsReading(gts_new_from_file_, c, f, error);
     return eccodes::updateErrorAndReturnValue(result, error);
 }
 
@@ -1251,7 +1258,7 @@ static grib_handle* taf_new_from_file_(grib_context* c, FILE* f, int* error)
 
     if (!gl) {
         *error = GRIB_DECODING_ERROR;
-        grib_context_log(c, GRIB_LOG_ERROR, "%s: Cannot create handle", __func__);
+        log_no_handle(c, __func__);
         grib_context_free(c, data);
         return NULL;
     }
@@ -1270,7 +1277,7 @@ static grib_handle* taf_new_from_file_(grib_context* c, FILE* f, int* error)
 // C-API: Ensure all exceptions are converted to error codes
 grib_handle* taf_new_from_file(grib_context* c, FILE* f, int* error)
 {
-    auto result = eccodes::handleExceptions(taf_new_from_file_, c, f, error);
+    auto result = eccodes::handleExceptionsReading(taf_new_from_file_, c, f, error);
     return eccodes::updateErrorAndReturnValue(result, error);
 }
 
@@ -1299,7 +1306,7 @@ static grib_handle* metar_new_from_file_(grib_context* c, FILE* f, int* error)
 
     if (!gl) {
         *error = GRIB_DECODING_ERROR;
-        grib_context_log(c, GRIB_LOG_ERROR, "%s: Cannot create handle", __func__);
+        log_no_handle(c, __func__);
         grib_context_free(c, data);
         return NULL;
     }
@@ -1318,7 +1325,7 @@ static grib_handle* metar_new_from_file_(grib_context* c, FILE* f, int* error)
 // C-API: Ensure all exceptions are converted to error codes
 grib_handle* metar_new_from_file(grib_context* c, FILE* f, int* error)
 {
-    auto result = eccodes::handleExceptions(metar_new_from_file_, c, f, error);
+    auto result = eccodes::handleExceptionsReading(metar_new_from_file_, c, f, error);
     return eccodes::updateErrorAndReturnValue(result, error);
 }
 
@@ -1382,7 +1389,7 @@ static grib_handle* bufr_new_from_file_(grib_context* c, FILE* f, int* error)
 
     if (!gl) {
         *error = GRIB_DECODING_ERROR;
-        grib_context_log(c, GRIB_LOG_ERROR, "%s: Cannot create handle", __func__);
+        log_no_handle(c, __func__);
         grib_context_free(c, data);
         grib_context_free(c, save_gts_header);
         return NULL;
@@ -1413,7 +1420,7 @@ static grib_handle* bufr_new_from_file_(grib_context* c, FILE* f, int* error)
 // C-API: Ensure all exceptions are converted to error codes
 grib_handle* bufr_new_from_file(grib_context* c, FILE* f, int* error)
 {
-    auto result = eccodes::handleExceptions(bufr_new_from_file_, c, f, error);
+    auto result = eccodes::handleExceptionsReading(bufr_new_from_file_, c, f, error);
     return eccodes::updateErrorAndReturnValue(result, error);
 }
 
@@ -1442,7 +1449,7 @@ static grib_handle* any_new_from_file_(grib_context* c, FILE* f, int* error)
 
     if (!gl) {
         *error = GRIB_DECODING_ERROR;
-        grib_context_log(c, GRIB_LOG_ERROR, "%s: Cannot create handle", __func__);
+        log_no_handle(c, __func__);
         grib_context_free(c, data);
         return NULL;
     }
@@ -1461,7 +1468,7 @@ static grib_handle* any_new_from_file_(grib_context* c, FILE* f, int* error)
 // C-API: Ensure all exceptions are converted to error codes
 grib_handle* any_new_from_file(grib_context* c, FILE* f, int* error)
 {
-    auto result = eccodes::handleExceptions(any_new_from_file_, c, f, error);
+    auto result = eccodes::handleExceptionsReading(any_new_from_file_, c, f, error);
     return eccodes::updateErrorAndReturnValue(result, error);
 }
 
@@ -1530,7 +1537,7 @@ static grib_handle* grib_handle_new_from_file_no_multi(grib_context* c, FILE* f,
 
     if (!gl) {
         *error = GRIB_DECODING_ERROR;
-        grib_context_log(c, GRIB_LOG_ERROR, "%s: Cannot create handle", __func__);
+        log_no_handle(c, __func__);
         grib_context_free(c, data);
         grib_context_free(c, save_gts_header);
         return NULL;

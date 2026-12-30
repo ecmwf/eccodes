@@ -35,7 +35,11 @@ grib_section* grib_create_root_section(const grib_context* context, grib_handle*
                 grib_context_free(context, s);
                 return NULL;
             }
-            grib_parse_file(h->context, fpath);
+            if (!grib_parse_file(h->context, fpath) && codes_access(fpath, R_OK) != 0) {
+                eccodes::definitions_missing = true; /* Found, but it cannot be read */
+                grib_context_free(context, s);
+                return NULL;
+            }
         }
     }
 

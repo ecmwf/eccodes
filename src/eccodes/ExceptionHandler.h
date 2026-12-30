@@ -13,6 +13,7 @@
 #include <grib_api_internal.h>
 #include <tl/expected.hpp>
 #include <atomic>
+#include <tuple>
 #include <type_traits>
 #include <utility>
 
@@ -23,6 +24,10 @@ namespace eccodes
 // from then on is not to be trusted, so no public function succeeds any more: each one gives
 // GRIB_NO_DEFINITIONS, NULL, or 0 where it answers yes or no. The process goes on
 inline std::atomic<bool> definitions_missing{ false };
+
+// The same for the tools: a function, because a program does not share this variable with a library
+// on every platform
+bool definitions_are_missing();
 
 // The number of public functions which this thread is inside of. Only the outermost one checks the
 // flag: the calls which the library makes to itself are not interrupted, and run to their end
@@ -149,6 +154,24 @@ auto handleExceptions(Func&& f, Args&&... args)
 
 // For the functions which also work when a definition file is missing: those which delete or free,
 // the context and its settings, the features
+// For the functions which read the next message; their last argument is the error. They run also when
+// a definition file is missing, so that the file advances and a loop over its messages ends: each
+// message gives GRIB_NO_DEFINITIONS, the end of the file gives no error, as always
+template <typename Func, typename... Args>
+auto handleExceptionsReading(Func&& f, Args&&... args)
+{
+    const ApiCall call;
+    auto result = ExceptionHandler<Func, Args...>::handle(false, std::forward<Func>(f), std::forward<Args>(args)...);
+    const int* error = std::get<sizeof...(Args) - 1>(std::forward_as_tuple(args...));
+    if (call.outermost() && definitions_missing && result) {
+        if (*result)
+            discard_result(*result);
+        if (*result || (*error != GRIB_SUCCESS && *error != GRIB_END_OF_FILE))
+            result = tl::unexpected{ GRIB_NO_DEFINITIONS };
+    }
+    return result;
+}
+
 template <typename Func, typename... Args>
 auto handleExceptionsAlways(Func&& f, Args&&... args)
 {

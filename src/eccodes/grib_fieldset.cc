@@ -731,7 +731,7 @@ static grib_handle* grib_fieldset_next_handle_(grib_fieldset* set, int* err)
 // C-API: Ensure all exceptions are converted to error codes
 grib_handle* grib_fieldset_next_handle(grib_fieldset* set, int* err)
 {
-    auto result = eccodes::handleExceptions(grib_fieldset_next_handle_, set, err);
+    auto result = eccodes::handleExceptionsReading(grib_fieldset_next_handle_, set, err);
     return eccodes::updateErrorAndReturnValue(result, err);
 }
 
