@@ -15,6 +15,13 @@ cargo add eccodes-sys
 
 The crate version tracks the ecCodes release it builds.
 
+## Installing a program
+
+The build script of a program that uses this crate must call
+`bindman_utils::install_runtime_libs()`, so that an installed program finds the
+libraries of a `vendored` build. This crate does not check at run time which
+library is loaded; the [`eccodes`](https://crates.io/crates/eccodes) crate does.
+
 ## Cargo build features
 
 These flags control what the underlying ecCodes C library is compiled with.

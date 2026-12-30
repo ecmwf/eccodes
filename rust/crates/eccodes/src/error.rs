@@ -207,6 +207,8 @@ enum Cause {
     Utf8(#[from] std::str::Utf8Error),
     #[error("eccodes::Nul: {0}")]
     Nul(#[from] std::ffi::NulError),
+    #[error("eccodes::UnsuitableLibrary: {0}")]
+    UnsuitableLibrary(String),
 }
 
 #[derive(Debug)]
@@ -218,7 +220,8 @@ enum Context {
 
 impl Error {
     /// The `CODES_*` code the library returned, if the failure came from it
-    /// rather than from I/O or string conversion on the Rust side.
+    /// rather than from the Rust side: I/O, string conversion, or a loaded
+    /// library that a `vendored` build does not accept.
     #[must_use]
     pub fn code(&self) -> Option<Code> {
         match self.repr.cause {
@@ -261,6 +264,16 @@ impl Error {
             return Ok(());
         }
         Err(Self::from(Code::from_raw(code)))
+    }
+
+    /// The loaded library cannot replace the one of a `vendored` build.
+    pub(crate) fn unsuitable_library(why: String) -> Self {
+        Self {
+            repr: Box::new(Repr {
+                cause: Cause::UnsuitableLibrary(why),
+                context: Context::None,
+            }),
+        }
     }
 
     /// The last OS error — for a failed `fopen`/`fdopen`/`open_memstream`.
@@ -349,6 +362,8 @@ impl fmt::Debug for Error {
             Cause::Io(err) => out.field("io", err),
             Cause::Utf8(err) => out.field("utf8", err),
             Cause::Nul(err) => out.field("nul", err),
+            // The `message` below says it all.
+            Cause::UnsuitableLibrary(_) => &mut out,
         };
         match &self.repr.context {
             Context::None => {}
@@ -367,7 +382,7 @@ impl std::error::Error for Error {
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
         match &self.repr.cause {
             // The code *is* this error — there is nothing underneath it.
-            Cause::Codes(_) => None,
+            Cause::Codes(_) | Cause::UnsuitableLibrary(_) => None,
             Cause::Io(err) => Some(err),
             Cause::Utf8(err) => Some(err),
             Cause::Nul(err) => Some(err),
