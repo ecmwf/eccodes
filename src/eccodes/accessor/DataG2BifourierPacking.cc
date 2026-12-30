@@ -565,7 +565,7 @@ int DataG2BifourierPacking::unpack_double(double* val, size_t* len)
 
         calc_insub();
 
-        if (insub && bt->bytes == 8) { // unsigned long can be too small for the 64 bits
+        if (insub && bt->bytes == 8) {  // unsigned long can be too small for the 64 bits
             grib_ieee_decode_array<double>(context_, hres + hpos / 8, 4, 8, val + isp);
             hpos += 4 * 64;
         }
@@ -764,7 +764,7 @@ int DataG2BifourierPacking::pack_double(const double* val, size_t* len)
 
         calc_insub();
 
-        if (insub && bt->bytes == 8) { // unsigned long can be too small for the 64 bits
+        if (insub && bt->bytes == 8) {  // unsigned long can be too small for the 64 bits
             grib_ieee_encode_array(context_, const_cast<double*>(val + isp), 4, 8, hres + hpos / 8);
             hpos += 4 * 64;
         }

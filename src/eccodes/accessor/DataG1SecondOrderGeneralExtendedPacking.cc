@@ -42,7 +42,7 @@ static const uint64_t nbits[64] = {
 
 static int number_of_bits(grib_handle* h, unsigned long x, long* result)
 {
-    const uint64_t* n  = nbits;
+    const uint64_t* n = nbits;
     const int count = sizeof(nbits) / sizeof(nbits[0]);
     *result = 0;
     while (x >= *n) {
