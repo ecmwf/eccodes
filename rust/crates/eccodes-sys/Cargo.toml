@@ -13,13 +13,16 @@ links        = "eccodes_sys"
 build        = "build.rs"
 
 [features]
-# Defaults mirror eccodes CMake defaults except `vendored`, `netcdf`,
-# and `memfs` — which require extra setup or external libs.
+# Defaults mirror eccodes CMake defaults except `vendored`, `memfs` (which
+# `vendored` switches on) and `netcdf` (which requires an external library).
 default = ["product-grib", "product-bufr", "geography", "aec", "jpg", "vendored"]
 
 # Build strategy (mutually exclusive)
+# `vendored` forces `memfs` on: without it the library would look for its
+# definitions and samples in the build folder, which an installed program
+# outlives.
 system   = ["eckit-sys/system"]
-vendored = ["eckit-sys/vendored"]
+vendored = ["eckit-sys/vendored", "memfs"]
 
 # Format support (CMake default: ON)
 product-grib = []
@@ -49,5 +52,4 @@ eckit-sys.workspace = true
 [build-dependencies]
 bindman-utils.workspace = true
 bindgen  = "0.72"
-fs_extra = "1.3"
 syn      = { version = "2", features = ["full"] }

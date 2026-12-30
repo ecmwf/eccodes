@@ -30,7 +30,29 @@ cargo add eccodes
 ```
 
 The default `vendored` feature builds the ecCodes C library from source,
-which requires CMake and a C compiler.
+which requires CMake, C and C++ compilers and Python 3.
+
+## Definitions and samples
+
+ecCodes needs its definition and sample files to read and write messages. A
+`vendored` build contains them in the library `libeccodes_memfs`, so an
+installed program does not need the build folder for them. They add about
+40 MB to the installed size. A `system` build uses what the installed ecCodes
+provides.
+
+Versions of `eccodes-sys` up to 2.51.0 do not have them built in. If your
+`Cargo.lock` holds one of these, run `cargo update -p eccodes-sys`.
+
+To use your own definitions, put the changed files in a folder. Then do one of
+these:
+
+- Set `ECCODES_EXTRA_DEFINITION_PATH` to the folder. ecCodes looks there
+  first.
+- In a `vendored` build, call this before you read the first message:
+  `Library::set_definitions_path("/my/definitions:/MEMFS/definitions")`.
+
+`set_definitions_path` replaces the whole list of folders. Without
+`/MEMFS/definitions` at the end, the built-in definitions are no longer found.
 
 ## Usage
 
@@ -55,7 +77,8 @@ fn main() -> eccodes::Result<()> {
 
 - `vendored` (default) - Build the ecCodes C library from source (forwards
   `eccodes-sys/vendored`). Forces `threads` on: the `Send` impl on messages
-  relies on `libeccodes` locking its global context internally.
+  relies on `libeccodes` locking its global context internally. `memfs` is
+  always on too.
 - `system` - Link against a system-installed ecCodes (forwards
   `eccodes-sys/system`). `threads` is a no-op here — it is on you to link a
   library built with it.

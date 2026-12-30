@@ -1,0 +1,7 @@
+{# SPDX-FileCopyrightText: 2005- European Centre for Medium-Range Weather Forecasts (ECMWF)
+   SPDX-License-Identifier: Apache-2.0 #}
+{% extends "ci-infrastructure/rust-bindings-runner.sh.j2" %}
+{# Install the example with the vendored build and run it without its build folder. #}
+{% block cargo %}
+examples/eccodes-example/check-install.sh
+{% endblock %}

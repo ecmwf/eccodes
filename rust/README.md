@@ -19,8 +19,10 @@ Add the safe wrapper to your project:
 cargo add eccodes
 ```
 
-Building requires CMake and a C compiler. To link against an existing ecCodes
-installation instead of building from source, use the `system` feature:
+Building from source requires CMake, C and C++ compilers and Python 3. The
+result contains the definitions and samples of ecCodes, which add about 40 MB
+to the installed size. To link against an existing ecCodes installation
+instead of building from source, use the `system` feature:
 
 ```sh
 cargo add eccodes --no-default-features --features system
@@ -43,12 +45,12 @@ underneath.
 ## Development
 
 The workspace also holds `examples/eccodes-example`, which is not published:
-it exercises the `cargo install` flow and checks that every vendored shared
-library resolves at runtime from an installed binary.
+it exercises the `cargo install` flow. Its script `check-install.sh` checks
+that the installed program works after its build folder is gone.
 
 Inside a checkout of this repository, a `vendored` build compiles the C
-sources in the tree rather than cloning the release tag, so changes to `src/`
-take effect without a network round-trip.
+sources in the tree rather than cloning the release tag, so changes to `src/`,
+`definitions/` and `samples/` take effect without a network round-trip.
 
 ## Copyright and License
 

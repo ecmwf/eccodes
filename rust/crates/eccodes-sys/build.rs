@@ -250,6 +250,10 @@ fn build_eccodes_impl(
         "-DENABLE_MEMFS={}",
         bindman_utils::on_off(cfg!(feature = "memfs"))
     ));
+    // With memfs, `CMake` no longer installs the definitions by default. Packages
+    // that build on ecCodes, such as metkit, still read them from the install
+    // folder when they are configured.
+    cmd.arg("-DENABLE_INSTALL_ECCODES_DEFINITIONS=ON");
     cmd.arg(format!(
         "-DENABLE_ECCODES_THREADS={}",
         bindman_utils::on_off(cfg!(feature = "eccodes-threads"))
@@ -326,6 +330,10 @@ fn emit_link_directives(eccodes_install_dir: &Path, aec_install_dir: Option<&Pat
         "cargo:include={}",
         eccodes_install_dir.join("include").display()
     );
+    // `DEP_ECCODES_SYS_MEMFS`: the definitions and samples are in the library.
+    if cfg!(feature = "memfs") {
+        println!("cargo:memfs=1");
+    }
     if let Some(p) = aec_install_dir {
         println!("cargo:aec_root={}", p.display());
     }
@@ -334,36 +342,23 @@ fn emit_link_directives(eccodes_install_dir: &Path, aec_install_dir: Option<&Pat
     }
 }
 
-/// Copy eccodes runtime resources (definitions, samples) to the target dir
-/// so the leaf binary can find them via `ECCODES_RESOURCES_DIR`. With `memfs`
-/// feature these are baked into `libeccodes` and we skip the copy.
+/// Remove the C files that `memfs.py` wrote in an earlier build. `CMake` writes
+/// them again only when `memfs.py` itself changes, so a changed definition or
+/// sample would not reach the library.
 #[cfg(feature = "vendored")]
-fn copy_resources_to_output(eccodes_install_dir: &Path) {
-    #[cfg(not(feature = "memfs"))]
-    {
-        use fs_extra::dir::{CopyOptions, copy};
-
-        let target_dir = bindman_utils::target_profile_dir();
-        let share_dir = eccodes_install_dir.join("share/eccodes");
-        let resources_dest = target_dir.join("eccodes_resources");
-        if share_dir.exists() {
-            let options = CopyOptions::new().overwrite(true);
-            let _ = std::fs::create_dir_all(&resources_dest);
-
-            for sub in ["definitions", "samples"] {
-                let src = share_dir.join(sub);
-                if !src.exists() {
-                    continue;
-                }
-                if let Err(e) = copy(&src, &resources_dest, &options) {
-                    eprintln!("Warning: Failed to copy {sub}: {e}");
-                }
-            }
+fn remove_generated_memfs(build_dir: &Path) {
+    // No such directory before the first build.
+    let Ok(entries) = std::fs::read_dir(build_dir.join("eccodes/memfs")) else {
+        return;
+    };
+    for entry in entries {
+        let entry = entry.expect("Failed to list the memfs build directory");
+        let name = entry.file_name();
+        let name = name.to_string_lossy();
+        if name.starts_with("memfs_gen_") && name.ends_with(".c") {
+            std::fs::remove_file(entry.path()).expect("Failed to remove a generated memfs file");
         }
-        println!("cargo:rustc-env=ECCODES_RESOURCES_DIR=eccodes_resources");
     }
-    #[cfg(feature = "memfs")]
-    let _ = eccodes_install_dir;
 }
 
 /// Locate the eccodes C sources. When the crate lives inside the eccodes
@@ -389,15 +384,20 @@ fn resolve_eccodes_src(src_dir: &Path) -> PathBuf {
             root.display()
         );
 
-        // Retrigger on C source edits. `definitions/` is deliberately not
-        // watched: thousands of files, and non-memfs builds consume them at
-        // runtime via the copied resources, not at compile time.
-        println!("cargo:rerun-if-changed={}", root.join("src").display());
-        println!(
-            "cargo:rerun-if-changed={}",
-            root.join("CMakeLists.txt").display()
-        );
-        println!("cargo:rerun-if-changed={}", root.join("VERSION").display());
+        // Retrigger on edits of the C sources and of what memfs builds into
+        // the library.
+        for input in [
+            "src",
+            "CMakeLists.txt",
+            "VERSION",
+            "definitions",
+            "samples",
+            "ifs_samples",
+            "memfs",
+            "memfs.py",
+        ] {
+            println!("cargo:rerun-if-changed={}", root.join(input).display());
+        }
 
         // Diverging is legitimate mid-development (unreleased C changes are
         // the point of in-tree builds), but should never go unnoticed. The
@@ -446,6 +446,7 @@ fn build_vendored(out_dir: &Path) {
     let aec_install_dir = build_libaec_if_enabled(&src_dir, &build_dir, &install_dir, &num_jobs);
 
     // Build eccodes
+    remove_generated_memfs(&build_dir);
     let eccodes_install_dir = build_eccodes_impl(
         &build_dir,
         &install_dir,
@@ -455,9 +456,6 @@ fn build_vendored(out_dir: &Path) {
         aec_install_dir.as_deref(),
         &num_jobs,
     );
-
-    // Copy eccodes runtime resources (definitions/samples) — needed by libeccodes at runtime.
-    copy_resources_to_output(&eccodes_install_dir);
 
     // Link directly against the install dir. The dylibs were built with
     // `@rpath` install names (macOS) / `$ORIGIN` rpath (Linux), so the leaf

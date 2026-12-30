@@ -877,6 +877,14 @@ else()
 
 endif()
 
+# The names of the files inside the library (memfs). Needs Python only, not memfs
+ecbuild_add_test( TARGET  eccodes_t_memfs_names
+                  TYPE    SCRIPT
+                  CONDITION PYTHON_EXECUTABLE
+                  LABELS  "sanity"
+                  COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/memfs_names.sh
+                  ARGS    ${PYTHON_EXECUTABLE} )
+
 
 if( eccodes_HAVE_ECKIT_GEO AND eccodes_HAVE_GEOGRAPHY )
     target_link_libraries(grib_eckit_geo_projection eckit_geo)
