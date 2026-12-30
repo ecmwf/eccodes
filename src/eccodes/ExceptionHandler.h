@@ -231,17 +231,20 @@ auto handleExceptions(Func&& f, Args&&... args)
 // the context and its settings, the features
 // For the functions which read the next message; their last argument is the error. They run also when
 // a definition file is missing, so that the file advances and a loop over its messages ends: each
-// message gives GRIB_NO_DEFINITIONS, the end of the file gives no error, as always
+// message gives GRIB_NO_DEFINITIONS, the end of the file gives no error, as always.
+// A failed request for memory is checked here as well, see memory_failed
 template <typename Func, typename... Args>
 auto handleExceptionsReading(Func&& f, Args&&... args)
 {
     const ApiCall call;
     auto result = ExceptionHandler<Func, Args...>::handle(false, std::forward<Func>(f), std::forward<Args>(args)...);
     const int* error = std::get<sizeof...(Args) - 1>(std::forward_as_tuple(args...));
-    if (call.outermost() && definitions_missing && result) {
+    if (call.outermost() && (definitions_missing || memory_failed) && result) {
         if (*result)
             discard_result(*result);
-        if (*result || (*error != GRIB_SUCCESS && *error != GRIB_END_OF_FILE))
+        if (!definitions_missing)
+            result = tl::unexpected{ GRIB_OUT_OF_MEMORY }; /* The message may be incomplete */
+        else if (*result || (*error != GRIB_SUCCESS && *error != GRIB_END_OF_FILE))
             result = tl::unexpected{ GRIB_NO_DEFINITIONS };
     }
     return result;
