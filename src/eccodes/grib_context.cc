@@ -19,6 +19,8 @@
     #include <unistd.h>
 #else
     #include <fcntl.h> /* Windows: for _O_BINARY */
+    #include <io.h>    /* _fileno */
+    #include <sys/stat.h>
 #endif
 
 #ifdef ENABLE_FLOATING_POINT_EXCEPTIONS
@@ -114,6 +116,13 @@ static size_t default_read(const grib_context* /*c*/, void* ptr, size_t size, vo
 
 static off_t default_tell(const grib_context* /*c*/, void* stream)
 {
+#ifdef ECCODES_ON_WINDOWS
+    // The Windows C runtime reports a position for pipes and lets fseek "succeed" on them,
+    // discarding buffered data. Report them as not seekable, as ftello does elsewhere
+    struct _stat64 st;
+    if (_fstat64(_fileno((FILE*)stream), &st) != 0 || (st.st_mode & _S_IFMT) != _S_IFREG)
+        return -1;
+#endif
     return ftello((FILE*)stream);
 }
 
