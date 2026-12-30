@@ -24,8 +24,10 @@ files="simple.grib regular_latlon_surface.grib1 regular_latlon_surface.grib2
 # Settings that select the different optimisers (bitsPerValue > 56 is not compared: the legacy
 # decoder is wrong for some of these values)
 settings="changeDecimalPrecision=0 changeDecimalPrecision=1 changeDecimalPrecision=2 changeDecimalPrecision=4
-          bitsPerValue=1 bitsPerValue=8 bitsPerValue=12 bitsPerValue=16 bitsPerValue=24 bitsPerValue=32 bitsPerValue=48
+          bitsPerValue=1 bitsPerValue=8 bitsPerValue=12 bitsPerValue=16 bitsPerValue=24
           decimalScaleFactor=2,bitsPerValue=0"
+# At most 31 bits per value where long has 32 bits
+[ $ECCODES_ON_WINDOWS -eq 1 ] || settings="$settings bitsPerValue=32 bitsPerValue=48"
 
 for f in $files; do
     for s in $settings; do

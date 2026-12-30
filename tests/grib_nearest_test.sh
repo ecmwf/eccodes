@@ -288,7 +288,7 @@ sample2=$ECCODES_SAMPLES_PATH/GRIB2.tmpl
 ${tools_dir}/grib_set -s gridType=lambert_azimuthal_equal_area,Nx=4,Ny=1,numberOfDataPoints=4,numberOfValues=4,\
 latitudeOfFirstGridPointInDegrees=0,longitudeOfFirstGridPointInDegrees=150,\
 standardParallelInDegrees=0,centralLongitudeInDegrees=0,\
-xDirectionGridLengthInMetres=4000000,yDirectionGridLengthInMetres=4000000 $sample2 $tempGrib
+xDirectionGridLengthInMetres=2000000,yDirectionGridLengthInMetres=2000000 $sample2 $tempGrib
 ${tools_dir}/grib_ls -l 50,10 $tempGrib > $temp
 grep -q "Grid Point chosen #1 index=0 latitude=0.00 longitude=150.00 " $temp
 # Reduced lat/lon: huge Nj and no pl array
@@ -304,7 +304,10 @@ grep -q "Key/value not found" $temp
 
 # Regular grid: invalid Ni/Nj (inconsistent with numberOfDataPoints, too large or zero)
 sample2=$ECCODES_SAMPLES_PATH/regular_ll_sfc_grib2.tmpl
-for keyval in Ni=17 Ni=2147483648 Nj=2147483648 Ni=4294967294 Nj=0; do
+keyvals="Ni=17 Nj=0"
+# These do not fit in a 32-bit long
+[ $ECCODES_ON_WINDOWS -eq 1 ] || keyvals="$keyvals Ni=2147483648 Nj=2147483648 Ni=4294967294"
+for keyval in $keyvals; do
     ${tools_dir}/grib_set -s $keyval $sample2 $tempGrib
     set +e
     ${tools_dir}/grib_ls -l 50,3 $tempGrib > $temp 2>&1

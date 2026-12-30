@@ -34,7 +34,7 @@ static void check(int ok, const char* what, const char* sample, long bpv, size_t
 
 static void allBitsPerValue(const char* sample)
 {
-    for (long bpv = 1; bpv <= 63; ++bpv) {
+    for (long bpv = 1; bpv < (long)sizeof(long) * 8; ++bpv) {
         codes_handle* h = codes_grib_handle_new_from_samples(NULL, sample);
         size_t n = 0;
         CODES_CHECK(codes_get_size(h, "values", &n), 0);
