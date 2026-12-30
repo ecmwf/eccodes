@@ -41,6 +41,16 @@ Every app using `eccodes-sys` needs that one `build.rs` call (or
 The definitions and samples need no such step: a vendored build contains them
 in one of those libraries.
 
+## Check with an installed ecCodes
+
+```sh
+./check-system.sh
+```
+
+The script builds and runs the example with the feature `system`. It fails if
+the program fails or if its dependencies contain `eckit-sys`. It needs ecCodes
+2.40.0 or newer.
+
 ## Check the installation
 
 ```sh

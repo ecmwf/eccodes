@@ -32,6 +32,16 @@ cargo add eccodes
 The default `vendored` feature builds the ecCodes C library from source,
 which requires CMake, C and C++ compilers and Python 3.
 
+To use an installed ecCodes instead, take the `system` feature:
+
+```sh
+cargo add eccodes --no-default-features --features system
+```
+
+It needs ecCodes 2.40.0 or newer. On Debian and Ubuntu the package is
+`libeccodes-dev`, new enough from Debian 13 and Ubuntu 26.04 on. eckit is not
+needed. Only the feature `eckit-geo` of `eccodes-sys` needs it.
+
 ## Definitions and samples
 
 ecCodes needs its definition and sample files to read and write messages. A
