@@ -10,11 +10,13 @@
 
 #include "Binop.h"
 #include <climits>
+#include <cmath>
 
 namespace eccodes::expression
 {
 
 // Integer division and modulo raise SIGFPE if the divisor is zero (also for LONG_MIN / -1).
+// A product which wraps could pass later range checks.
 // The operands can come from the message being decoded so must be checked before the operator is called
 static int check_integer_division(const grib_context* c, const Expression::BinopLongProc& func, long a, long b)
 {
@@ -28,6 +30,10 @@ static int check_integer_division(const grib_context* c, const Expression::Binop
             grib_context_log(c, GRIB_LOG_ERROR, "Binop: Integer overflow in division");
             return GRIB_INVALID_ARGUMENT;
         }
+    }
+    if (proc && *proc == &grib_op_mul && std::fabs((double)a * (double)b) >= -(double)LONG_MIN) {
+        grib_context_log(c, GRIB_LOG_ERROR, "Binop: Integer overflow in multiplication");
+        return GRIB_OUT_OF_RANGE;
     }
     return GRIB_SUCCESS;
 }

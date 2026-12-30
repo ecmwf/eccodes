@@ -118,7 +118,7 @@ ${tools_dir}/grib_get -p numberOfValues $outfile > $tempText 2>&1
 status=$?
 set -e
 [ $status -ne 0 ]
-grep -q "Invalid numberOfDataPoints" $tempText
+grep -Eq "Invalid numberOfDataPoints|Integer overflow" $tempText
 rm -f $outfile
 # ------------------------------------------------------
 # GRIB1 reference value too large for an IEEE float
