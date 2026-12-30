@@ -1,6 +1,6 @@
 //! [`Message`] — one GRIB, BUFR or other WMO message.
 
-use std::ffi::c_void;
+use std::ffi::{c_int, c_void};
 use std::fmt;
 use std::io::Write;
 use std::marker::PhantomData;
@@ -68,6 +68,30 @@ impl Drop for Handle {
     }
 }
 
+/// Why the library gave no handle for the bytes of a message.
+///
+/// `codes_handle_new_from_message` has no way to say. From ecCodes 2.51.1 on, a
+/// missing definition file makes every later call fail with
+/// `CODES_NO_DEFINITIONS`, so a cheap call that reports an error tells the two
+/// reasons apart. Older versions end the process for a missing definition file,
+/// and never get here with one.
+fn why_no_handle() -> Code {
+    let mut status: c_int = 0;
+    // SAFETY: a NULL context selects the default one; the key list is a
+    // NUL-terminated literal and the status out-pointer addresses a local.
+    let index =
+        unsafe { sys::codes_index_new(ptr::null_mut(), c"edition".as_ptr(), &raw mut status) };
+    if !index.is_null() {
+        // SAFETY: an index just created, owned by us and deleted exactly once.
+        unsafe { sys::codes_index_delete(index) };
+    }
+    if status == sys::CODES_NO_DEFINITIONS {
+        Code::NoDefinitions
+    } else {
+        Code::InvalidMessage
+    }
+}
+
 /// A GRIB message — [`Message<Grib>`].
 pub type GribMessage = Message<Grib>;
 
@@ -101,7 +125,7 @@ impl<K: MessageKind> Message<K> {
                 len,
             )
         };
-        let raw = NonNull::new(raw).ok_or_else(|| Error::from(Code::InvalidMessage))?;
+        let raw = NonNull::new(raw).ok_or_else(|| Error::from(why_no_handle()))?;
         Ok(Self {
             handle: Handle {
                 raw,
@@ -119,7 +143,8 @@ impl<K: MessageKind> Message<K> {
     ///
     /// Fails with [`Code::InvalidMessage`] if the bytes do not hold the
     /// product this type is tagged with, or the library cannot create a message
-    /// from them.
+    /// from them; with [`Code::NoDefinitions`] if that is because a definition
+    /// file is missing.
     pub fn from_bytes(bytes: &[u8]) -> Result<Self> {
         if bytes.is_empty()
             || K::EXPECTED.is_some_and(|expected| Kind::from_bytes(bytes) != expected)
