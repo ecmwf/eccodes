@@ -31,6 +31,7 @@ list(APPEND test_c_bins
     grib_repack_failure
     grib_simple_packing_multi_field
     grib_bitmap_truncated
+    grib_bitmap_reuse
     read_any
     julian
     grib_update_sections_lengths
@@ -138,6 +139,7 @@ if( HAVE_BUILD_TOOLS )
     # These tests do not require any data downloads
     # and are generally quick
     list(APPEND tests_basic
+        grib_bitmap_reuse
         grib_double_array_as_long
         codes_info
         codes_deprecated
