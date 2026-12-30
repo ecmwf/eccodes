@@ -135,18 +135,21 @@ static size_t default_write(const grib_context* /*c*/, const void* ptr, size_t s
 size_t grib_context_read(const grib_context* c, void* ptr, size_t size, void* stream)
 {
     if (!c) c = grib_context_get_default();
+    const eccodes::UserCallback callback; /* The procedures of grib_context_set_data_accessing_proc */
     return c->read(c, ptr, size, stream);
 }
 
 off_t grib_context_tell(const grib_context* c, void* stream)
 {
     if (!c) c = grib_context_get_default();
+    const eccodes::UserCallback callback;
     return c->tell(c, stream);
 }
 
 int grib_context_seek(const grib_context* c, off_t offset, int whence, void* stream)
 {
     if (!c) c = grib_context_get_default();
+    const eccodes::UserCallback callback;
     return c->seek(c, offset, whence, stream);
 }
 
@@ -549,7 +552,7 @@ static grib_context* grib_context_get_default_()
 // C-API: Ensure all exceptions are converted to error codes
 grib_context* grib_context_get_default()
 {
-    auto result = eccodes::handleExceptions(grib_context_get_default_);
+    auto result = eccodes::handleExceptionsAlways(grib_context_get_default_);
     return eccodes::logErrorAndReturnValue(result);
 }
 
@@ -840,7 +843,7 @@ static void grib_context_delete_(grib_context* c)
 // C-API: Ensure all exceptions are converted to error codes
 void grib_context_delete(grib_context* c)
 {
-    auto result = eccodes::handleExceptions(grib_context_delete_, c);
+    auto result = eccodes::handleExceptionsAlways(grib_context_delete_, c);
     return eccodes::logErrorAndReturnValue(result);
 }
 
@@ -872,7 +875,7 @@ static void grib_context_set_definitions_path_(grib_context* c, const char* path
 // C-API: Ensure all exceptions are converted to error codes
 void grib_context_set_definitions_path(grib_context* c, const char* path)
 {
-    auto result = eccodes::handleExceptions(grib_context_set_definitions_path_, c, path);
+    auto result = eccodes::handleExceptionsAlways(grib_context_set_definitions_path_, c, path);
     return eccodes::logErrorAndReturnValue(result);
 }
 
@@ -891,7 +894,7 @@ static void grib_context_set_samples_path_(grib_context* c, const char* path)
 // C-API: Ensure all exceptions are converted to error codes
 void grib_context_set_samples_path(grib_context* c, const char* path)
 {
-    auto result = eccodes::handleExceptions(grib_context_set_samples_path_, c, path);
+    auto result = eccodes::handleExceptionsAlways(grib_context_set_samples_path_, c, path);
     return eccodes::logErrorAndReturnValue(result);
 }
 
@@ -1046,8 +1049,10 @@ void grib_context_log(const grib_context* c, int level, const char* fmt, ...)
             // }
         }
 
-        if (c->output_log)
+        if (c->output_log) {
+            const eccodes::UserCallback callback; /* What the logging procedure calls is checked */
             c->output_log(c, level, msg);
+        }
     }
 }
 
@@ -1059,6 +1064,7 @@ void grib_context_print(const grib_context* c, void* descriptor, const char* fmt
     va_start(list, fmt);
     vsnprintf(msg, sizeof(msg), fmt, list);
     va_end(list);
+    const eccodes::UserCallback callback; /* What the printing procedure calls is checked */
     c->print(c, descriptor, msg);
 }
 
@@ -1187,6 +1193,7 @@ void codes_assertion_failed(const char* message, const char* file, int line)
     else {
         char buffer[10240] = { 0 };
         snprintf(buffer, sizeof(buffer), "ecCodes assertion failed: `%s' in %s:%d", message, file, line);
+        const eccodes::UserCallback callback; /* What the assertion procedure calls is checked */
         assertion(buffer);
     }
 }

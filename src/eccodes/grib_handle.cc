@@ -161,7 +161,7 @@ static int grib_handle_delete_(grib_handle* h)
 // C-API: Ensure all exceptions are converted to error codes
 int grib_handle_delete(grib_handle* h)
 {
-    auto result = eccodes::handleExceptions(grib_handle_delete_, h);
+    auto result = eccodes::handleExceptionsAlways(grib_handle_delete_, h);
     return eccodes::getErrorCode(result);
 }
 
@@ -372,6 +372,8 @@ int grib_write_message(const grib_handle* h, const char* file, const char* mode)
 static grib_handle* grib_handle_clone_(const grib_handle* h)
 {
     grib_handle* result = grib_handle_new_from_message_copy(h->context, h->buffer->data, h->buffer->ulength);
+    if (!result)
+        return NULL;
     result->product_kind = h->product_kind;
     return result;
 }
@@ -624,6 +626,10 @@ static grib_handle* grib_handle_new_from_message_copy_(grib_context* c, const vo
     memcpy(copy, data, size);
 
     g = grib_handle_new_from_message(c, copy, size);
+    if (!g) {
+        grib_context_free(c, copy);
+        return NULL;
+    }
     g->buffer->deleter = default_deleter;
 
     return g;
@@ -651,6 +657,10 @@ static grib_handle* grib_handle_new_from_partial_message_copy_(grib_context* c, 
     memcpy(copy, data, size);
 
     g = grib_handle_new_from_partial_message(c, copy, size);
+    if (!g) {
+        grib_context_free(c, copy);
+        return NULL;
+    }
     g->buffer->deleter = default_deleter;
 
     return g;
@@ -740,7 +750,11 @@ static grib_handle* grib_handle_new_from_multi_message_(grib_context* c, void** 
             return NULL;
         }
         h = grib_new_handle(c);
-        grib_handle_create(h, c, message, olen);
+        h = grib_handle_create(h, c, message, olen);
+        if (!h) {
+            grib_context_free(c, message);
+            *error = GRIB_DECODING_ERROR;
+        }
     }
 
     return h;
@@ -1103,6 +1117,7 @@ static grib_handle* grib_handle_new_from_file_multi(grib_context* c, FILE* f, in
         *error = GRIB_DECODING_ERROR;
         grib_context_log(c, GRIB_LOG_ERROR, "%s: Cannot create handle", __func__);
         grib_context_free(c, data);
+        grib_context_free(c, save_gts_header);
         return NULL;
     }
 
@@ -1125,7 +1140,7 @@ static grib_handle* grib_handle_new_from_file_multi(grib_context* c, FILE* f, in
     return gl;
 }
 
-grib_handle* grib_new_from_file(grib_context* c, FILE* f, int headers_only, int* error)
+static grib_handle* grib_new_from_file_(grib_context* c, FILE* f, int headers_only, int* error)
 {
     grib_handle* h = 0;
     if (!f) {
@@ -1156,7 +1171,14 @@ grib_handle* grib_new_from_file(grib_context* c, FILE* f, int headers_only, int*
     return h;
 }
 
-grib_handle* gts_new_from_file(grib_context* c, FILE* f, int* error)
+// C-API: Ensure all exceptions are converted to error codes
+grib_handle* grib_new_from_file(grib_context* c, FILE* f, int headers_only, int* error)
+{
+    auto result = eccodes::handleExceptions(grib_new_from_file_, c, f, headers_only, error);
+    return eccodes::updateErrorAndReturnValue(result, error);
+}
+
+static grib_handle* gts_new_from_file_(grib_context* c, FILE* f, int* error)
 {
     void* data = NULL;
     size_t olen = 0;
@@ -1197,7 +1219,14 @@ grib_handle* gts_new_from_file(grib_context* c, FILE* f, int* error)
     return gl;
 }
 
-grib_handle* taf_new_from_file(grib_context* c, FILE* f, int* error)
+// C-API: Ensure all exceptions are converted to error codes
+grib_handle* gts_new_from_file(grib_context* c, FILE* f, int* error)
+{
+    auto result = eccodes::handleExceptions(gts_new_from_file_, c, f, error);
+    return eccodes::updateErrorAndReturnValue(result, error);
+}
+
+static grib_handle* taf_new_from_file_(grib_context* c, FILE* f, int* error)
 {
     void* data = NULL;
     size_t olen = 0;
@@ -1238,7 +1267,14 @@ grib_handle* taf_new_from_file(grib_context* c, FILE* f, int* error)
     return gl;
 }
 
-grib_handle* metar_new_from_file(grib_context* c, FILE* f, int* error)
+// C-API: Ensure all exceptions are converted to error codes
+grib_handle* taf_new_from_file(grib_context* c, FILE* f, int* error)
+{
+    auto result = eccodes::handleExceptions(taf_new_from_file_, c, f, error);
+    return eccodes::updateErrorAndReturnValue(result, error);
+}
+
+static grib_handle* metar_new_from_file_(grib_context* c, FILE* f, int* error)
 {
     void* data = NULL;
     size_t olen = 0;
@@ -1277,6 +1313,13 @@ grib_handle* metar_new_from_file(grib_context* c, FILE* f, int* error)
         grib_context_set_handle_file_count(c, 1);
 
     return gl;
+}
+
+// C-API: Ensure all exceptions are converted to error codes
+grib_handle* metar_new_from_file(grib_context* c, FILE* f, int* error)
+{
+    auto result = eccodes::handleExceptions(metar_new_from_file_, c, f, error);
+    return eccodes::updateErrorAndReturnValue(result, error);
 }
 
 static grib_handle* bufr_new_from_file_(grib_context* c, FILE* f, int* error)
@@ -1341,6 +1384,7 @@ static grib_handle* bufr_new_from_file_(grib_context* c, FILE* f, int* error)
         *error = GRIB_DECODING_ERROR;
         grib_context_log(c, GRIB_LOG_ERROR, "%s: Cannot create handle", __func__);
         grib_context_free(c, data);
+        grib_context_free(c, save_gts_header);
         return NULL;
     }
 
@@ -1373,7 +1417,7 @@ grib_handle* bufr_new_from_file(grib_context* c, FILE* f, int* error)
     return eccodes::updateErrorAndReturnValue(result, error);
 }
 
-grib_handle* any_new_from_file(grib_context* c, FILE* f, int* error)
+static grib_handle* any_new_from_file_(grib_context* c, FILE* f, int* error)
 {
     void* data = NULL;
     size_t olen = 0;
@@ -1412,6 +1456,13 @@ grib_handle* any_new_from_file(grib_context* c, FILE* f, int* error)
         grib_context_set_handle_file_count(c, 1);
 
     return gl;
+}
+
+// C-API: Ensure all exceptions are converted to error codes
+grib_handle* any_new_from_file(grib_context* c, FILE* f, int* error)
+{
+    auto result = eccodes::handleExceptions(any_new_from_file_, c, f, error);
+    return eccodes::updateErrorAndReturnValue(result, error);
 }
 
 static grib_handle* grib_handle_new_from_file_no_multi(grib_context* c, FILE* f, int headers_only, int* error)
@@ -1481,6 +1532,7 @@ static grib_handle* grib_handle_new_from_file_no_multi(grib_context* c, FILE* f,
         *error = GRIB_DECODING_ERROR;
         grib_context_log(c, GRIB_LOG_ERROR, "%s: Cannot create handle", __func__);
         grib_context_free(c, data);
+        grib_context_free(c, save_gts_header);
         return NULL;
     }
 
@@ -1544,7 +1596,7 @@ static int grib_multi_handle_delete_(grib_multi_handle* h)
 // C-API: Ensure all exceptions are converted to error codes
 int grib_multi_handle_delete(grib_multi_handle* h)
 {
-    auto result = eccodes::handleExceptions(grib_multi_handle_delete_, h);
+    auto result = eccodes::handleExceptionsAlways(grib_multi_handle_delete_, h);
     return eccodes::getErrorCode(result);
 }
 
@@ -1605,7 +1657,7 @@ int grib_multi_handle_append(grib_handle* h, int start_section, grib_multi_handl
     return eccodes::getErrorCode(result);
 }
 
-int grib_multi_handle_write(grib_multi_handle* h, FILE* f)
+static int grib_multi_handle_write_(grib_multi_handle* h, FILE* f)
 {
     if (f == NULL)
         return GRIB_INVALID_FILE;
@@ -1613,11 +1665,18 @@ int grib_multi_handle_write(grib_multi_handle* h, FILE* f)
         return GRIB_INVALID_GRIB;
 
     if (fwrite(h->buffer->data, 1, h->buffer->ulength, f) != h->buffer->ulength) {
-        grib_context_log(h->context, GRIB_LOG_PERROR, "%s failed", __func__);
+        grib_context_log(h->context, GRIB_LOG_PERROR, "%s failed", "grib_multi_handle_write");
         return GRIB_IO_PROBLEM;
     }
 
     return GRIB_SUCCESS;
+}
+
+// C-API: Ensure all exceptions are converted to error codes
+int grib_multi_handle_write(grib_multi_handle* h, FILE* f)
+{
+    auto result = eccodes::handleExceptions(grib_multi_handle_write_, h, f);
+    return eccodes::getErrorCode(result);
 }
 
 int grib_get_partial_message(grib_handle* h, const void** msg, size_t* len, int start_section)
@@ -1672,7 +1731,7 @@ int grib_get_partial_message_copy(grib_handle* h, void* message, size_t* len,
     return GRIB_SUCCESS;
 }
 
-int grib_get_message_copy(const grib_handle* h, void* message, size_t* len)
+static int grib_get_message_copy_(const grib_handle* h, void* message, size_t* len)
 {
     if (!h)
         return GRIB_NOT_FOUND;
@@ -1686,7 +1745,14 @@ int grib_get_message_copy(const grib_handle* h, void* message, size_t* len)
     return GRIB_SUCCESS;
 }
 
-int grib_get_message_offset(const grib_handle* h, off_t* offset)
+// C-API: Ensure all exceptions are converted to error codes
+int grib_get_message_copy(const grib_handle* h, void* message, size_t* len)
+{
+    auto result = eccodes::handleExceptions(grib_get_message_copy_, h, message, len);
+    return eccodes::getErrorCode(result);
+}
+
+static int grib_get_message_offset_(const grib_handle* h, off_t* offset)
 {
     if (h)
         *offset = h->offset;
@@ -1696,13 +1762,27 @@ int grib_get_message_offset(const grib_handle* h, off_t* offset)
     return GRIB_SUCCESS;
 }
 
-int codes_get_product_kind(const grib_handle* h, ProductKind* product_kind)
+// C-API: Ensure all exceptions are converted to error codes
+int grib_get_message_offset(const grib_handle* h, off_t* offset)
+{
+    auto result = eccodes::handleExceptions(grib_get_message_offset_, h, offset);
+    return eccodes::getErrorCode(result);
+}
+
+static int codes_get_product_kind_(const grib_handle* h, ProductKind* product_kind)
 {
     if (h) {
         *product_kind = h->product_kind;
         return GRIB_SUCCESS;
     }
     return GRIB_NULL_HANDLE;
+}
+
+// C-API: Ensure all exceptions are converted to error codes
+int codes_get_product_kind(const grib_handle* h, ProductKind* product_kind)
+{
+    auto result = eccodes::handleExceptions(codes_get_product_kind_, h, product_kind);
+    return eccodes::getErrorCode(result);
 }
 
 int codes_check_message_header(const void* bytes, size_t length, ProductKind product)

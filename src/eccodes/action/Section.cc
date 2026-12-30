@@ -80,8 +80,6 @@ int Section::notify_change(grib_accessor* notified,
     else
         loader.changing_edition = 0;
 
-    old_section->branch = la;
-
     tmp_handle = grib_new_handle(context_);
     if (!tmp_handle)
         return GRIB_OUT_OF_MEMORY;
@@ -106,6 +104,11 @@ int Section::notify_change(grib_accessor* notified,
     grib_context_log(context_, GRIB_LOG_DEBUG, "------------- CREATE TMP BLOCK act=%s notified=%s", name_, notified->name_);
     tmp_handle->root = grib_section_create(tmp_handle, NULL);
 
+    // The new branch counts only if the section is replaced. After a failure the old one is put
+    // back: the next call would otherwise ignore the trigger and report success
+    grib_action* old_branch = old_section->branch;
+    old_section->branch = la;
+
     err = create_accessor(tmp_handle->root, &loader);
     if (err) {
         if (err == GRIB_NOT_FOUND && strcmp(name_, "dataValues") == 0) {
@@ -115,6 +118,7 @@ int Section::notify_change(grib_accessor* notified,
         else {
             grib_handle_delete(tmp_handle);
             h->kid = NULL; /* ECC-1314: must set to NULL for grib_handle_delete(h) to work */
+            old_section->branch = old_branch;
             return err;
         }
     }
@@ -122,6 +126,7 @@ int Section::notify_change(grib_accessor* notified,
     err = grib_section_adjust_sizes(tmp_handle->root, 1, 0);
     if (err) {
         /* grib_handle_delete(tmp_handle); h->kid = NULL; */
+        old_section->branch = old_branch;
         return err;
     }
     grib_section_post_init(tmp_handle->root);
@@ -140,6 +145,7 @@ int Section::notify_change(grib_accessor* notified,
     if (err) {
         grib_handle_delete(tmp_handle);
         h->kid = NULL;
+        old_section->branch = old_branch;
         return err;
     }
 

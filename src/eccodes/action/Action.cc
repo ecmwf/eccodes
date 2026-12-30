@@ -29,9 +29,11 @@ void grib_dump_action_branch(FILE* out, grib_action* a, int decay)
 static void grib_dump_action_tree_(grib_context* ctx, FILE* out)
 {
     ECCODES_ASSERT(ctx);
-    ECCODES_ASSERT(ctx->grib_reader);
-    ECCODES_ASSERT(ctx->grib_reader->first);
     ECCODES_ASSERT(out);
+    // This function returns nothing, so it runs whatever happened before. Nothing is logged: a log
+    // procedure which dumps the tree would otherwise call itself without end
+    if (eccodes::definitions_missing || !ctx->grib_reader || !ctx->grib_reader->first)
+        return;
 
     // grib_dump_action_branch(out, ctx->grib_reader->first->root, 0);
     // grib_action* next = ctx->grib_reader->first->root;

@@ -519,7 +519,7 @@ void grib_fieldset_delete_order_by_(grib_context* c, grib_order_by* order_by)
 
 void grib_fieldset_delete_order_by(grib_context* c, grib_order_by* order_by)
 {
-    auto result = eccodes::handleExceptions(grib_fieldset_delete_order_by_, c, order_by);
+    auto result = eccodes::handleExceptionsAlways(grib_fieldset_delete_order_by_, c, order_by);
     eccodes::logErrorAndReturnValue(result);
 }
 
@@ -615,7 +615,7 @@ static void grib_fieldset_delete_(grib_fieldset* set)
 // C-API: Ensure all exceptions are converted to error codes
 void grib_fieldset_delete(grib_fieldset* set)
 {
-    auto result = eccodes::handleExceptions(grib_fieldset_delete_, set);
+    auto result = eccodes::handleExceptionsAlways(grib_fieldset_delete_, set);
     eccodes::logErrorAndReturnValue(result);
 }
 
@@ -735,9 +735,16 @@ grib_handle* grib_fieldset_next_handle(grib_fieldset* set, int* err)
     return eccodes::updateErrorAndReturnValue(result, err);
 }
 
-int grib_fieldset_count(const grib_fieldset* set)
+static int grib_fieldset_count_(const grib_fieldset* set)
 {
     return set->size;
+}
+
+// C-API: Ensure all exceptions are converted to error codes
+int grib_fieldset_count(const grib_fieldset* set)
+{
+    auto result = eccodes::handleExceptions(grib_fieldset_count_, set);
+    return eccodes::getCount(result);
 }
 
 grib_handle* grib_fieldset_retrieve(grib_fieldset* set, int i, int* err)

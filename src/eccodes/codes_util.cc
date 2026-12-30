@@ -550,7 +550,7 @@ static int codes_is_feature_enabled_(const char* feature)
 // C-API: Ensure all exceptions are converted to error codes
 int codes_is_feature_enabled(const char* feature)
 {
-    auto result = eccodes::handleExceptions(codes_is_feature_enabled_, feature);
+    auto result = eccodes::handleExceptionsAlways(codes_is_feature_enabled_, feature);
     return eccodes::getErrorCode(result);
 }
 
@@ -591,7 +591,7 @@ static int codes_get_features_(char* result, size_t* length, int select)
 // C-API: Ensure all exceptions are converted to error codes
 int codes_get_features(char* result, size_t* length, int select)
 {
-    auto r = eccodes::handleExceptions(codes_get_features_, result, length, select);
+    auto r = eccodes::handleExceptionsAlways(codes_get_features_, result, length, select);
     return eccodes::getErrorCode(r);
 }
 

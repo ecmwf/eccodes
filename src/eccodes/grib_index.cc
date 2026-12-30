@@ -770,7 +770,7 @@ static void grib_index_delete_(grib_index* index)
 // C-API: Ensure all exceptions are converted to error codes
 void grib_index_delete(grib_index* index)
 {
-    auto result = eccodes::handleExceptions(grib_index_delete_, index);
+    auto result = eccodes::handleExceptionsAlways(grib_index_delete_, index);
     return eccodes::logErrorAndReturnValue(result);
 }
 

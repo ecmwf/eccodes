@@ -217,6 +217,16 @@ int grib_tool(int argc, char** argv)
     return ret;
 }
 
+// A missing definition file stops the library for good: every later call fails in the same way,
+// also a read, so a loop which goes on after an error would not end
+static void exit_if_no_definitions(int err)
+{
+    if (err == GRIB_NO_DEFINITIONS) {
+        fprintf(stderr, "%s: ERROR: %s\n", tool_name, grib_get_error_message(err));
+        exit(err);
+    }
+}
+
 static int grib_tool_with_orderby(grib_runtime_options* options)
 {
     int err = 0;
@@ -260,6 +270,7 @@ static int grib_tool_with_orderby(grib_runtime_options* options)
     grib_context_set_handle_file_count(c, 0);  /* ECC-873 */
     grib_context_set_handle_total_count(c, 0); /* ECC-873 */
     while (!options->skip_all && ((h = grib_fieldset_next_handle(set, &err)) != NULL || err != GRIB_SUCCESS)) {
+        exit_if_no_definitions(err);
         options->handle_count++;
         grib_context_set_handle_file_count(c, options->handle_count);  /* ECC-873 */
         grib_context_set_handle_total_count(c, options->handle_count); /* ECC-873 */
@@ -394,6 +405,7 @@ static int grib_tool_without_orderby(grib_runtime_options* options)
         while (!options->skip_all && ((h = grib_handle_new_from_file_x(c, infile->file, options->mode,
                                                                        options->headers_only, &err)) != NULL ||
                                       err != GRIB_SUCCESS)) {
+            exit_if_no_definitions(err);
             infile->handle_count++;
             options->handle_count++;
 

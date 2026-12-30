@@ -1394,7 +1394,10 @@ static size_t stream_read(void* data, void* buffer, size_t len, int* err)
         return 0;
     }
 
-    n = s->stream_proc(s->stream_data, buffer, len);
+    {
+        const eccodes::UserCallback callback; /* What the stream procedure calls is checked */
+        n = s->stream_proc(s->stream_data, buffer, len);
+    }
     if (n != len) {
         *err = GRIB_IO_PROBLEM;
         if (n == -1)

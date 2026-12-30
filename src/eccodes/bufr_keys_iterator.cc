@@ -9,8 +9,9 @@
  */
 
 #include "grib_api_internal.h"
+#include "ExceptionHandler.h"
 
-bufr_keys_iterator* codes_bufr_keys_iterator_new(grib_handle* h, unsigned long filter_flags)
+static bufr_keys_iterator* codes_bufr_keys_iterator_new_(grib_handle* h, unsigned long filter_flags)
 {
     bufr_keys_iterator* ki = NULL;
 
@@ -44,7 +45,7 @@ bufr_keys_iterator* codes_bufr_keys_iterator_new(grib_handle* h, unsigned long f
     return ki;
 }
 
-bufr_keys_iterator* codes_bufr_data_section_keys_iterator_new(grib_handle* h)
+static bufr_keys_iterator* codes_bufr_data_section_keys_iterator_new_(grib_handle* h)
 {
     bufr_keys_iterator* ki = NULL;
 
@@ -160,7 +161,7 @@ static int next_attribute(bufr_keys_iterator* kiter)
     }
 }
 
-int codes_bufr_keys_iterator_next(bufr_keys_iterator* kiter)
+static int codes_bufr_keys_iterator_next_(bufr_keys_iterator* kiter)
 {
     /* ECC-734: de-allocate last key name stored */
     grib_context_free(kiter->handle->context, kiter->key_name);
@@ -196,7 +197,7 @@ int codes_bufr_keys_iterator_next(bufr_keys_iterator* kiter)
 
 /* The return value is constructed so we allocate memory for it. */
 /* We free in codes_bufr_keys_iterator_delete() */
-char* codes_bufr_keys_iterator_get_name(const bufr_keys_iterator* ckiter)
+static char* codes_bufr_keys_iterator_get_name_(const bufr_keys_iterator* ckiter)
 {
     bufr_keys_iterator* kiter = (bufr_keys_iterator*)ckiter;
     int* r = 0;
@@ -245,4 +246,29 @@ int codes_bufr_keys_iterator_delete(bufr_keys_iterator* kiter)
         grib_context_free(c, kiter);
     }
     return 0;
+}
+
+// C-API: Ensure all exceptions are converted to error codes
+bufr_keys_iterator* codes_bufr_keys_iterator_new(grib_handle* h, unsigned long filter_flags)
+{
+    auto result = eccodes::handleExceptions(codes_bufr_keys_iterator_new_, h, filter_flags);
+    return eccodes::logErrorAndReturnValue(result);
+}
+
+bufr_keys_iterator* codes_bufr_data_section_keys_iterator_new(grib_handle* h)
+{
+    auto result = eccodes::handleExceptions(codes_bufr_data_section_keys_iterator_new_, h);
+    return eccodes::logErrorAndReturnValue(result);
+}
+
+int codes_bufr_keys_iterator_next(bufr_keys_iterator* kiter)
+{
+    auto result = eccodes::handleExceptions(codes_bufr_keys_iterator_next_, kiter);
+    return eccodes::getCount(result);
+}
+
+char* codes_bufr_keys_iterator_get_name(const bufr_keys_iterator* kiter)
+{
+    auto result = eccodes::handleExceptions(codes_bufr_keys_iterator_get_name_, kiter);
+    return eccodes::logErrorAndReturnValue(result);
 }

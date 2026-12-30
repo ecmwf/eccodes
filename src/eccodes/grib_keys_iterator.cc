@@ -193,7 +193,7 @@ static int grib_keys_iterator_next_(grib_keys_iterator* kiter)
 int grib_keys_iterator_next(grib_keys_iterator* kiter)
 {
     auto result = eccodes::handleExceptions(grib_keys_iterator_next_, kiter);
-    return eccodes::getErrorCode(result);
+    return eccodes::getCount(result);
 }
 
 static const char* grib_keys_iterator_get_name_(const grib_keys_iterator* kiter)
@@ -230,7 +230,7 @@ static int grib_keys_iterator_delete_(grib_keys_iterator* kiter)
 // C-API: Ensure all exceptions are converted to error codes
 int grib_keys_iterator_delete(grib_keys_iterator* kiter)
 {
-    auto result = eccodes::handleExceptions(grib_keys_iterator_delete_, kiter);
+    auto result = eccodes::handleExceptionsAlways(grib_keys_iterator_delete_, kiter);
     return eccodes::getErrorCode(result);
 }
 

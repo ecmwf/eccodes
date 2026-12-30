@@ -12,6 +12,7 @@
  *   Jean Baptiste Filippi - 01.11.2005                                    *
  ***************************************************************************/
 #include "grib_api_internal.h"
+#include "ExceptionHandler.h"
 #include "action/Noop.h"
 #include "sync/Mutex.h"
 
@@ -688,7 +689,8 @@ void grib_parser_include(const char* included_fname)
     if (!included_fname)
         return;
 
-    if (parse_file == 0) {
+    const bool is_include = parse_file != 0;
+    if (!is_include) {
         parse_file = included_fname;
         ECCODES_ASSERT(top == 0);
     }
@@ -697,16 +699,19 @@ void grib_parser_include(const char* included_fname)
         /* and 'included_fname' is the name of the file being included (includee) */
 
         /* GRIB-796: Search for the included file in ECCODES_DEFINITION_PATH */
+        /* An absolute name cannot be included */
         char* new_path = NULL;
-        ECCODES_ASSERT(*included_fname != '/');
-        new_path = grib_context_full_defs_path(grib_parser_context, included_fname);
+        if (*included_fname != '/')
+            new_path = grib_context_full_defs_path(grib_parser_context, included_fname);
         if (!new_path) {
+            eccodes::definitions_missing = true; /* Before logging: the logging procedure is user code */
             fprintf(stderr, "ecCodes Version:       %s\nDefinition files path: %s\n",
                     ECCODES_VERSION_STR,
                     grib_parser_context->grib_definition_files_path);
 
-            grib_context_log(grib_parser_context, GRIB_LOG_FATAL,
+            grib_context_log(grib_parser_context, GRIB_LOG_ERROR,
                              "Parser include: Could not resolve '%s' (included in %s)", included_fname, parse_file);
+            error = 1; /* The parse of the whole file fails */
 
             return;
         }
@@ -725,6 +730,8 @@ void grib_parser_include(const char* included_fname)
     /* printf("PARSING %s\n",parse_file); */
 
     if (f == NULL) {
+        if (is_include) /* e.g. ./missing.def, which is not looked up in the definitions path */
+            eccodes::definitions_missing = true;
         char buffer[1024] = { 0 };
         grib_context_log(grib_parser_context, (GRIB_LOG_ERROR) | (GRIB_LOG_PERROR), "Parser include: cannot open: '%s'", parse_file);
         snprintf(buffer, sizeof(buffer), "Cannot include file: '%s'", parse_file);
@@ -806,17 +813,50 @@ static grib_action* grib_parse_stream(grib_context* gc, const char* filename)
     }
 }
 
+// The lists of a concept or hash array file which is rejected belong to nobody else
+static void delete_concept_list(grib_context* c, grib_concept_value* v)
+{
+    while (v) {
+        grib_concept_value* next = v->next;
+        // grib_concept_value_delete leaves the integer arrays of the conditions
+        for (grib_concept_condition* e = v->conditions; e; e = e->next) {
+            grib_iarray_delete(e->iarray);
+            e->iarray = NULL;
+        }
+        grib_concept_value_delete(c, v);
+        v = next;
+    }
+}
+
+static void delete_hash_array_list(grib_hash_array_value* v)
+{
+    // Allocated in the default context, see grib_integer_hash_array_value_new
+    grib_context* c = grib_context_get_default();
+
+    while (v) {
+        grib_hash_array_value* next = v->next;
+        grib_iarray_delete(v->iarray);
+        grib_context_free_persistent(c, v->name);
+        grib_context_free_persistent(c, v);
+        v = next;
+    }
+}
+
 grib_concept_value* grib_parse_concept_file(grib_context* gc, const char* filename)
 {
     eccodes::sync::LockGuard<eccodes::sync::Mutex> guard(mutex_file);
 
     gc = gc ? gc : grib_context_get_default();
     grib_parser_context = gc;
+    grib_parser_concept = 0;
 
-    if (parse(gc, filename) == 0) {
+    // With a missing include, nothing is better than a part of the concepts
+    if (parse(gc, filename) == 0 && !error) {
         return grib_parser_concept;
     }
     else {
+        delete_concept_list(gc, grib_parser_concept);
+        grib_parser_concept = 0;
         return NULL;
     }
 }
@@ -827,11 +867,14 @@ grib_hash_array_value* grib_parse_hash_array_file(grib_context* gc, const char* 
 
     gc = gc ? gc : grib_context_get_default();
     grib_parser_context = gc;
+    grib_parser_hash_array = 0;
 
-    if (parse(gc, filename) == 0) {
+    if (parse(gc, filename) == 0 && !error) {
         return grib_parser_hash_array;
     }
     else {
+        delete_hash_array_list(grib_parser_hash_array);
+        grib_parser_hash_array = 0;
         return NULL;
     }
 }
@@ -875,8 +918,10 @@ grib_action* grib_parse_file(grib_context* gc, const char* filename)
         a = grib_parse_stream(gc, filename);
 
         if (error) {
-            if (a) {
+            while (a) { /* The whole list, not only its first action */
+                grib_action* next = a->next_;
                 delete a;
+                a = next;
             }
             return NULL;
         }
