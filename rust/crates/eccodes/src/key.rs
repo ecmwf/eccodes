@@ -327,10 +327,11 @@ impl KeyGet for String {
             &raw mut len,
         ))
         .with_key(key)?;
-        // `len` comes back counting the NUL — except for the accessors that
-        // leave it at the buffer size (`kindOfProduct` among them), so cut at
-        // the first NUL as well.
-        buf.truncate(len.saturating_sub(1));
+        // The text ends at the first NUL. The length that comes back cannot say
+        // where: depending on the accessor it counts the NUL, leaves it out or
+        // stays at the buffer size. The buffer starts zeroed, so a text written
+        // without its NUL ends at those zeros, and one that fills the whole
+        // buffer is kept whole.
         if let Some(nul) = buf.iter().position(|&byte| byte == 0) {
             buf.truncate(nul);
         }
