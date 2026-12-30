@@ -26,33 +26,34 @@ cd $tempDir
 defs=$proj_dir/definitions
 message=$proj_dir/samples/GRIB2.tmpl
 
-# A mirror of the definitions, made of links
-mirror() {
-    mkdir $1
-    ln -s $defs/* $1/
+# The definitions for a case are a folder with the files which differ. It is searched before the
+# complete definitions (see check). No links are used: they do not work on every platform
+
+# A folder in which one file has other contents
+overlay_with() {
+    mkdir -p $(dirname $1/$2)
+    printf '%b\n' "$3" >$1/$2
 }
 
-# Make real the folders of a mirror on the way to a file, and remove the file
-remove_file() {
-    folder=$1
-    for part in $(dirname $2 | tr / ' '); do
-        folder=$folder/$part
-        if [ -L $folder ]; then
-            target=$(readlink $folder)
-            rm $folder
-            mkdir $folder
-            ln -s $target/* $folder/
-        fi
+# A folder in which the templates that include a file ask for one which does not exist: as if the file
+# had been removed
+overlay_without_include() {
+    for includer in $(cd $defs && grep -l "$2" grib2/templates/*.def); do
+        mkdir -p $(dirname $1/$includer)
+        sed "s:$2:not_there.def:" $defs/$includer >$1/$includer
+    done
+    [ -n "$includer" ]
+}
+
+# A copy of the definitions of GRIB in which a file is missing altogether. Nothing else is searched
+copy_without() {
+    mkdir $1
+    for entry in $defs/*; do
+        [ $(basename $entry) = bufr ] || cp -R $entry $1/
     done
     [ -f $1/$2 ]
     rm $1/$2
-}
-
-# A mirror in which one file has other contents
-mirror_with() {
-    [ -d $1 ] || mirror $1
-    remove_file $1 $2
-    printf '%b\n' "$3" >$1/$2
+    touch $1/complete
 }
 
 include_missing='include "not_there.def";'
@@ -62,68 +63,85 @@ syntax_error='this is not ( a definition;'
 # boot.def includes a file which does not exist, or cannot be parsed
 mkdir bad_boot
 echo "$include_missing" >bad_boot/boot.def
-mirror_with syntax_boot boot.def "$syntax_error"
+overlay_with syntax_boot boot.def "$syntax_error"
+
+# boot.def is found, but cannot be read. Not where the permissions do not count: as root, on Windows
+mkdir unreadable_boot
+cp $defs/boot.def unreadable_boot/boot.def
+chmod 000 unreadable_boot/boot.def
+boot_is_unreadable=1
+if cat unreadable_boot/boot.def >/dev/null 2>&1; then
+    boot_is_unreadable=0
+fi
 
 # Names which are not looked up in the definitions path
-mirror_with dot_include boot.def 'include "./not_there.def";'
-mirror_with dotdot_include boot.def 'include "../not_there.def";'
-mirror_with absolute_include boot.def 'include "/no/such/folder/not_there.def";'
-mirror_with dot_include_template grib2/templates/template.4.horizontal.def 'include "./not_there.def";'
+overlay_with dot_include boot.def 'include "./not_there.def";'
+overlay_with dotdot_include boot.def 'include "../not_there.def";'
+overlay_with absolute_include boot.def 'include "/no/such/folder/not_there.def";'
+overlay_with dot_include_template grib2/templates/template.4.horizontal.def 'include "./not_there.def";'
 
 # Included by the template 4.0 of the sample. boot.def can be loaded
-mirror missing_include
-remove_file missing_include grib2/templates/template.4.horizontal.def
+overlay_without_include missing_include grib2/templates/template.4.horizontal.def
 
 # Included by the template 4.8, not by the template of the sample
-mirror missing_include_of_other
-remove_file missing_include_of_other grib2/templates/template.4.statistical.def
+overlay_without_include missing_include_of_other grib2/templates/template.4.statistical.def
 
 # Files which are missing altogether are not errors of this kind: a template still gives a (partial)
 # handle, a concept is not used, a section cannot be made
-mirror missing_template
-remove_file missing_template grib2/templates/template.4.0.def
-mirror missing_concept
-remove_file missing_concept grib2/typeOfLevelConcept.def
-mirror missing_section2
-remove_file missing_section2 grib2/section.2.def
+copy_without missing_template grib2/templates/template.4.0.def
+copy_without missing_concept grib2/typeOfLevelConcept.def
+copy_without missing_section2 grib2/section.2.def
 
 # A template file with a syntax error: this still gives a (partial) handle too
-mirror_with syntax_template grib2/templates/template.4.0.def "$syntax_error"
+overlay_with syntax_template grib2/templates/template.4.0.def "$syntax_error"
 
 # Concept files which include a file that does not exist, or cannot be parsed
 concept="'partial' = { discipline = 0; parameterCategory = 0; parameterNumber = 0; }
 'other' = { discipline = 255; scaleFactorOfFirstFixedSurface = [1, 2, 3]; }"
-mirror_with broken_concept grib2/typeOfLevelConcept.def "$concept\n$include_missing_in_list"
-mirror_with syntax_concept grib2/typeOfLevelConcept.def "$concept\n$syntax_error"
+overlay_with broken_concept grib2/typeOfLevelConcept.def "$concept\n$include_missing_in_list"
+overlay_with syntax_concept grib2/typeOfLevelConcept.def "$concept\n$syntax_error"
 # shortName is only needed when it is asked for
-mirror_with broken_short_name grib2/shortName.def "$concept\n$include_missing_in_list"
-mirror_with broken_short_name grib2/shortName.lte33.def "$concept\n$include_missing_in_list"
+overlay_with broken_short_name grib2/shortName.def "$concept\n$include_missing_in_list"
+overlay_with broken_short_name grib2/shortName.lte33.def "$concept\n$include_missing_in_list"
 
 if [ $HAVE_PRODUCT_BUFR -eq 1 ]; then
     # The BUFR sequences (a hash array) of the tables of the sample. Without the local sequences,
     # nothing is cached and each use parses the file again
     version=$(${tools_dir}/bufr_get -p masterTablesVersionNumber $proj_dir/samples/BUFR4.tmpl)
     sequences=bufr/tables/0/wmo/$version/sequence.def
-    mirror_with broken_hash_array $sequences "$(cat $defs/$sequences)\n$include_missing_in_list"
-    mirror_with syntax_hash_array $sequences "$(cat $defs/$sequences)\n$syntax_error"
-    for hash_array_mirror in broken_hash_array syntax_hash_array; do
-        remove_file $hash_array_mirror bufr/tables/0/local/0/98/0/sequence.def
+    overlay_with broken_hash_array $sequences "$(cat $defs/$sequences)\n$include_missing_in_list"
+    overlay_with syntax_hash_array $sequences "$(cat $defs/$sequences)\n$syntax_error"
+    # These two are complete: a copy of what the sample needs, without the local sequences
+    for hash_array_copy in broken_hash_array syntax_hash_array; do
+        for entry in $defs/*; do
+            [ -d $entry ] || cp $entry $hash_array_copy/
+        done
+        cp -R $defs/common $hash_array_copy/
+        for entry in $defs/bufr/*; do
+            [ $(basename $entry) = tables ] || cp -R $entry $hash_array_copy/bufr/
+        done
+        for table in element.table codetables; do
+            cp -R $defs/bufr/tables/0/wmo/$version/$table $hash_array_copy/bufr/tables/0/wmo/$version/
+        done
+        mkdir -p $hash_array_copy/bufr/tables/0/local/0/98/0
+        cp $defs/bufr/tables/0/local/0/98/0/element.table $hash_array_copy/bufr/tables/0/local/0/98/0/
+        touch $hash_array_copy/complete
     done
 fi
 
 # The local definitions of centre 85 and of ECMWF include a file which does not exist
-mirror_with broken_local grib2/local.85.def "$include_missing"
-mirror_with broken_local_ecmwf grib2/local.98.def "$include_missing"
+overlay_with broken_local grib2/local.85.def "$include_missing"
+overlay_with broken_local_ecmwf grib2/local.98.def "$include_missing"
 
 # The templates which the keys eps, is_chemical, is_aerosol and localDefinitionNumber switch to
 for template in 1 40 50; do
-    mirror_with broken_setters grib2/templates/template.4.$template.def "$include_missing"
+    overlay_with broken_setters grib2/templates/template.4.$template.def "$include_missing"
 done
 
 # The second order packings
-mirror_with broken_second_order grib1/data.grid_second_order.def "$include_missing"
-mirror_with broken_second_order grib2/templates/template.5.50001.def "$include_missing"
-mirror_with broken_second_order grib2/templates/template.5.50002.def "$include_missing"
+overlay_with broken_second_order grib1/data.grid_second_order.def "$include_missing"
+overlay_with broken_second_order grib2/templates/template.5.50001.def "$include_missing"
+overlay_with broken_second_order grib2/templates/template.5.50002.def "$include_missing"
 
 # Samples folders in which one sample needs the template 4.8: codes_grib_util_set_spec loads
 # regular_ll_pl_gribN for the message it makes, and GRIBN to check the precision of the angles
@@ -141,8 +159,13 @@ check() {
     expected=$1
     definitions=$2
     shift 2
+    # A folder with the files which differ is searched before the complete definitions
+    search=$definitions
+    if [ -d $definitions ] && [ $definitions != $defs ] && [ ! -f $definitions/complete ]; then
+        search=$definitions:$defs
+    fi
     set +e
-    $EXEC ${test_dir}/codes_missing_definitions $1 $expected $definitions $message ${2:-} ${3:-} >$tempOut 2>&1
+    $EXEC ${test_dir}/codes_missing_definitions $1 $expected $search $message ${2:-} ${3:-} >$tempOut 2>&1
     status=$?
     set -e
     if [ $status -eq 0 ]; then
@@ -171,6 +194,13 @@ for mode in $modes; do
     check handle $defs $mode
     check handle $PWD/missing_template $mode
 done
+
+if [ $boot_is_unreadable -eq 1 ]; then
+    for mode in file message grib_samples; do
+        check null $PWD/unreadable_boot $mode
+        check null $PWD/unreadable_boot $mode log
+    done
+fi
 
 for mode in file message grib_samples; do
     for definitions in dot_include dotdot_include absolute_include dot_include_template; do
@@ -313,7 +343,7 @@ check_tool() {
     fi
 }
 
-mirror_with tools_boot grib2/boot.def "$include_missing"
+overlay_with tools_boot grib2/boot.def "$include_missing"
 cat $message $message >two.grib
 echo 'print "[typeOfLevel]";' >rules
 for definitions in tools_boot broken_concept; do
@@ -328,6 +358,16 @@ check_tool tools_boot grib_copy two.grib out.grib
 check_tool tools_boot grib_set -s centre=98 two.grib out.grib
 check_tool tools_boot grib_get_data two.grib
 check_tool tools_boot grib_ls -B typeOfLevel two.grib
+
+# The file is found missing while the last message is skipped: the end of the input is not a success
+check_tool broken_short_name grib_ls -w shortName=zz $message
+check_tool broken_short_name grib_ls -w shortName=zz two.grib
+
+# Indexes which were made with complete definitions
+${tools_dir}/grib_index_build -k typeOfLevel -o good.idx two.grib >/dev/null
+for definitions in tools_boot missing_include; do
+    check_tool $definitions grib_compare good.idx good.idx
+done
 
 # Second order packing needs a field which is not constant
 # Not `seq -s,`: on macOS it ends with a comma

@@ -16,6 +16,7 @@
 label="f_codes_missing_definitions"
 tempDir=temp.$label.dir
 tempOut=temp.$label.out
+tempIndex=temp.$label.idx
 
 sample=$ECCODES_SAMPLES_PATH/GRIB2.tmpl
 
@@ -35,7 +36,19 @@ ${examples_dir}/f_codes_missing_definitions $sample > $tempOut 2>/dev/null
 [ "`tr -d '\r' < $tempOut`" = "status -38
 messages 0" ]
 
+# The same for the messages of an index, which was made with complete definitions:
+# the status is not CODES_END_OF_INDEX
+unset ECCODES_EXTRA_DEFINITION_PATH
+${tools_dir}/grib_index_build -k edition -o $tempIndex $sample > /dev/null
+${examples_dir}/f_codes_missing_definitions index $tempIndex > $tempOut
+[ "`tr -d '\r' < $tempOut`" = "messages 1" ]
+
+export ECCODES_EXTRA_DEFINITION_PATH=$tempDir
+${examples_dir}/f_codes_missing_definitions index $tempIndex > $tempOut 2>/dev/null
+[ "`tr -d '\r' < $tempOut`" = "status -38
+messages 0" ]
+
 unset ECCODES_EXTRA_DEFINITION_PATH
 
 rm -rf $tempDir
-rm -f $tempOut
+rm -f $tempOut $tempIndex

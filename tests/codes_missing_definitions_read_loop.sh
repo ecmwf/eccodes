@@ -19,6 +19,7 @@
 label="codes_missing_definitions_read_loop_test"
 tempDir=temp.$label.dir
 tempOut=temp.$label.out
+tempErr=temp.$label.err
 tempGrib=temp.$label.grib
 
 PROG="${test_dir}/codes_missing_definitions_read_loop"
@@ -40,14 +41,19 @@ cp ${proj_dir}/definitions/boot.def $tempDir/boot.def
 echo 'include "missing_definitions_test.def"' >> $tempDir/boot.def
 export ECCODES_EXTRA_DEFINITION_PATH=$tempDir
 
-$EXEC $PROG $tempGrib > $tempOut 2>/dev/null
+$EXEC $PROG $tempGrib > $tempOut 2>$tempErr
 [ "`tr -d '\r' < $tempOut`" = "error -38
 error -38
 error -38
 end" ]
 
+# The missing file is logged where it is found, not again for each message
+cat $tempErr
+grep -q "missing_definitions_test.def" $tempErr
+[ `grep -c "Cannot create handle" $tempErr` -le 1 ]
+
 unset ECCODES_EXTRA_DEFINITION_PATH
 
 # Clean up
 rm -rf $tempDir
-rm -f $tempOut $tempGrib
+rm -f $tempOut $tempErr $tempGrib
