@@ -565,7 +565,11 @@ int DataG2BifourierPacking::unpack_double(double* val, size_t* len)
 
         calc_insub();
 
-        if (insub)
+        if (insub && bt->bytes == 8) { // unsigned long can be too small for the 64 bits
+            grib_ieee_decode_array<double>(context_, hres + hpos / 8, 4, 8, val + isp);
+            hpos += 4 * 64;
+        }
+        else if (insub)
             for (k = 0; k < 4; k++) {
                 val[isp + k] = bt->decode_float(grib_decode_unsigned_long(hres, &hpos, 8 * bt->bytes));
             }
@@ -760,7 +764,11 @@ int DataG2BifourierPacking::pack_double(const double* val, size_t* len)
 
         calc_insub();
 
-        if (insub)
+        if (insub && bt->bytes == 8) { // unsigned long can be too small for the 64 bits
+            grib_ieee_encode_array(context_, const_cast<double*>(val + isp), 4, 8, hres + hpos / 8);
+            hpos += 4 * 64;
+        }
+        else if (insub)
             for (k = 0; k < 4; k++) {
                 current_val = val[isp + k];
                 grib_encode_unsigned_long(hres, bt->encode_float(current_val), &hpos, 8 * bt->bytes);
