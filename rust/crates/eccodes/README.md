@@ -42,6 +42,29 @@ It needs ecCodes 2.40.0 or newer. On Debian and Ubuntu the package is
 `libeccodes-dev`, new enough from Debian 13 and Ubuntu 26.04 on. eckit is not
 needed. Only the feature `eckit-geo` of `eccodes-sys` needs it.
 
+## Multi-field messages
+
+A GRIB 2 message can hold several fields. By default it is read as one message,
+with the keys of its first field, and there is no error.
+`GribMessage::field_count` tells how many fields a message holds. To read one
+message per field, use `multi_field(true)`:
+
+```rust,no_run
+use eccodes::GribFile;
+
+fn main() -> eccodes::Result<()> {
+    for field in &GribFile::open("data.grib2")?.multi_field(true) {
+        println!("{}", field?.get::<i64>("step")?);
+    }
+    // From standard input, a socket or bytes.
+    let stdin = std::io::stdin().lock();
+    for field in GribFile::messages_from(stdin).multi_field(true) {
+        println!("{}", field?.get::<i64>("step")?);
+    }
+    Ok(())
+}
+```
+
 ## Installing a program
 
 A `vendored` build makes ecCodes as shared libraries in the build folder. A
