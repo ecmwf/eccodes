@@ -23,6 +23,8 @@ touch $fLog
 
 fBufrTmp=${label}".bufr.tmp"
 fRules=${label}.filter
+fOut=${label}.out
+fRef=${label}.ref
 
 
 #-----------------------------------------------------------
@@ -70,9 +72,9 @@ f="syno_1.bufr"
 echo "Test: Julian Date" >> $fLog
 echo "file: $f" >> $fLog
 
-${tools_dir}/codes_bufr_filter $fRules $f  > ${f}.log
+${tools_dir}/codes_bufr_filter $fRules $f  > $fOut
 
-cat > ${f}.log.ref <<EOF
+cat > $fRef <<EOF
 match
 rdbtimeDate=20121030 rdbtimeTime=001019 rdbDateTime=2456230.507164 mystart=2456230.708333 myend=2456230.708333
 rdbDateTime=20121030 001019
@@ -83,10 +85,9 @@ userDateTimeStart=2457896.88347 userDateStart=20170523 userTimeStart=91212 20170
 userDateTimeStart=2457896.88347 userDateStart=20170523 userTimeStart=91212 20170523091212
 EOF
 
-diff ${f}.log.ref ${f}.log
-rm -f $f.log ${f}.log.ref
+diff $fRef $fOut
 
 
 # Clean up
-rm -f ${f}.log ${f}.log.ref ${f}.out $fLog $fRules
+rm -f $fOut $fRef $fLog $fRules
 rm -f $tempErr
