@@ -14,9 +14,7 @@ vendored = ["eccodes/vendored"]
 system   = ["eccodes/system"]
 
 [dependencies]
-eccodes     = { path = "../../crates/eccodes", default-features = false, features = ["aec"] }
-# Not used in the code: build.rs needs a direct dependency to find the libraries.
-eccodes-sys = { path = "../../crates/eccodes-sys", default-features = false }
+eccodes = { path = "../../crates/eccodes", default-features = false, features = ["aec", "jpg"] }
 
 [build-dependencies]
 bindman-utils.workspace = true

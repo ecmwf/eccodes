@@ -1,8 +1,9 @@
 # eccodes-example
 
 Small `eccodes` program. It prints the library version, reads the `GRIB2`
-sample, turns it into bytes and reads them back. If it succeeds, the program
-found its libraries, samples and definitions at runtime.
+sample, turns it into bytes and reads them back. It does the same with a
+JPEG 2000 message. If it succeeds, the program found its libraries, samples
+and definitions at runtime.
 
 ## Run
 
@@ -35,11 +36,34 @@ The binary also carries a relative `../lib/eccodes-example` rpath, so the
 whole install root can be moved afterwards and keeps working. (Use the env
 var, not `--root` — cargo doesn't expose the flag to build scripts.)
 
-Every app using `eccodes-sys` needs that one `build.rs` call (or
-`bindman_utils::emit_rpaths()` if it will only ever run via `cargo run`).
+Every app using `eccodes` needs that one `build.rs` call (or
+`bindman_utils::emit_rpaths()` if it will only ever run via `cargo run`). It
+needs no dependency on `eccodes-sys` for it. See
+[Installing a program](../../crates/eccodes/README.md#installing-a-program).
 
 The definitions and samples need no such step: a vendored build contains them
 in one of those libraries.
+
+## Check with an installed ecCodes
+
+```sh
+./check-system.sh
+```
+
+The script builds and runs the example with the feature `system`. It fails if
+the program fails or if its dependencies contain `eckit-sys`. It needs ecCodes
+2.40.0 or newer.
+
+## Check with a wrong library
+
+```sh
+./check-wrong-library.sh
+```
+
+The script builds a small program without the `build.rs` call, on Linux with an
+ecCodes installed that is older or has no memfs. It fails unless every way to
+the first message gives the error about the loaded library. It builds from
+nothing, so it takes several minutes.
 
 ## Check the installation
 
@@ -49,6 +73,7 @@ in one of those libraries.
 
 The script installs the example into a temporary folder, deletes the build
 folder, moves the installation and runs the program without any `ECCODES_*` or
-`GRIB_*` variable. It fails if the program fails or loads another `libeccodes`,
-or if the build folder holds no ecCodes definitions.
+`GRIB_*` variable. It fails if the program fails, or does not load
+`libeccodes` and `libopenjp2` from the installation, or if the build folder
+holds no ecCodes definitions.
 It builds from nothing, so it takes several minutes.

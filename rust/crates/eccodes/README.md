@@ -32,6 +32,69 @@ cargo add eccodes
 The default `vendored` feature builds the ecCodes C library from source,
 which requires CMake, C and C++ compilers and Python 3.
 
+To use an installed ecCodes instead, take the `system` feature:
+
+```sh
+cargo add eccodes --no-default-features --features system
+```
+
+It needs ecCodes 2.40.0 or newer. On Debian and Ubuntu the package is
+`libeccodes-dev`, new enough from Debian 13 and Ubuntu 26.04 on. eckit is not
+needed. Only the feature `eckit-geo` of `eccodes-sys` needs it.
+
+## Installing a program
+
+A `vendored` build makes ecCodes as shared libraries in the build folder. A
+program that you install must take them along. Put this in the `build.rs` of the
+program:
+
+```rust,ignore
+fn main() {
+    bindman_utils::install_runtime_libs();
+}
+```
+
+and this in its `Cargo.toml`:
+
+```toml
+[build-dependencies]
+bindman-utils = "0.2.4"
+```
+
+`cargo install` then copies the libraries to `lib/<name of the package>`, next to
+the `bin` folder, and the program loads them from there. To install to another
+folder, set `CARGO_INSTALL_ROOT`; build scripts do not see `--root`.
+`cargo install --debug` does not copy the libraries.
+
+Without this, the program may load another ecCodes that is installed on the
+system. A `vendored` build notices it at its first message, index or
+`GribMultiField`, and returns an error if that library is older than the one of
+the build, or lacks its built-in definitions and samples (memfs).
+
+The check has limits:
+
+- Programs that use only `eccodes-sys` are not checked.
+- `LD_LIBRARY_PATH` (on macOS `DYLD_LIBRARY_PATH`) can still select another
+  library. It is accepted only when it is new enough and has memfs.
+- `system` builds are not checked. `Library::version()` and
+  `Library::has_feature("MEMFS")` tell a program what its library can do.
+
+## Licences of other libraries
+
+A `vendored` build also makes libaec (feature `aec`) and OpenJPEG (feature `jpg`).
+Both features are on by default. If you give these libraries to others with your
+program, their licences (BSD, 2 clauses) ask that you also give their texts. A
+program with a `vendored` build of this crate holds both texts, whatever its
+features are. `Library::third_party_licenses()` returns them, so that the program
+can also show them:
+
+```rust,no_run
+println!("{}", eccodes::Library::third_party_licenses());
+```
+
+A program that uses only `eccodes-sys` does not hold them. With such a program,
+give the files of the folder `licenses` of this crate.
+
 ## Definitions and samples
 
 ecCodes needs its definition and sample files to read and write messages. A
@@ -85,6 +148,11 @@ fn main() -> eccodes::Result<()> {
 - `aec` (default) - CCSDS packing via libaec (forwards `eccodes-sys/aec`),
   the packing of operational ECMWF GRIB2. Vendored builds compile libaec
   from source; for `system` builds it is a no-op, like `threads`.
+- `jpg` (default) - JPEG 2000 packing (forwards `eccodes-sys/jpg`). Vendored
+  builds download OpenJPEG and compile it from source. To leave it out, use
+  `default-features = false` and name the features that you want, for example
+  `vendored` and `aec`. For `system` builds it is a no-op. With an
+  `eccodes-sys` that does not build OpenJPEG (up to 2.51.0), the build stops.
 - `raw` - Expose the C `codes_handle` pointer behind a `Message`
   (`Message::as_raw`) and re-export `eccodes-sys` as `sys`, to hand a message
   to another library built on the ecCodes C API. Off by default: everything

@@ -15,6 +15,13 @@ cargo add eccodes-sys
 
 The crate version tracks the ecCodes release it builds.
 
+## Installing a program
+
+The build script of a program that uses this crate must call
+`bindman_utils::install_runtime_libs()`, so that an installed program finds the
+libraries of a `vendored` build. This crate does not check at run time which
+library is loaded; the [`eccodes`](https://crates.io/crates/eccodes) crate does.
+
 ## Cargo build features
 
 These flags control what the underlying ecCodes C library is compiled with.
@@ -23,17 +30,21 @@ needs an external library) and that `vendored` switches `memfs` on.
 
 ### Build strategy (mutually exclusive)
 
-- `vendored` (default) - Clone and build ecCodes, ecbuild and (with `aec`)
-  libaec from source. The ecCodes tag cloned is the crate version; inside a
-  checkout of the ecCodes repository the in-tree sources are built instead,
-  so branch changes take effect without a network round-trip. It needs CMake,
-  C and C++ compilers and Python 3. It always switches `memfs` on.
+- `vendored` (default) - Clone and build ecCodes, ecbuild, (with `aec`)
+  libaec and (with `jpg`) OpenJPEG from source. The ecCodes tag cloned is the
+  crate version; inside a checkout of the ecCodes repository the in-tree sources
+  are built instead, so changes of a branch take effect without a new tag. It
+  needs CMake, C and C++ compilers and Python 3. It always switches `memfs` on.
 - `system` - Link against a system-installed ecCodes, located via CMake
-  `find_package(eccodes)` (2.34.0 or newer). Honours `ECCODES_DIR` and
-  `CMAKE_PREFIX_PATH`.
+  `find_package(eccodes)` (2.40.0 or newer). Honours `eccodes_DIR` and
+  `CMAKE_PREFIX_PATH`. On Debian and Ubuntu the package is
+  `libeccodes-dev`, new enough from Debian 13 and Ubuntu 26.04 on. The binding
+  `codes_handle_new_from_stream` is there only with ecCodes 2.46.0 or newer.
 
-Either way, eckit comes from [`eckit-sys`](https://crates.io/crates/eckit-sys),
-which follows the same strategy.
+ecCodes needs eckit only with the feature `eckit-geo`. Without that feature,
+eckit is not built or searched for. With it, eckit comes from
+[`eckit-sys`](https://crates.io/crates/eckit-sys), which follows the same
+strategy.
 
 ### Format support (on by default)
 
@@ -44,11 +55,15 @@ which follows the same strategy.
 
 - `geography` (default) - Geoiterator and nearest-neighbour support.
 - `eckit-geo` - Use the `eckit::geo` Geoiterator backend (implies
-  `geography`, and eckit's `eckit-geo`, `eckit-codec`, `eckit-spec`).
+  `geography`, and eckit's `eckit-geo`, `eckit-codec`, `eckit-spec`). This is
+  the only feature that needs eckit.
 
 ### Compression codecs
 
-- `jpg` (default) - JPEG 2000 packing.
+- `jpg` (default) - JPEG 2000 packing. `vendored` builds download
+  [OpenJPEG](https://github.com/uclouvain/openjpeg) 2.5.4 and build it from
+  source. They do not use an OpenJPEG or a JasPer of the machine. A `system`
+  build has what the installed ecCodes has.
 - `aec` (default) - Adaptive Entropy Coding, the CCSDS packing of operational
   ECMWF GRIB2; builds libaec from source.
 - `png` - PNG packing.
@@ -66,7 +81,8 @@ which follows the same strategy.
 
 ## Environment variables
 
-- `ECCODES_DIR` - Install prefix of an ecCodes build, used by `system` mode.
+- `eccodes_DIR` - Install prefix of an ecCodes build, used by `system` mode.
+  CMake reads the variable in this spelling only; `ECCODES_DIR` is ignored.
 - `CMAKE_PREFIX_PATH` - Additional CMake search paths.
 - `DOCS_RS` - When set, the native build is skipped and the bindings are
   generated from the headers under `docs-headers/` (for docs.rs).
@@ -84,6 +100,14 @@ To use your own definitions, set `ECCODES_EXTRA_DEFINITION_PATH` to their
 folder. ecCodes looks there first, so the folder only needs the files that you
 changed. See the [`eccodes` README](https://crates.io/crates/eccodes) for how
 to do this in code.
+
+## Licences of other libraries
+
+A `vendored` build also makes libaec (feature `aec`) and OpenJPEG (feature `jpg`).
+If you give these libraries to others with your program, their licences (BSD,
+2 clauses) ask that you also give their texts. A program that uses the crate
+`eccodes` holds them already. With a program that uses only `eccodes-sys`, give the
+two files of the folder `licenses` of the crate `eccodes`.
 
 ## Copyright and License
 
