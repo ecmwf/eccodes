@@ -27,6 +27,7 @@ public:
     int unpack_float(float* val, size_t* len) override;
     int value_count(long*) override;
     void init(const long, grib_arguments*) override;
+    int notify_change(grib_accessor*) override;
     int unpack_double_element(size_t i, double* val) override;
     int unpack_double_element_set(const size_t* index_array, size_t len, double* val_array) override;
 
@@ -52,9 +53,11 @@ private:
     const char* orderOfSpatialDifferencing_ = nullptr;
     const char* numberOfOctetsExtraDescriptors_ = nullptr;
     const char* dataRepresentationTemplateNumber_ = nullptr;
+    bool bits_per_value_set_ = false;  // since the values were packed
 
     template <typename T>
     int unpack(T* val, size_t* len);
+    long count_steps(double steps_per_unit, double missingValue);
 
 public:
     static constexpr AccessorType accessor_type_{ "data_g22order_packing" };
