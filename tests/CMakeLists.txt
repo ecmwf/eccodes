@@ -263,6 +263,7 @@ if( HAVE_BUILD_TOOLS )
         grib_number_too_large
         grib_precision_too_large
         grib_precision_no_values
+        grib_complex_packing_precision
     )
 
     # These tests require data downloads

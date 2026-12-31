@@ -8,6 +8,7 @@
  * virtue of its status as an intergovernmental organisation nor does it submit to any jurisdiction.
  */
 
+#include <cfloat>
 #include <cmath>
 #include "DataG22OrderPacking.h"
 
@@ -42,6 +43,14 @@ void DataG22OrderPacking::init(const long v, grib_arguments* args)
     numberOfOctetsExtraDescriptors_ = args->get_name(carg_++);
     dataRepresentationTemplateNumber_ = args->get_name(carg_++);
     flags_ |= GRIB_ACCESSOR_FLAG_DATA;
+
+    grib_dependency_add(this, grib_find_accessor(get_enclosing_handle(), bits_per_value_));
+}
+
+int DataG22OrderPacking::notify_change(grib_accessor* /*bitsPerValue*/)
+{
+    bits_per_value_set_ = true;
+    return GRIB_SUCCESS;
 }
 
 #define ONES (~(int)0)
@@ -763,6 +772,27 @@ static void merge_j(struct section* h, int ref_bits, int width_bits, int has_und
     }
 }
 
+// The largest error of the values if they are packed with these scale factors
+static double packing_error(const double* data, size_t n, double min_val, double missingValue, long decimal_scale_factor, long binary_scale_factor)
+{
+    const double decimal = Int_Power(10.0, decimal_scale_factor);
+    const double inverse = codes_power<double>(-decimal_scale_factor, 10);
+    const double step = codes_power<double>(binary_scale_factor, 2);
+    const double ref = min_val * decimal;
+    if (!std::isnormal(decimal) || !std::isnormal(inverse) || !std::isnormal(step) || !(fabs(ref) <= FLT_MAX))
+        return INFINITY;
+
+    const double stored = grib_long_to_ieee(grib_ieee_to_long(ref));  // In the reference value
+    double error = 0;
+    for (size_t i = 0; i < n; i++) {
+        if (data[i] != missingValue) {
+            const double steps = floor((data[i] * decimal - ref) / step + 0.5);
+            error = fmax(error, fabs((steps * step + stored) * inverse - data[i]));
+        }
+    }
+    return error;
+}
+
 int DataG22OrderPacking::pack_double(const double* val, size_t* len)
 {
     grib_handle* gh = get_enclosing_handle();
@@ -841,7 +871,26 @@ int DataG22OrderPacking::pack_double(const double* val, size_t* len)
     if ((err = grib_get_long_internal(gh, "bitmapPresent", &bitmap_present)) != GRIB_SUCCESS)
         return err;
 
-    max_bits = bits_per_value;  // TODO(maee)
+    // Unless it was set for the new values, bitsPerValue is the width of the group references, which can be much less than
+    // the precision of the values. The new values must not get fewer steps than the ones which are now in the Data Section
+    const double steps_per_unit = codes_power<double>(decimal_scale_factor, 10) * codes_power<double>(-binary_scale_factor, 2);
+    const long old_steps = bits_per_value_set_ ? -1 : count_steps(steps_per_unit, missingValue);
+
+    // changeDecimalPrecision: the decimal scale factor is given, the binary scale factor is 0
+    long changing_precision = 0;
+    if ((err = grib_get_long_internal(gh, "changingPrecision", &changing_precision)) != GRIB_SUCCESS)
+        return err;
+    if (changing_precision && bits_per_value == 0) {
+        use_scale = 0;
+        binary_scale_factor = 0;
+    }
+
+    // A constant field says nothing about the precision of other values
+    if (bits_per_value == 0 || old_steps == 0) {
+        bits_per_value = 23;
+    }
+
+    max_bits = old_steps > 0 ? 23 : bits_per_value;  // TODO(maee)
 
     int packing_mode = 0;
     DEBUG_ASSERT(dataRepresentationTemplateNumber == 2 || dataRepresentationTemplateNumber == 3);
@@ -884,6 +933,9 @@ int DataG22OrderPacking::pack_double(const double* val, size_t* len)
         if ((err = grib_set_long_internal(gh, decimal_scale_factor_, 0)) != GRIB_SUCCESS)
             return err;
         if ((err = grib_set_long_internal(gh, bits_per_value_, 0)) != GRIB_SUCCESS)
+            return err;
+        bits_per_value_set_ = false;
+        if ((err = grib_set_long_internal(gh, "changingPrecision", 0)) != GRIB_SUCCESS)
             return err;
         if ((err = grib_set_long_internal(gh, typeOfOriginalFieldValues_, 0)) != GRIB_SUCCESS)
             return err;
@@ -978,20 +1030,46 @@ int DataG22OrderPacking::pack_double(const double* val, size_t* len)
         if (frange != 0.0) {
             frexp(frange, &j);               // Required bits
             binary_scale = j - wanted_bits;  // Scale factor
-            nbits = wanted_bits;
+            if (old_steps > 0) {
+                frexp(frange / old_steps, &j);
+                if (j - 1 < binary_scale) binary_scale = j - 1;
+            }
+            if (binary_scale < 1 - DBL_MAX_EXP) binary_scale = 1 - DBL_MAX_EXP;  // ldexp(1.0, -binary_scale) has to be finite
+            nbits = max_bits;
             scale = ldexp(1.0, -binary_scale);
             frange = floor((max_val - ref) * scale + 0.5);
             frexp(frange, &j);
-            if (j != nbits) binary_scale++;
+            if (j > nbits) {
+                binary_scale += j - nbits;
+                // Rounding can take the largest value up to 2^nbits
+                if (floor((max_val - ref) * ldexp(1.0, -binary_scale) + 0.5) >= ldexp(1.0, nbits)) binary_scale++;
+            }
+
+            // Keep the scale factors of the message if they give the new values at least as exactly:
+            // a field which did not change is packed as before
+            if (old_steps > 0 && (max_val - min_val) * steps_per_unit < (1 << max_bits) - 0.5 &&
+                packing_error(data, ndata, min_val, missingValue, decimal_scale_factor, binary_scale_factor) <=
+                    packing_error(data, ndata, min_val, missingValue, 0, binary_scale)) {
+                use_scale = 0;
+                dec_scale = -decimal_scale_factor;
+                binary_scale = binary_scale_factor;
+            }
         }
         else {
             binary_scale = nbits = 0;
             scale = 1;
         }
     }
-    else {
+    if (!use_scale) {
         if (dec_scale) {
             dec_factor = Int_Power(10.0, -dec_scale);
+            if (dec_factor == 0) {  // Every value would be packed as 0 and unpacked as NaN
+                grib_context_log(context_, GRIB_LOG_ERROR, "%s packing: decimal scale factor %d is out of range",
+                                 accessor_type().c_str(), -dec_scale);
+                grib_context_free(context_, v);
+                grib_context_free(context_, data);
+                return GRIB_ENCODING_ERROR;
+            }
             min_val *= dec_factor;
             max_val *= dec_factor;
             if (has_undef) {
@@ -1019,6 +1097,9 @@ int DataG22OrderPacking::pack_double(const double* val, size_t* len)
         frexp(frange, &nbits);
         if (nbits > max_bits) {
             binary_scale += (nbits - max_bits);
+            // Rounding can take the largest value up to 2^max_bits, which is too much for the group references
+            // of second order spatial differencing when max_bits is 23 (ECC-1968)
+            if (floor((max_val - ref) * ldexp(1.0, -binary_scale) + 0.5) >= ldexp(1.0, max_bits)) binary_scale++;
             nbits = max_bits;
         }
     }
@@ -1027,7 +1108,7 @@ int DataG22OrderPacking::pack_double(const double* val, size_t* len)
         scale = ldexp(1.0, -binary_scale);
         if (has_undef) {
             for (i = 0; i < nndata; i++) {
-                if (data[i] != missingValue) {
+                if (val[i] != missingValue) {  // Not data[i]: after the decimal scaling a value can be the same as missingValue
                     v[i] = floor((data[i] - ref) * scale + 0.5);
                     v[i] = v[i] >= 0 ? v[i] : 0;
                 }
@@ -1046,7 +1127,7 @@ int DataG22OrderPacking::pack_double(const double* val, size_t* len)
         // scale = 1.0;
         if (has_undef) {
             for (i = 0; i < nndata; i++) {
-                if (data[i] != missingValue) {
+                if (val[i] != missingValue) {
                     v[i] = floor(data[i] - ref + 0.5);
                     v[i] = v[i] >= 0 ? v[i] : 0;
                 }
@@ -1348,6 +1429,9 @@ int DataG22OrderPacking::pack_double(const double* val, size_t* len)
     numberOfBitsUsedForTheGroupWidths = find_nbits(gwidmx - gwidmn + has_undef);
 
     if ((err = grib_set_long_internal(gh, bits_per_value_, bits_per_value)) != GRIB_SUCCESS)
+        return err;
+    bits_per_value_set_ = false;
+    if ((err = grib_set_long_internal(gh, "changingPrecision", 0)) != GRIB_SUCCESS)
         return err;
     if ((err = grib_set_double_internal(gh, reference_value_, static_cast<double>(ref))) != GRIB_SUCCESS)
         return err;
@@ -1827,6 +1911,62 @@ int DataG22OrderPacking::unpack(T* val, size_t* len)
 
     grib_context_free(context_, sec_val);
     return err;
+}
+
+// The range of the values which are now in the Data Section, in steps of their scale factors: 0 for a constant field.
+// -1 if the section isn't packed as the keys say, for example after a change of packingType
+long DataG22OrderPacking::count_steps(double steps_per_unit, double missingValue)
+{
+    grib_handle* gh = get_enclosing_handle();
+    long n_vals, bits_per_value, groups, width_ref, width_bits, length_ref, length_increment, last_length, length_bits, order, extra_octets;
+
+    if (value_count(&n_vals) != GRIB_SUCCESS ||
+        grib_get_long(gh, bits_per_value_, &bits_per_value) != GRIB_SUCCESS ||
+        grib_get_long(gh, numberOfGroupsOfDataValues_, &groups) != GRIB_SUCCESS ||
+        grib_get_long(gh, referenceForGroupWidths_, &width_ref) != GRIB_SUCCESS ||
+        grib_get_long(gh, numberOfBitsUsedForTheGroupWidths_, &width_bits) != GRIB_SUCCESS ||
+        grib_get_long(gh, referenceForGroupLengths_, &length_ref) != GRIB_SUCCESS ||
+        grib_get_long(gh, lengthIncrementForTheGroupLengths_, &length_increment) != GRIB_SUCCESS ||
+        grib_get_long(gh, trueLengthOfLastGroup_, &last_length) != GRIB_SUCCESS ||
+        grib_get_long(gh, numberOfBitsUsedForTheScaledGroupLengths_, &length_bits) != GRIB_SUCCESS ||
+        grib_get_long(gh, orderOfSpatialDifferencing_, &order) != GRIB_SUCCESS ||
+        grib_get_long(gh, numberOfOctetsExtraDescriptors_, &extra_octets) != GRIB_SUCCESS)
+        return -1;
+
+    const long widths_offset = (order ? (1 + order) * extra_octets : 0) + (groups * bits_per_value + 7) / 8;
+    const long widths_size = (groups * width_bits + 7) / 8;
+    const long values_offset = widths_offset + widths_size + (groups * length_bits + 7) / 8;
+    if (groups <= 0 || width_bits > max_nbits || length_bits > max_nbits || (order && !extra_octets) || values_offset > byte_count())
+        return -1;
+
+    // Add up the groups. Their length has to match the number of values and the size of the section
+    const unsigned char* buf = gh->buffer->data + offset_ + widths_offset;
+    long width_p = 0, length_p = widths_size * 8, sum_length = 0, n_bits = 0;
+    for (long i = 0; i < groups; i++) {
+        const long width = width_ref + grib_decode_unsigned_long(buf, &width_p, width_bits);
+        const long scaled_length = grib_decode_unsigned_long(buf, &length_p, length_bits);
+        const long length = i < groups - 1 ? length_ref + length_increment * scaled_length : last_length;
+        if (width < 0 || width > max_nbits || scaled_length < 0 || scaled_length > n_vals || length > n_vals - sum_length)
+            return -1;
+        sum_length += length;
+        n_bits += width * length;
+    }
+    if (sum_length != n_vals || values_offset + (n_bits + 7) / 8 != byte_count())
+        return -1;
+
+    size_t size = n_vals;
+    double* values = reinterpret_cast<double*>(grib_context_malloc(context_, size * sizeof(double)));
+    if (!values)
+        return -1;
+
+    double min = 0, max = 0;
+    const int err = unpack_double(values, &size);
+    if (!err)
+        min_max_array(values, size, &min, &max, missingValue);
+    grib_context_free(context_, values);
+
+    const double steps = (max - min) * steps_per_unit;
+    return !err && steps < LONG_MAX ? static_cast<long>(steps + 0.5) : -1;
 }
 
 int DataG22OrderPacking::unpack_double(double* val, size_t* len)
