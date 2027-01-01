@@ -13,6 +13,7 @@
  ***************************************************************************/
 
 #include "grib_bits_any_endian_simple.h"
+#include "grib_bit_stream.h"
 
 /**
  * decode an array of n_vals values from a octet-stream
@@ -26,6 +27,32 @@
 int grib_decode_long_array(const unsigned char* p, long* bitp, long bitsPerValue,
                            size_t n_vals, long* val)
 {
+    if (bitsPerValue >= 1 && bitsPerValue <= eccodes::bits::max_bits_word) {
+        const int nbits = (int)bitsPerValue;
+        const size_t n_words = eccodes::bits::readable(*bitp, bitsPerValue, n_vals);
+        for (size_t j = 0; j < n_words; j++)
+            val[j] = (long)eccodes::bits::get(p, *bitp + (long)j * bitsPerValue, nbits);
+
+        /* The last values: no byte is read after them */
+        if (n_words < n_vals) {
+            const long pos = *bitp + (long)n_words * bitsPerValue;
+            const unsigned char* q = p + pos / 8;
+            int count = 8 - (int)(pos & 7); /* number of bits of word not used yet */
+            uint64_t word = *q++;
+            const uint64_t mask = ((uint64_t)1 << nbits) - 1;
+            for (size_t j = n_words; j < n_vals; j++) {
+                while (count < nbits) {
+                    word = (word << 8) | *q++;
+                    count += 8;
+                }
+                count -= nbits;
+                val[j] = (long)((word >> count) & mask);
+            }
+        }
+        *bitp += (long)n_vals * bitsPerValue;
+        return 0;
+    }
+
     unsigned long mask = BIT_MASK1(bitsPerValue);
 
     /* pi: position of bitp in p[]. >>3 == /8 */
@@ -194,7 +221,8 @@ int grib_encode_long_array(size_t n_vals, const long* val, long bits_per_value, 
 }
 #endif
 
-int grib_encode_double_array(size_t n_vals, const double* val, long bits_per_value, double reference_value, double d, double divisor, unsigned char* p, long* off)
+/* One value at a time: for any number of bits per value, and for values out of range */
+static int encode_double_array_values(size_t n_vals, const double* val, long bits_per_value, double reference_value, double d, double divisor, unsigned char* p, long* off)
 {
     size_t i = 0;
     unsigned long unsigned_val = 0;
@@ -221,6 +249,47 @@ int grib_encode_double_array(size_t n_vals, const double* val, long bits_per_val
             }
         }
     }
+    return GRIB_SUCCESS;
+}
+
+int grib_encode_double_array(size_t n_vals, const double* val, long bits_per_value, double reference_value, double d, double divisor, unsigned char* p, long* off)
+{
+    if (bits_per_value < 1 || bits_per_value > 31 || n_vals == 0)
+        return encode_double_array_values(n_vals, val, bits_per_value, reference_value, d, divisor, p, off);
+
+    constexpr size_t block = 256;
+    int codes[block];
+    const int nbits = (int)bits_per_value;
+    const double limit = (double)(1UL << nbits);
+
+    /* Whole bytes are always written from the start of p */
+    const long start = bits_per_value % 8 ? *off : 0;
+    eccodes::bits::Writer writer(p, start);
+
+    for (size_t i = 0; i < n_vals; i += block) {
+        const size_t n = n_vals - i < block ? n_vals - i : block;
+        int out_of_range = 0;
+        /* int instead of long: the compiler can vectorise this loop */
+        for (size_t j = 0; j < n; j++) {
+            const double x = (((val[i + j] * d) - reference_value) * divisor) + 0.5;
+            const bool valid = x > -1 && x < limit; /* false for NaN */
+            out_of_range |= !valid;
+            codes[j] = valid ? (int)x : 0;
+        }
+        if (out_of_range) {
+            /* Same results and messages as with one value at a time */
+            writer.flush();
+            long pos = start + (long)i * bits_per_value;
+            unsigned char* q = bits_per_value % 8 ? p : p + pos / 8;
+            encode_double_array_values(n_vals - i, val + i, bits_per_value, reference_value, d, divisor, q, &pos);
+            *off += (long)n_vals * bits_per_value;
+            return GRIB_SUCCESS;
+        }
+        for (size_t j = 0; j < n; j++)
+            writer.put((uint32_t)codes[j], nbits);
+    }
+    writer.flush();
+    *off += (long)n_vals * bits_per_value;
     return GRIB_SUCCESS;
 }
 

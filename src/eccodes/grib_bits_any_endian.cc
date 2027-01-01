@@ -398,6 +398,25 @@ size_t grib_decode_size_t(const unsigned char* p, long* bitp, long nbits)
     return ret;
 }
 
+/* Write the nb low-order bits of val, one byte at a time. The other bits of p do not change */
+template <typename T>
+static void encode_bits(unsigned char* p, T val, long* bitp, long nb)
+{
+    if (nb <= 0) return;
+    unsigned char* q = p + (*bitp >> 3);
+    int room = 8 - (int)(*bitp & 7); /* number of bits to write in the current byte */
+    *bitp += nb;
+    while (nb > 0) {
+        const int n = nb < room ? (int)nb : room;
+        const int shift = room - n;
+        const unsigned int mask = ((1u << n) - 1) << shift;
+        nb -= n;
+        *q = (unsigned char)((*q & ~mask) | (((unsigned int)(val >> nb) << shift) & mask));
+        q++;
+        room = 8;
+    }
+}
+
 int grib_encode_unsigned_longb(unsigned char* p, unsigned long val, long* bitp, long nb)
 {
     if (nb > max_nbits) {
@@ -406,18 +425,13 @@ int grib_encode_unsigned_longb(unsigned char* p, unsigned long val, long* bitp, 
         return GRIB_INTERNAL_ERROR;
     }
 
-    const unsigned long maxV = codes_power<double>(nb, 2) - 1;
+    const unsigned long maxV = nb <= 0 ? 0 : ~(unsigned long)0 >> (max_nbits - nb);
     if (val > maxV) {
         fprintf(stderr, "ECCODES WARNING :  %s: Trying to encode value of %lu but the maximum allowable value is %lu (number of bits=%ld)\n",
                 __func__, val, maxV, nb);
     }
 
-    for (long i = nb - 1; i >= 0; i--) {
-        if (test(val, i))
-            grib_set_bit_on(p, bitp);
-        else
-            grib_set_bit_off(p, bitp);
-    }
+    encode_bits(p, val, bitp, nb);
     return GRIB_SUCCESS;
 }
 
@@ -431,18 +445,13 @@ int grib_encode_size_tb(unsigned char* p, size_t val, long* bitp, long nb)
         ECCODES_ASSERT(0);
     }
 
-    const size_t maxV = codes_power<double>(nb, 2) - 1;
+    const size_t maxV = nb <= 0 ? 0 : ~(size_t)0 >> (max_nbits_size_t - nb);
     if (val > maxV) {
         fprintf(stderr, "ECCODES WARNING :  %s: Trying to encode value of %zu but the maximum allowable value is %zu (number of bits=%ld)\n",
                 __func__, val, maxV, nb);
     }
 
-    for (long i = nb - 1; i >= 0; i--) {
-        if (test(val, i))
-            grib_set_bit_on(p, bitp);
-        else
-            grib_set_bit_off(p, bitp);
-    }
+    encode_bits(p, val, bitp, nb);
     return GRIB_SUCCESS;
 }
 

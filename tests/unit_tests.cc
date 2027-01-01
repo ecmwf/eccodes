@@ -1386,6 +1386,103 @@ static void test_grib_multi_handle_append()
     grib_handle_delete(h);
 }
 
+/* Reference for the bit packing functions: one bit at a time */
+static void write_bits(std::vector<unsigned char>& buf, long& pos, unsigned long val, long nbits)
+{
+    for (long i = nbits - 1; i >= 0; --i, ++pos) {
+        const unsigned char bit = (unsigned char)(0x80 >> (pos % 8));
+        if ((val >> i) & 1) buf[pos / 8] |= bit;
+        else buf[pos / 8] &= (unsigned char)~bit;
+    }
+}
+
+static void test_bit_packing()
+{
+    printf("Running %s ...\n", __func__);
+
+    const size_t counts[] = { 0, 1, 2, 3, 7, 8, 9, 40, 255, 256, 257, 600 };
+    const long max_bits = sizeof(unsigned long) * 8;
+    unsigned long seed = 1;
+
+    for (long nbits = 1; nbits <= max_bits; ++nbits) {
+        const unsigned long max_val = ~0UL >> (max_bits - nbits);
+        for (long start = 0; start < 8; ++start) {
+            for (size_t n : counts) {
+                std::vector<unsigned long> vals(n);
+                for (size_t i = 0; i < n; ++i) {
+                    seed = seed * 1103515245UL + 12345UL;
+                    vals[i] = i % 5 == 0 ? max_val : i % 5 == 1 ? 0 : (seed ^ (seed >> 7)) & max_val;
+                }
+
+                /* The buffers have no spare byte: an access after the end is an error for the address
+                 * sanitizer. All bits are set at the beginning: those around the values must not change */
+                const std::vector<unsigned char> blank((start + n * nbits + 7) / 8, 0xff);
+
+                std::vector<unsigned char> expected = blank;
+                long pos = start;
+                for (unsigned long v : vals) write_bits(expected, pos, v, nbits);
+                const long end = pos;
+
+                std::vector<unsigned char> buf = blank;
+                pos = start;
+                for (unsigned long v : vals)
+                    ECCODES_ASSERT(grib_encode_unsigned_longb(buf.data(), v, &pos, nbits) == GRIB_SUCCESS);
+                ECCODES_ASSERT(pos == end && buf == expected);
+
+                buf = blank;
+                pos = start;
+                for (unsigned long v : vals)
+                    ECCODES_ASSERT(grib_encode_size_tb(buf.data(), v, &pos, nbits) == GRIB_SUCCESS);
+                ECCODES_ASSERT(pos == end && buf == expected);
+
+                /* More bits are only supported for values which start at the first bit of a byte */
+                if (nbits <= 57 || (start == 0 && nbits % 8 == 0)) {
+                    std::vector<long> decoded(n);
+                    pos = start;
+                    ECCODES_ASSERT(grib_decode_long_array(expected.data(), &pos, nbits, n, decoded.data()) == GRIB_SUCCESS);
+                    ECCODES_ASSERT(pos == end);
+                    for (size_t i = 0; i < n; ++i) ECCODES_ASSERT((unsigned long)decoded[i] == vals[i]);
+                }
+
+                /* Whole bytes are always written from the start of the buffer */
+                if (nbits > 50 || (nbits % 8 == 0 && start != 0)) continue;
+                const double reference = -5, decimal = 2, divisor = 4;
+                std::vector<double> dvals(n);
+                for (size_t i = 0; i < n; ++i) dvals[i] = (vals[i] / divisor + reference) / decimal;
+                buf = blank;
+                pos = start;
+                ECCODES_ASSERT(grib_encode_double_array(n, dvals.data(), nbits, reference, decimal, divisor, buf.data(), &pos) == GRIB_SUCCESS);
+                ECCODES_ASSERT(pos == end && buf == expected);
+            }
+        }
+    }
+}
+
+/* Values which need more bits than available: their low-order bits are kept */
+static void test_bit_packing_out_of_range()
+{
+    printf("Running %s ...\n", __func__);
+
+    for (long nbits : { 5L, 8L, 12L, 24L }) {
+        for (size_t bad : { 0, 100, 255, 256, 299 }) {
+            std::vector<double> dvals(300);
+            for (size_t i = 0; i < dvals.size(); ++i) dvals[i] = (double)(i % 32);
+            dvals[bad] = ldexp(1.0, nbits) + 3;
+
+            const long start = nbits % 8 ? 3 : 0;
+            std::vector<unsigned char> expected((start + dvals.size() * nbits + 7) / 8, 0xff);
+            std::vector<unsigned char> buf = expected;
+            long pos = start;
+            for (double v : dvals) write_bits(expected, pos, (unsigned long)v, nbits);
+            const long end = pos;
+
+            pos = start;
+            ECCODES_ASSERT(grib_encode_double_array(dvals.size(), dvals.data(), nbits, 0, 1, 1, buf.data(), &pos) == GRIB_SUCCESS);
+            ECCODES_ASSERT(pos == end && buf == expected);
+        }
+    }
+}
+
 int main(int /*argc*/, char** argv)
 {
     printf("Doing unit tests. ecCodes version = %ld\n", grib_get_api_version());
@@ -1469,6 +1566,8 @@ int main(int /*argc*/, char** argv)
     test_filepool();
     test_expressions();
     test_grib_is_all_bits_one();
+    test_bit_packing();
+    test_bit_packing_out_of_range();
     test_grib_multi_handle_append();
 
     test_stl_exceptions();
