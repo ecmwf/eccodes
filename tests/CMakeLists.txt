@@ -155,6 +155,7 @@ if( HAVE_BUILD_TOOLS )
         grib_md5
         grib_cfNames
         grib_packing_order
+        grib_second_order_grouping
         filter_substr
         filter_contains
         filter_size

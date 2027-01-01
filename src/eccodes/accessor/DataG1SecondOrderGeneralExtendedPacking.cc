@@ -9,6 +9,7 @@
  */
 
 #include "DataG1SecondOrderGeneralExtendedPacking.h"
+#include <climits>
 #include "grib_scaling.h"
 #include <cmath>
 
@@ -481,123 +482,344 @@ int DataG1SecondOrderGeneralExtendedPacking::unpack_double(double* values, size_
     return unpack(values, NULL, len);
 }
 
-static int grib_split_long_groups(grib_handle* hand, grib_context* c, long* numberOfGroups, long* lengthOfSecondOrderValues,
-                                  long* groupLengths, long* widthOfLengths,
-                                  long* groupWidths, long widthOfWidths,
-                                  long* firstOrderValues, long widthOfFirstOrderValues)
+/* Grouping of the values to be packed.
+
+   A group of n values, whose range needs w bits, costs overhead + n * w bits, where overhead is the size of its
+   width, length and first order value. The grouping with the smallest total size is searched in two steps:
+
+   1. The values are gathered in blocks of a few values, and the best grouping of these blocks is found with dynamic
+      programming: cost[i] is the size of the best grouping of the first i blocks, and the best last group is searched
+      among those which end at block i.
+      This search is stopped as soon as longer groups cannot be better. A group of width w which contains the last
+      n blocks could be split before these n blocks, and its first part would need at most w bits per value. So the
+      total size with this group is at least cost[i - n] + (size of n blocks with w bits per value), and this is
+      compared with the best size found so far.
+
+   2. The limits between groups are moved by less than a block, if this makes the two groups smaller.
+
+   The blocks make the search much faster, and the second step recovers most of what they lose.
+ */
+static const long groupingBlockSize = 4;
+
+static long bit_length(unsigned long x)
 {
-    long i, j;
-    long newWidth, delta;
-    long* widthsOfLengths;
-    long* localWidthsOfLengths;
-    long* localLengths;
-    long* localWidths;
-    long* localFirstOrderValues;
-    int maxNumberOfGroups = *numberOfGroups * 2;
-    int err = GRIB_SUCCESS;
-
-    /* the widthOfLengths is the same for all the groupLengths and therefore if
-        few big groups are present all the groups have to be coded with a large number
-        of bits (big widthOfLengths) even if the majority of them is small.
-        Here we try to reduce the size of the message splitting the big groups.
-     */
-
-    widthsOfLengths = (long*)grib_context_malloc_clear(c, sizeof(long) * maxNumberOfGroups);
-    j = 0;
-    /* compute the widthOfLengths and the number of big groups */
-    for (i = 0; i < *numberOfGroups; i++) {
-        if ((err = number_of_bits(hand, groupLengths[i], &widthsOfLengths[i])) != GRIB_SUCCESS) {
-            grib_context_free(c, widthsOfLengths);
-            return err;
-        }
-        if (*widthOfLengths == widthsOfLengths[i]) {
-            j++;
+    long n = 0;
+    for (long s = 32; s > 0; s /= 2) {
+        if (x >> s) {
+            n += s;
+            x >>= s;
         }
     }
+    return n + (long)x;
+}
 
-    /* variation of the size of message due to decrease of groupLengths
-       of 1*/
-    newWidth = *widthOfLengths - 1;
-    delta = j * (widthOfWidths + widthOfFirstOrderValues + newWidth) - *numberOfGroups;
+template <typename T>
+struct SecondOrderGrouping
+{
+    const T* X;          /* values (all >= 0) */
+    long numberOfValues;
+    long bitsPerValue;   /* width of the largest value */
+    /* Work arrays, with an element for each block + 1 */
+    T* blockMin;
+    T* blockMax;
+    long* cost;
+    int* length;         /* number of blocks of the last group in the best grouping of the first i blocks */
+    /* Result: size in bits of the groups with their descriptors, and the widths of these descriptors */
+    long size;
+    long numberOfGroups;
+    long widthOfWidths;
+    long widthOfLengths;
+    long widthOfFirstOrderValues;
+};
 
-    if (delta >= 0) {
-        grib_context_free(c, widthsOfLengths);
-        return GRIB_SUCCESS;
+template <typename T>
+static void find_groups(SecondOrderGrouping<T>* g, long widthOfLengths, long* groupLengths)
+{
+    const long B              = groupingBlockSize;
+    const long numberOfBlocks = (g->numberOfValues + B - 1) / B;
+    const long maxLength      = ((1L << widthOfLengths) - 1) / B;
+    const long overhead       = widthOfLengths + bit_length(g->bitsPerValue) + g->bitsPerValue;
+    const T* blockMin         = g->blockMin;
+    const T* blockMax         = g->blockMax;
+    long* cost                = g->cost;
+    long run                  = 0; /* number of blocks ending at the current one, and having all the same value */
+
+    cost[0] = 0;
+    for (long i = 1; i <= numberOfBlocks; i++) {
+        const long limit = i < maxLength ? i : maxLength;
+        T min            = blockMin[i - 1];
+        T max            = blockMax[i - 1];
+        long w           = bit_length(max - min);
+
+        if (w > 0)
+            run = 0;
+        else
+            run = (run > 0 && blockMin[i - 2] == min) ? run + 1 : 1;
+
+        /* cost[] never decreases: among the groups with a zero width, the longest one is the best */
+        long n          = run > 1 ? (run < limit ? run : limit) : 1;
+        long best       = cost[i - n] + w * n * B; /* without the overhead */
+        long bestLength = n;
+
+        for (n++; n <= limit; n++) {
+            if (blockMin[i - n] < min)
+                min = blockMin[i - n];
+            if (blockMax[i - n] > max)
+                max = blockMax[i - n];
+            if ((max - min) >> w)
+                w = bit_length(max - min);
+            const long c = cost[i - n] + w * n * B;
+            if (c < best) {
+                best       = c;
+                bestLength = n;
+            }
+            else if (c >= best + overhead)
+                break;
+        }
+        cost[i]      = best + overhead;
+        g->length[i] = (int)bestLength;
     }
 
-    /* A pass of the loop below is abandoned as soon as it has produced more than maxNumberOfGroups groups.
-       The group which crosses that limit can start at index maxNumberOfGroups and be split into 3,
-       hence the 3 extra elements */
-    localWidthsOfLengths = (long*)grib_context_malloc_clear(c, sizeof(long) * (maxNumberOfGroups + 3));
-    localLengths = (long*)grib_context_malloc_clear(c, sizeof(long) * (maxNumberOfGroups + 3));
-    localWidths = (long*)grib_context_malloc_clear(c, sizeof(long) * (maxNumberOfGroups + 3));
-    localFirstOrderValues = (long*)grib_context_malloc_clear(c, sizeof(long) * (maxNumberOfGroups + 3));
+    long n = 0;
+    for (long i = numberOfBlocks; i > 0; i -= g->length[i])
+        n++;
+    g->numberOfGroups = n;
+    for (long i = numberOfBlocks; i > 0; i -= g->length[i])
+        groupLengths[--n] = g->length[i] * B;
+    groupLengths[g->numberOfGroups - 1] -= numberOfBlocks * B - g->numberOfValues;
+}
 
-    while (newWidth > 0) {
-        /* it is worth to split big groups */
-        j = 0;
-        for (i = 0; i < *numberOfGroups && j <= maxNumberOfGroups; i++) {
-            if (newWidth < widthsOfLengths[i]) {
-                localLengths[j] = groupLengths[i] / 2;
-                if ((err = number_of_bits(hand, localLengths[j], &localWidthsOfLengths[j])) != GRIB_SUCCESS)
-                    goto cleanup;
-                localWidths[j] = groupWidths[i];
-                localFirstOrderValues[j] = firstOrderValues[i];
-                j++;
-                localLengths[j] = groupLengths[i] - localLengths[j - 1];
-                if ((err = number_of_bits(hand, localLengths[j], &localWidthsOfLengths[j])) != GRIB_SUCCESS)
-                    goto cleanup;
-                localWidths[j] = groupWidths[i];
-                localFirstOrderValues[j] = firstOrderValues[i];
-                if (localWidthsOfLengths[j] > newWidth) {
-                    localLengths[j]--;
-                    localWidthsOfLengths[j]--;
-                    j++;
-                    localLengths[j] = 1;
-                    localWidthsOfLengths[j] = 1;
-                    localWidths[j] = groupWidths[i];
-                    localFirstOrderValues[j] = firstOrderValues[i];
+/* Move the limits between groups by less than a block */
+template <typename T>
+static void adjust_groups(SecondOrderGrouping<T>* g, long widthOfLengths, long* groupLengths)
+{
+    const long maxLength = (1L << widthOfLengths) - 1;
+    const long maxShift  = groupingBlockSize - 1;
+    const T* x           = g->X; /* first value of the left group */
+    long leftWidth[2 * groupingBlockSize];
+
+    for (long i = 0; i + 1 < g->numberOfGroups; i++) {
+        /* The limit is the number of values of the left group */
+        const long limit = groupLengths[i];
+        const long end   = limit + groupLengths[i + 1];
+        long first = limit - maxShift, last = limit + maxShift;
+        if (first < 1)
+            first = 1;
+        if (first < end - maxLength)
+            first = end - maxLength;
+        if (last > end - 1)
+            last = end - 1;
+        if (last > maxLength)
+            last = maxLength;
+
+        T min = x[0], max = x[0];
+        for (long j = 1; j <= last; j++) {
+            if (j >= first)
+                leftWidth[j - first] = bit_length(max - min);
+            if (x[j] < min)
+                min = x[j];
+            if (x[j] > max)
+                max = x[j];
+        }
+
+        long best = -1, bestLimit = limit;
+        min = max = x[end - 1];
+        for (long j = end - 1; j >= first; j--) {
+            if (x[j] < min)
+                min = x[j];
+            if (x[j] > max)
+                max = x[j];
+            if (j <= last) {
+                const long size = leftWidth[j - first] * j + bit_length(max - min) * (end - j);
+                if (best < 0 || size < best || (size == best && j == limit)) {
+                    best      = size;
+                    bestLimit = j;
                 }
-                j++;
-            }
-            else {
-                localLengths[j] = groupLengths[i];
-                localWidthsOfLengths[j] = widthsOfLengths[i];
-                localWidths[j] = groupWidths[i];
-                localFirstOrderValues[j] = firstOrderValues[i];
-                j++;
             }
         }
+        groupLengths[i]     = bestLimit;
+        groupLengths[i + 1] = end - bestLimit;
+        x += bestLimit;
+    }
+}
 
-        if (j > maxNumberOfGroups)
-            break;
+/* Compute the widths and the first order values of the groups, and their size */
+template <typename T>
+static void describe_groups(SecondOrderGrouping<T>* g, const long* groupLengths, long* groupWidths, long* firstOrderValues)
+{
+    const T* x = g->X;
+    long maxWidth = 0, maxLength = 0, maxFirstOrderValue = 0;
 
-        *numberOfGroups = j;
-        *widthOfLengths = newWidth;
-        j = 0;
-        *lengthOfSecondOrderValues = 0;
-        for (i = 0; i < *numberOfGroups; i++) {
-            groupLengths[i] = localLengths[i];
-            widthsOfLengths[i] = localWidthsOfLengths[i];
-            groupWidths[i] = localWidths[i];
-            firstOrderValues[i] = localFirstOrderValues[i];
-            *lengthOfSecondOrderValues += groupLengths[i] * groupWidths[i];
-            if (*widthOfLengths == widthsOfLengths[i])
-                j++;
+    g->size = 0;
+    for (long i = 0; i < g->numberOfGroups; i++) {
+        T min = x[0], max = x[0];
+        for (long j = 1; j < groupLengths[i]; j++) {
+            if (x[j] < min)
+                min = x[j];
+            if (x[j] > max)
+                max = x[j];
         }
+        x += groupLengths[i];
 
-        newWidth--;
-        delta = j * (widthOfWidths + widthOfFirstOrderValues + newWidth) - *numberOfGroups;
-        if (delta >= 0)
+        groupWidths[i] = bit_length(max - min);
+        /* to optimise the width of first order variable, use a value which may be smaller than the minimum */
+        const long range    = (1L << groupWidths[i]) - 1;
+        firstOrderValues[i] = max > range ? max - range : 0;
+
+        g->size += groupLengths[i] * groupWidths[i];
+        if (groupWidths[i] > maxWidth)
+            maxWidth = groupWidths[i];
+        if (groupLengths[i] > maxLength)
+            maxLength = groupLengths[i];
+        if (firstOrderValues[i] > maxFirstOrderValue)
+            maxFirstOrderValue = firstOrderValues[i];
+    }
+    g->widthOfWidths           = bit_length(maxWidth);
+    g->widthOfLengths          = bit_length(maxLength);
+    g->widthOfFirstOrderValues = bit_length(maxFirstOrderValue);
+    g->size += g->numberOfGroups * (g->widthOfWidths + g->widthOfLengths + g->widthOfFirstOrderValues);
+}
+
+template <typename T>
+static void compute_groups(SecondOrderGrouping<T>* g, long widthOfLengths,
+                           long* groupLengths, long* groupWidths, long* firstOrderValues)
+{
+    find_groups(g, widthOfLengths, groupLengths);
+    adjust_groups(g, widthOfLengths, groupLengths);
+    describe_groups(g, groupLengths, groupWidths, firstOrderValues);
+}
+
+template <typename T>
+static void set_values(SecondOrderGrouping<T>* g, const T* X, long numberOfValues)
+{
+    const long B      = groupingBlockSize;
+    g->X              = X;
+    g->numberOfValues = numberOfValues;
+    for (long i = 0, k = 0; i < numberOfValues; i += B, k++) {
+        const long end = i + B < numberOfValues ? i + B : numberOfValues;
+        T min = X[i], max = X[i];
+        for (long j = i + 1; j < end; j++) {
+            if (X[j] < min)
+                min = X[j];
+            if (X[j] > max)
+                max = X[j];
+        }
+        g->blockMin[k] = min;
+        g->blockMax[k] = max;
+    }
+}
+
+/* Find the best width for the lengths, starting from widthOfLengths, and compute the groups with it */
+template <typename T>
+static long find_width_of_lengths(SecondOrderGrouping<T>* g, long widthOfLengths,
+                                  long* groupLengths, long* groupWidths, long* firstOrderValues)
+{
+    const long minWidthOfLengths = 4, maxWidthOfLengths = 24;
+    long lastWidthOfLengths = widthOfLengths;
+
+    compute_groups(g, widthOfLengths, groupLengths, groupWidths, firstOrderValues);
+    long bestSize = g->size;
+    for (long step = -1; step <= 1; step += 2) {
+        const long start = widthOfLengths;
+        for (long w = start + step; w >= minWidthOfLengths && w <= maxWidthOfLengths; w += step) {
+            compute_groups(g, w, groupLengths, groupWidths, firstOrderValues);
+            lastWidthOfLengths = w;
+            if (g->size >= bestSize)
+                break;
+            bestSize       = g->size;
+            widthOfLengths = w;
+        }
+        if (widthOfLengths != start)
             break;
+    }
+    if (lastWidthOfLengths != widthOfLengths)
+        compute_groups(g, widthOfLengths, groupLengths, groupWidths, firstOrderValues);
+    return widthOfLengths;
+}
+
+/* Split the values into groups. The arrays groupLengths, groupWidths and firstOrderValues have at least numberOfValues
+   elements */
+template <typename T>
+static int make_groups(grib_context* c, const long* values, long numberOfValues, long maxValue, SecondOrderGrouping<T>* g,
+                       long* groupLengths, long* groupWidths, long* firstOrderValues)
+{
+    const long startWidthOfLengths = 6;
+    const long numberOfPieces = 16, pieceSize = 1024, sampleSize = numberOfPieces * pieceSize;
+    const size_t numberOfBlocks = numberOfValues / groupingBlockSize + 2;
+    const bool useSample        = numberOfValues > 2 * sampleSize;
+    int err   = GRIB_SUCCESS;
+    T* X      = (T*)grib_context_malloc(c, sizeof(T) * numberOfValues);
+    T* sample = useSample ? (T*)grib_context_malloc(c, sizeof(T) * sampleSize) : NULL;
+
+    g->bitsPerValue = bit_length(maxValue);
+    g->blockMin     = (T*)grib_context_malloc(c, sizeof(T) * numberOfBlocks);
+    g->blockMax     = (T*)grib_context_malloc(c, sizeof(T) * numberOfBlocks);
+    g->cost         = (long*)grib_context_malloc(c, sizeof(long) * numberOfBlocks);
+    g->length       = (int*)grib_context_malloc(c, sizeof(int) * numberOfBlocks);
+    if (!X || (useSample && !sample) || !g->blockMin || !g->blockMax || !g->cost || !g->length) {
+        err = GRIB_OUT_OF_MEMORY;
+        goto cleanup;
+    }
+
+    for (long i = 0; i < numberOfValues; i++)
+        X[i] = (T)values[i];
+
+    if (useSample) {
+        /* Long field: search the width of the lengths with a few pieces of the field */
+        for (long i = 0; i < numberOfPieces; i++)
+            memcpy(sample + i * pieceSize, X + i * ((numberOfValues - pieceSize) / (numberOfPieces - 1)), sizeof(T) * pieceSize);
+        set_values(g, sample, sampleSize);
+        const long widthOfLengths = find_width_of_lengths(g, startWidthOfLengths, groupLengths, groupWidths, firstOrderValues);
+        const double sampleBits   = (double)g->size / sampleSize;
+
+        set_values(g, X, numberOfValues);
+        compute_groups(g, widthOfLengths, groupLengths, groupWidths, firstOrderValues);
+        const double bits = (double)g->size / numberOfValues;
+
+        /* The pieces are not like the whole field (e.g. a field which is constant almost everywhere) */
+        if (bits > 1.5 * sampleBits || sampleBits > 1.5 * bits)
+            find_width_of_lengths(g, widthOfLengths, groupLengths, groupWidths, firstOrderValues);
+    }
+    else {
+        set_values(g, X, numberOfValues);
+        find_width_of_lengths(g, startWidthOfLengths, groupLengths, groupWidths, firstOrderValues);
     }
 
 cleanup:
-    grib_context_free(c, widthsOfLengths);
-    grib_context_free(c, localWidthsOfLengths);
-    grib_context_free(c, localLengths);
-    grib_context_free(c, localWidths);
-    grib_context_free(c, localFirstOrderValues);
+    grib_context_free(c, X);
+    grib_context_free(c, sample);
+    grib_context_free(c, g->blockMin);
+    grib_context_free(c, g->blockMax);
+    grib_context_free(c, g->cost);
+    grib_context_free(c, g->length);
+    return err;
+}
+
+static int compute_second_order_groups(grib_context* c, const long* X, long numberOfValues, long* numberOfGroups,
+                                       long* groupLengths, long* groupWidths, long* firstOrderValues,
+                                       long* widthOfWidths, long* widthOfLengths, long* widthOfFirstOrderValues)
+{
+    long maxValue = 0;
+    int err       = GRIB_SUCCESS;
+
+    for (long i = 0; i < numberOfValues; i++) {
+        if (X[i] > maxValue)
+            maxValue = X[i];
+    }
+
+    auto compute = [&](auto&& g) {
+        err                      = make_groups(c, X, numberOfValues, maxValue, &g, groupLengths, groupWidths, firstOrderValues);
+        *numberOfGroups          = g.numberOfGroups;
+        *widthOfWidths           = g.widthOfWidths;
+        *widthOfLengths          = g.widthOfLengths;
+        *widthOfFirstOrderValues = g.widthOfFirstOrderValues;
+    };
+    /* 32-bit integers are faster */
+    if (maxValue <= INT_MAX)
+        compute(SecondOrderGrouping<int>{});
+    else
+        compute(SecondOrderGrouping<long>{});
+
     return err;
 }
 
@@ -640,30 +862,22 @@ int DataG1SecondOrderGeneralExtendedPacking::pack_double(const double* val, size
     long* X;
     long* Xp;
     long i;
-    long incrementGroupLengthA, groupWidthA, prevGroupLength, offsetD, remainingValuesB, groupLengthB;
-    long maxB, minB, maxAB, minAB;
     long offsetBeforeData, offsetSection4;
     unsigned char* buffer = NULL;
-    long maxWidth, maxLength, widthOfWidths, NL, widthOfLengths, N1, N2, extraValues, codedNumberOfGroups, numberOfSecondOrderPackedValues;
+    long widthOfWidths, NL, widthOfLengths, N1, N2, extraValues, codedNumberOfGroups, numberOfSecondOrderPackedValues;
     long pos;
 
     long numberOfGroups;
-    long groupLengthC, groupLengthA, remainingValues, count;
-    long maxA = 0, minA = 0;
-    long maxC, minC, offsetC;
-    long maxAC, minAC;
-    long range, bias = 0, maxSPD;
-    long firstOrderValuesMax, offset, groupLength, j, groupWidth, firstOrderValue, lengthOfSecondOrderValues;
+#if EFDEBUG
+    long count;
+#endif
+    long bias = 0, maxSPD;
+    long j, lengthOfSecondOrderValues;
     long *groupLengths, *groupWidths, *firstOrderValues;
     /* long groupLengths[MAX_NUMBER_OF_GROUPS],groupWidths[MAX_NUMBER_OF_GROUPS],firstOrderValues[MAX_NUMBER_OF_GROUPS]; */
 
-    long startGroupLength = 15;
-    long incrementGroupLength = 3;
-    long minGroupLength = 3;
     long widthOfSPD = 0, widthOfBias = 0;
-    long* offsets;
     long widthOfFirstOrderValues;
-    int computeGroupA = 1;
     long dataHeadersLength, widthsLength, lengthsLength, firstOrderValuesLength;
     long decimal_scale_factor;
     grib_handle* handle = get_enclosing_handle();
@@ -831,339 +1045,11 @@ int DataG1SecondOrderGeneralExtendedPacking::pack_double(const double* val, size
     }
     /* end of spatial differencing */
 
-    count = orderOfSPD;
-    remainingValues = numberOfValues - count;
-    numberOfGroups = 0;
-    incrementGroupLengthA = startGroupLength;
-
-    computeGroupA = 1;
-    while (remainingValues) {
-        /* group A created with length=incrementGroupLengthA (if enough values remain)
-           incrementGroupLengthA=startGroupLength always except when coming from an A+C or A+B ok branch
-         */
-        groupLengthA = incrementGroupLengthA < remainingValues ? incrementGroupLengthA : remainingValues;
-        if (computeGroupA) {
-            maxA = X[count];
-            minA = X[count];
-            for (i = 1; i < groupLengthA; i++) {
-                DEBUG_ASSERT_ACCESS(X, count + i, numberOfValues);
-                if (maxA < X[count + i])
-                    maxA = X[count + i];
-                if (minA > X[count + i])
-                    minA = X[count + i];
-            }
-        }
-        if ((ret = number_of_bits(handle, maxA - minA, &groupWidthA)) != GRIB_SUCCESS)
-            goto cleanup;
-        range = (long)codes_power<double>(groupWidthA, 2) - 1;
-
-        offsetC = count + groupLengthA;
-        if (offsetC == numberOfValues) {
-            /* no more values close group A and end loop */
-            groupLengths[numberOfGroups] = groupLengthA;
-            groupWidths[numberOfGroups] = groupWidthA;
-            /* firstOrderValues[numberOfGroups]=minA; */
-            /* to optimise the width of first order variable */
-            firstOrderValues[numberOfGroups] = maxA - range > 0 ? maxA - range : 0;
-            numberOfGroups++;
-            break;
-        }
-
-        /* group C created with length=incrementGroupLength (fixed)
-           or remaining values if close to end
-         */
-        groupLengthC = incrementGroupLength;
-        if (groupLengthC + offsetC > numberOfValues - startGroupLength / 2) {
-            groupLengthC = numberOfValues - offsetC;
-        }
-        maxC = X[offsetC];
-        minC = X[offsetC];
-        for (i = 1; i < groupLengthC; i++) {
-            DEBUG_ASSERT_ACCESS(X, offsetC + i, numberOfValues);
-            if (maxC < X[offsetC + i])
-                maxC = X[offsetC + i];
-            if (minC > X[offsetC + i])
-                minC = X[offsetC + i];
-        }
-
-        maxAC = maxA > maxC ? maxA : maxC;
-        minAC = minA < minC ? minA : minC;
-
-        /* check if A+C can be represented with the same width as A*/
-        if (maxAC - minAC > range) {
-            /* A could not be expanded adding C. Check if A could be expanded taking
-               some elements from preceding group. The condition is always that width of
-               A doesn't increase.
-             */
-            if (numberOfGroups > 0 && groupWidths[numberOfGroups - 1] > groupWidthA) {
-                prevGroupLength = groupLengths[numberOfGroups - 1] - incrementGroupLength;
-                offsetC = count - incrementGroupLength;
-                /* preceding group length cannot be less than a minimum value */
-                while (prevGroupLength >= minGroupLength) {
-                    maxAC = maxA;
-                    minAC = minA;
-                    for (i = 0; i < incrementGroupLength; i++) {
-                        if (maxAC < X[offsetC + i])
-                            maxAC = X[offsetC + i];
-                        if (minAC > X[offsetC + i])
-                            minAC = X[offsetC + i];
-                    }
-
-                    /* no more elements can be transfered, exit loop*/
-                    if (maxAC - minAC > range)
-                        break;
-
-                    maxA = maxAC;
-                    minA = minAC;
-                    groupLengths[numberOfGroups - 1] -= incrementGroupLength;
-                    groupLengthA += incrementGroupLength;
-                    count -= incrementGroupLength;
-                    remainingValues += incrementGroupLength;
-
-                    offsetC -= incrementGroupLength;
-                    prevGroupLength -= incrementGroupLength;
-                }
-            }
-            /* close group A*/
-            groupLengths[numberOfGroups] = groupLengthA;
-            groupWidths[numberOfGroups] = groupWidthA;
-            /* firstOrderValues[numberOfGroups]=minA; */
-            /* to optimise the width of first order variable */
-            firstOrderValues[numberOfGroups] = maxA - range > 0 ? maxA - range : 0;
-            count += groupLengthA;
-            remainingValues -= groupLengthA;
-            numberOfGroups++;
-            /* incrementGroupLengthA is reset to the fixed startGroupLength as it
-               could have been changed after the A+C or A+B ok condition.
-             */
-            incrementGroupLengthA = startGroupLength;
-            computeGroupA = 1;
-
-            //             if (numberOfGroups==MAX_NUMBER_OF_GROUPS) {
-            //                 groupLengthA= remainingValues ;
-            //                 maxA=X[count];
-            //                 minA=X[count];
-            //                 for (i=1;i<groupLengthA;i++) {
-            //                     if (maxA<X[count+i]) maxA=X[count+i];
-            //                     if (minA>X[count+i]) minA=X[count+i];
-            //                 }
-            //                 groupWidthA=number_of_bits(maxA-minA);
-            //                 range=(long)codes_power<double>(groupWidthA,2)-1;
-            //                 groupLengths[numberOfGroups]=groupLengthA;
-            //                 groupWidths[numberOfGroups]=groupWidthA;
-            //                 firstOrderValues[numberOfGroups] = maxA-range > 0 ? maxA-range : 0;
-            //                 break;
-            //             }
-
-            continue;
-        }
-
-        /* A+C could be coded with the same width as A*/
-        offsetD = offsetC + groupLengthC;
-        if (offsetD == numberOfValues) {
-            groupLengths[numberOfGroups] = groupLengthA + groupLengthC;
-            groupWidths[numberOfGroups] = groupWidthA;
-
-            /* range of AC is the same as A*/
-            /* firstOrderValues[numberOfGroups]=minAC; */
-            /* to optimise the width of first order variable */
-            firstOrderValues[numberOfGroups] = maxAC - range > 0 ? maxAC - range : 0;
-            numberOfGroups++;
-            break;
-        }
-
-        /* group B is created with length startGroupLength, starting at the
-           same offset as C.
-         */
-        remainingValuesB = numberOfValues - offsetC;
-        groupLengthB = startGroupLength < remainingValuesB ? startGroupLength : remainingValuesB;
-        maxB = maxC;
-        minB = minC;
-        for (i = groupLengthC; i < groupLengthB; i++) {
-            if (maxB < X[offsetC + i])
-                maxB = X[offsetC + i];
-            if (minB > X[offsetC + i])
-                minB = X[offsetC + i];
-        }
-
-        /* check if group B can be coded with a smaller width than A */
-        if (maxB - minB <= range / 2 && range > 0) {
-            /* TODO(maee): Add code to try if A can be expanded taking some elements
-               from the left (preceding) group.
-                A possible variation is to do this left check (and the previous one)
-                in the final loop when checking that the width of each group.
-             */
-
-            /* close group A and continue loop*/
-            groupLengths[numberOfGroups] = groupLengthA;
-            groupWidths[numberOfGroups] = groupWidthA;
-            /* firstOrderValues[numberOfGroups]=minA; */
-            /* to optimise the width of first order variable */
-            firstOrderValues[numberOfGroups] = maxA - range > 0 ? maxA - range : 0;
-            count += groupLengthA;
-            remainingValues -= groupLengthA;
-            numberOfGroups++;
-
-            //             if (numberOfGroups==MAX_NUMBER_OF_GROUPS) {
-            //                 groupLengthA= remainingValues ;
-            //                 maxA=X[count];
-            //                 minA=X[count];
-            //                 for (i=1;i<groupLengthA;i++) {
-            //                     if (maxA<X[count+i]) maxA=X[count+i];
-            //                     if (minA>X[count+i]) minA=X[count+i];
-            //                 }
-            //                 groupWidthA=number_of_bits(maxA-minA);
-            //                 range=(long)codes_power<double>(groupWidthA,2)-1;
-            //                 groupLengths[numberOfGroups]=groupLengthA;
-            //                 groupWidths[numberOfGroups]=groupWidthA;
-            //                 firstOrderValues[numberOfGroups] = maxA-range > 0 ? maxA-range : 0;
-            //                 break;
-            //             }
-
-            incrementGroupLengthA = startGroupLength;
-            computeGroupA = 1;
-            continue;
-        }
-
-        /* check if A+B can be coded with same with as A */
-        maxAB = maxA > maxB ? maxA : maxB;
-        minAB = minA < minB ? minA : minB;
-        if (maxAB - minAB <= range) {
-            /* A+B can be merged. The increment used at the beginning of the loop to
-               build group C is increased to the size of group B
-             */
-            incrementGroupLengthA += groupLengthB;
-            maxA = maxAB;
-            minA = minAB;
-            computeGroupA = 0;
-            continue;
-        }
-
-        /* A+B cannot be merged, A+C can be merged*/
-        incrementGroupLengthA += groupLengthC;
-        computeGroupA = 1;
-
-    } /* end of the while*/
-
-    /* computing bitsPerValue as the number of bits needed to represent
-       the firstOrderValues.
-     */
-    max = firstOrderValues[0];
-    min = firstOrderValues[0];
-    for (i = 1; i < numberOfGroups; i++) {
-        if (max < firstOrderValues[i])
-            max = firstOrderValues[i];
-        if (min > firstOrderValues[i])
-            min = firstOrderValues[i];
-    }
-    if ((ret = number_of_bits(handle, max - min, &widthOfFirstOrderValues)) != GRIB_SUCCESS)
+    ret = compute_second_order_groups(context_, X + orderOfSPD, numberOfValues - orderOfSPD, &numberOfGroups,
+                                      groupLengths, groupWidths, firstOrderValues,
+                                      &widthOfWidths, &widthOfLengths, &widthOfFirstOrderValues);
+    if (ret != GRIB_SUCCESS)
         goto cleanup;
-    firstOrderValuesMax = (long)codes_power<double>(widthOfFirstOrderValues, 2) - 1;
-
-    if (numberOfGroups > 2) {
-        /* loop through all the groups except the last in reverse order to
-           check if each group width is still appropriate for the group.
-           Focus on groups which have been shrank as left groups of an A group taking
-           some of their elements.
-         */
-        offsets = (long*)grib_context_malloc_clear(context_, sizeof(long) * numberOfGroups);
-        offsets[0] = orderOfSPD;
-        for (i = 1; i < numberOfGroups; i++)
-            offsets[i] = offsets[i - 1] + groupLengths[i - 1];
-        for (i = numberOfGroups - 2; i >= 0; i--) {
-            offset = offsets[i];
-            groupLength = groupLengths[i];
-
-            if (groupLength >= startGroupLength)
-                continue;
-
-            max = X[offset];
-            min = X[offset];
-            for (j = 1; j < groupLength; j++) {
-                if (max < X[offset + j])
-                    max = X[offset + j];
-                if (min > X[offset + j])
-                    min = X[offset + j];
-            }
-            if ((ret = number_of_bits(handle, max - min, &groupWidth)) != GRIB_SUCCESS) {
-                grib_context_free(context_, offsets);
-                goto cleanup;
-            }
-            range = (long)codes_power<double>(groupWidth, 2) - 1;
-
-            /* width of first order values has to be unchanged.*/
-            for (j = groupWidth; j < groupWidths[i]; j++) {
-                firstOrderValue = max > range ? max - range : 0;
-                if (firstOrderValue <= firstOrderValuesMax) {
-                    groupWidths[i] = j;
-                    firstOrderValues[i] = firstOrderValue;
-                    break;
-                }
-            }
-
-            offsetC = offset;
-            /*  group width of the current group (i) can have been reduced
-                and it is worth to try to expand the group to get some elements
-                from the left group if it has bigger width.
-             */
-            if (i > 0 && (groupWidths[i - 1] > groupWidths[i])) {
-                prevGroupLength = groupLengths[i - 1] - incrementGroupLength;
-                offsetC -= incrementGroupLength;
-                while (prevGroupLength >= minGroupLength) {
-                    for (j = 0; j < incrementGroupLength; j++) {
-                        if (max < X[offsetC + j])
-                            max = X[offsetC + j];
-                        if (min > X[offsetC + j])
-                            min = X[offsetC + j];
-                    }
-
-                    /* width of first order values has to be unchanged*/
-                    firstOrderValue = max > range ? max - range : 0;
-                    if (max - min > range || firstOrderValue > firstOrderValuesMax)
-                        break;
-
-                    groupLengths[i - 1] -= incrementGroupLength;
-                    groupLengths[i] += incrementGroupLength;
-                    firstOrderValues[i] = firstOrderValue;
-
-                    offsetC -= incrementGroupLength;
-                    prevGroupLength -= incrementGroupLength;
-                }
-            }
-        }
-        grib_context_free(context_, offsets);
-    }
-
-    maxWidth = groupWidths[0];
-    maxLength = groupLengths[0];
-    for (i = 1; i < numberOfGroups; i++) {
-        if (maxWidth < groupWidths[i])
-            maxWidth = groupWidths[i];
-        if (maxLength < groupLengths[i])
-            maxLength = groupLengths[i];
-    }
-
-    if (maxWidth < 0 || maxLength < 0) {
-        grib_context_log(parent_->h->context, GRIB_LOG_ERROR, "Cannot compute parameters for second order packing.");
-        return GRIB_ENCODING_ERROR;
-    }
-    if ((ret = number_of_bits(handle, maxWidth, &widthOfWidths)) != GRIB_SUCCESS)
-        goto cleanup;
-    if ((ret = number_of_bits(handle, maxLength, &widthOfLengths)) != GRIB_SUCCESS)
-        goto cleanup;
-
-    lengthOfSecondOrderValues = 0;
-    for (i = 0; i < numberOfGroups; i++) {
-        lengthOfSecondOrderValues += groupLengths[i] * groupWidths[i];
-    }
-
-    if (!context_->no_big_group_split) {
-        ret = grib_split_long_groups(handle, context_, &numberOfGroups, &lengthOfSecondOrderValues,
-                                     groupLengths, &widthOfLengths, groupWidths, widthOfWidths,
-                                     firstOrderValues, widthOfFirstOrderValues);
-        if (ret != GRIB_SUCCESS)
-            goto cleanup;
-    }
 
     Xp = X + orderOfSPD;
     for (i = 0; i < numberOfGroups; i++) {
